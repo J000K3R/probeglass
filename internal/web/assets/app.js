@@ -791,6 +791,10 @@ function showAuth(mode) {
   authChallenge = '';
   $('#auth-hint').textContent = setup ? t('auth.setupTitle') : t('auth.loginHint');
   $('#auth-confirm-row').hidden = !setup;
+  // The strength meter is for choosing a password, not for typing one you
+  // already have: on the sign-in screen it would grade a password nobody can
+  // change from here.
+  $('#auth-meter').hidden = !setup;
   $('#auth-password-step').hidden = false;
   $('#auth-totp-step').hidden = true;
   $('#auth-mode-step').hidden = true;

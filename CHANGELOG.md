@@ -23,6 +23,15 @@ here and what the release says are the same document.
 
 ### Changed
 
+- **The sign-in screen, the windows and the public status page share the new
+  look.** Sign-in is a glass card over the same glow, and no longer grades the
+  password you type to sign in — the strength meter is for choosing one, so it
+  only shows when the first account is created. Windows such as the sensor
+  editor have rounder corners, a headline-face title and a clear accent ring on
+  the field being typed in. The status page takes the dashboard's colours,
+  drops its capitals and wears a glow in the colour of its verdict.
+- **A chosen font is used for headlines too.** The default face keeps its
+  Bricolage headlines; any other choice now sets the whole interface.
 - **A new look.** The dashboard was redrawn around one idea: it should say what is
   wrong before anything has to be read. The header opens with the state of the
   homelab as a sentence — "Everything is running." or "Nextcloud is down." — set
