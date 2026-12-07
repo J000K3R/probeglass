@@ -4025,3 +4025,10 @@ a.btn { text-decoration: none; }
 }
 .job-strip.js-failed .job-problem, .job-strip.js-overdue .job-problem, .job-strip.js-never .job-problem { color: var(--crit); }
 .job-strip.js-warning .job-problem { color: var(--warn); }
+
+/* Weekly report, under the channel cards. */
+.report-panel { margin-top: 2rem; }
+.report-channels { border: 0; padding: 0; margin: .75rem 0; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+.report-channels legend { font-weight: 600; margin-bottom: .35rem; padding: 0; }
+.report-preview { white-space: pre-wrap; margin-top: 1rem; padding: .9rem 1rem; border-radius: 10px;
+  background: var(--surface-2, rgba(127,127,127,.08)); font-size: .85rem; line-height: 1.5; max-width: 72ch; }

@@ -27,6 +27,7 @@ import (
 	"github.com/j000k3r/probeglass/internal/icon"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/notify"
+	"github.com/j000k3r/probeglass/internal/report"
 	"github.com/j000k3r/probeglass/internal/scheduler"
 	"github.com/j000k3r/probeglass/internal/store"
 )
@@ -39,6 +40,7 @@ type Server struct {
 	dispatcher *notify.Dispatcher
 	broker     *event.Broker
 	backups    *backups.Manager
+	report     *report.Manager
 	log        *slog.Logger
 	assets     fs.FS
 	assetETags map[string]string
@@ -98,6 +100,9 @@ type Options struct {
 	// Backups is the backup history and schedule. Nil means one writing into
 	// <data>/backups, which is what main wants too; it starts the schedule itself.
 	Backups *backups.Manager
+	// Report is the weekly report. Nil means one built from the dispatcher; main
+	// passes its own because it starts the schedule.
+	Report *report.Manager
 }
 
 // New builds a Server and loads its authentication state.
@@ -119,9 +124,17 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		totpLogins: newLoginLimiter(5, time.Minute),
 		catalogue:  opts.Catalogue,
 		backups:    opts.Backups,
+		report:     opts.Report,
 	}
 	if s.backups == nil && s.cfg != nil {
 		s.backups = backups.New(s.store, filepath.Join(s.cfg.DataDir, "backups"), log)
+	}
+	if s.report == nil && s.dispatcher != nil {
+		base := ""
+		if s.cfg != nil {
+			base = s.cfg.BaseURL
+		}
+		s.report = report.New(s.store, s.dispatcher, base, log)
 	}
 	if s.catalogue == nil {
 		s.catalogue = icon.NewCatalogue()
@@ -342,6 +355,10 @@ func (s *Server) Handler() http.Handler {
 	adm("GET /api/config/export", s.handleExportConfig)
 	adm("POST /api/restore", s.handleRestore)
 	// The backup history in <data>/backups, and the schedule that fills it.
+	adm("GET /api/report", s.handleReport)
+	adm("PUT /api/report", s.handleSaveReport)
+	adm("POST /api/report/send", s.handleSendReport)
+	adm("GET /api/report/preview", s.handleReportPreview)
 	adm("GET /api/backups", s.handleListBackups)
 	adm("PUT /api/backups/schedule", s.handleSaveBackupSchedule)
 	adm("POST /api/backups", s.handleRunBackup)

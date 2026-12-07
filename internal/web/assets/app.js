@@ -65,6 +65,7 @@ const state = {
   certFilter: 'all',
   channels: [],
   channelTypes: [],
+  report: null,
   // The sites. They arrive with the summary rather than on their own request, so
   // every view that groups by place already has them by the time it draws.
   sites: [],
@@ -1812,7 +1813,7 @@ function setRoute(route, hash) {
 async function loadRouteData(route) {
   try {
     if (route === 'channels') {
-      await loadChannels(true);
+      await Promise.all([loadChannels(true), loadChannelTypes().catch(() => []), loadReport()]);
       renderChannels();
     } else if (route === 'incidents') {
       await loadIncidents();
@@ -3345,6 +3346,41 @@ const SENSOR_TYPES = [
       { key: 'max_age', type: 'number', placeholder: 'auto' },
       { key: 'server_errors', type: 'bool' },
       { key: 'insecure_skip_verify', type: 'bool' },
+    ],
+  },
+  {
+    // Reports containers whose image has a newer build under the same tag.
+    value: 'docker_updates',
+    group: 'infra',
+    icon: 'builtin:container',
+    labelKey: 'type.docker_updates',
+    targetLabelKey: 'type.docker_updates.target',
+    placeholder: '*',
+    // Registries limit how often they may be asked; every six hours is plenty
+    // for news that waits until the next maintenance evening anyway.
+    interval: 21600,
+    timeout: 120,
+    fields: [
+      { key: 'ignore', type: 'text', placeholder: 'probeglass, db' },
+      { key: 'alert', type: 'bool' },
+      { key: 'socket', type: 'text', placeholder: '/var/run/docker.sock' },
+    ],
+  },
+  {
+    // Asks a Network UPS Tools server (upsd) how a UPS is doing.
+    value: 'nut',
+    group: 'infra',
+    icon: 'builtin:battery',
+    labelKey: 'type.nut',
+    targetLabelKey: 'type.nut.target',
+    placeholder: 'ups@nas:3493',
+    fields: [
+      { key: 'ups', type: 'text', placeholder: 'ups' },
+      { key: 'min_charge', type: 'number', placeholder: '0' },
+      { key: 'min_runtime', type: 'number', placeholder: '0' },
+      { key: 'ignore_on_battery', type: 'bool' },
+      { key: 'nut_user', type: 'text' },
+      { key: 'nut_password', type: 'password' },
     ],
   },
   {
@@ -5399,9 +5435,9 @@ function sensorFormMarkup(sensor) {
 
     <div class="grid-3">
       <label class="field"><span>${withHelp(t('sensor.interval'), 'help.sensor.interval')}</span>
-        <input name="interval" type="number" min="5" max="86400" value="${sensor?.interval || 60}"></label>
+        <input name="interval" type="number" min="5" max="86400" value="${sensor?.interval || def.interval || 60}"></label>
       <label class="field"><span>${withHelp(t('sensor.timeout'), 'help.sensor.timeout')}</span>
-        <input name="timeout" type="number" min="1" max="600" value="${sensor?.timeout || 10}"></label>
+        <input name="timeout" type="number" min="1" max="600" value="${sensor?.timeout || def.timeout || 10}"></label>
       <label class="field adv-hide"><span>${withHelp(t('sensor.retries'), 'help.sensor.retries')}</span>
         <input name="retries" type="number" min="1" max="10" value="${sensor?.retries || 1}"></label>
     </div>
@@ -5898,7 +5934,7 @@ function renderChannels() {
         <h3 class="card-name">${esc(c.name)}</h3>
         ${c.managed ? `<span class="pill st-paused"><i class="dot"></i>${esc(t('sensor.managed'))}</span>` : ''}
       </header>
-      <p class="card-target">${esc(c.type)}</p>
+      <p class="card-target">${esc(state.channelTypes.find((x) => x.type === c.type)?.label || c.type)}</p>
       <p class="muted">${c.sensor_count ? esc(t('channels.usedBy', { n: c.sensor_count })) : esc(t('channels.unused'))}</p>
       ${c.last_error ? `<p class="form-error">${esc(t('channels.error'))}: ${esc(c.last_error)}</p>` : ''}
       <div class="card-actions">
@@ -5906,7 +5942,137 @@ function renderChannels() {
         <button class="btn" data-action="edit" data-id="${c.id}"${c.managed ? ' disabled' : ''}>${esc(t('sensor.edit'))}</button>
       </div>
     </article>`).join('');
+  renderReport();
 }
+
+// ---------------------------------------------------------------------------
+// weekly report
+// ---------------------------------------------------------------------------
+
+/** loadReport reads the weekly report's schedule; only administrators see it. */
+async function loadReport() {
+  if (!can('admin')) {
+    state.report = null;
+    return;
+  }
+  try {
+    state.report = await api('/api/report');
+  } catch {
+    state.report = null;
+  }
+}
+
+/**
+ * renderReport is the weekly report block under the channel cards.
+ *
+ * It sits with the channels rather than in Settings because the question it
+ * answers is "who is told what", and the channels it sends through are the
+ * cards right above it.
+ */
+function renderReport() {
+  const host = $('#report-panel');
+  if (!host) return;
+  const r = state.report;
+  if (!r) {
+    host.innerHTML = '';
+    return;
+  }
+  const c = r.config;
+  const st = r.status || {};
+  const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === c.hour ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+  const days = [1, 2, 3, 4, 5, 6, 0].map((d) => `<option value="${d}"${d === c.weekday ? ' selected' : ''}>${esc(new Date(2026, 10, 1 + d).toLocaleDateString(locale(), { weekday: 'long' }))}</option>`).join('');
+  const chosen = new Set(c.channel_ids || []);
+  const chans = state.channels.length
+    ? state.channels.map((ch) => `
+          <label class="field check"><input type="checkbox" name="channel" value="${ch.id}"${chosen.has(ch.id) ? ' checked' : ''}>
+            <span>${esc(ch.name)}</span></label>`).join('')
+    : `<p class="muted small">${esc(t('report.noChannels'))}</p>`;
+  let line = t('report.off');
+  if (c.enabled && st.next) line = t('report.next', { when: new Date(st.next).toLocaleString(locale()) });
+  let last = '';
+  if (st.last_at) {
+    const when = new Date(st.last_at).toLocaleString(locale());
+    last = st.last_error
+      ? `<p class="form-error" role="alert">${esc(t('report.lastFailed', { when, error: st.last_error }))}</p>`
+      : `<p class="muted small">${esc(t('report.lastOk', { when }))}</p>`;
+  }
+  host.innerHTML = `
+    <section class="panel report-panel">
+      <div class="panel-head">
+        <h2>${esc(t('report.title'))}</h2>
+        <p class="panel-hint">${esc(t('report.hint'))}</p>
+      </div>
+      <form id="report-form">
+        <label class="field check"><input type="checkbox" name="enabled"${c.enabled ? ' checked' : ''}><span>${esc(t('report.enabled'))}</span></label>
+        <div class="grid-2">
+          <label class="field"><span>${esc(t('report.weekday'))}</span><select name="weekday">${days}</select></label>
+          <label class="field"><span>${esc(t('report.hour'))}</span><select name="hour">${hours}</select></label>
+        </div>
+        <fieldset class="report-channels"><legend>${esc(t('report.channels'))}</legend>${chans}</fieldset>
+        <p class="muted small">${esc(line)}</p>
+        ${last}
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">${esc(t('report.save'))}</button>
+          <button class="btn" type="button" data-report="preview">${esc(t('report.preview'))}</button>
+          <button class="btn" type="button" data-report="send">${esc(t('report.sendNow'))}</button>
+        </div>
+        <pre class="report-preview" hidden></pre>
+      </form>
+    </section>`;
+}
+
+function reportFormBody(form) {
+  const f = form.elements;
+  return {
+    enabled: f.enabled.checked,
+    weekday: Number(f.weekday.value),
+    hour: Number(f.hour.value),
+    channel_ids: [...form.querySelectorAll('input[name="channel"]:checked')].map((i) => Number(i.value)),
+  };
+}
+
+$('#report-panel').addEventListener('submit', async (event) => {
+  if (event.target.id !== 'report-form') return;
+  event.preventDefault();
+  try {
+    state.report = await api('/api/report', { method: 'PUT', body: reportFormBody(event.target) });
+    renderReport();
+    toast(t('report.saved'));
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+});
+
+$('#report-panel').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-report]');
+  if (!button) return;
+  const form = button.closest('form');
+  if (button.dataset.report === 'preview') {
+    const pre = form.querySelector('.report-preview');
+    try {
+      const r = await api('/api/report/preview');
+      pre.textContent = `${r.title}\n\n${r.body}`;
+      pre.hidden = false;
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    return;
+  }
+  const ids = reportFormBody(form).channel_ids;
+  if (!ids.length) {
+    toast(t('report.pickChannel'), 'error');
+    return;
+  }
+  button.disabled = true;
+  try {
+    await api('/api/report/send', { method: 'POST', body: { channel_ids: ids } });
+    toast(t('report.sent'));
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
 
 $('#channel-list').addEventListener('click', async (event) => {
   // The status page's sections are edited in place: their controls carry the

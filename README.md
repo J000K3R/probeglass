@@ -152,7 +152,8 @@ frontend pipeline to keep alive.
 ## Features
 
 - **Sensors** — HTTP(S), TCP (with optional TLS and send/expect), TLS certificate
-  expiry, ICMP ping, DNS, Docker containers, and SNMP over v1, v2c or v3. A
+  expiry, ICMP ping, DNS, Docker containers and their image updates, SNMP over
+  v1, v2c or v3, UPSes through NUT, Duplicati backups and syslog messages. A
   searchable catalogue, with device templates for QNAP, Synology, UniFi and APC.
   Configured in the web UI or declared in YAML.
 - **Certificates** — every certificate an HTTPS, TCP-with-TLS or TLS sensor has
@@ -219,7 +220,7 @@ frontend pipeline to keep alive.
   message — with a reset that puts the whole list back. An open incident can be
   **acknowledged** with a note: the reminders stop, the probing and the history do
   not, and the recovery alert still arrives.
-- **Alerts** — Telegram, Discord, Matrix, ntfy, Gotify, Slack, and generic webhooks with
+- **Alerts** — E-mail, Home Assistant, Telegram, Discord, Matrix, ntfy, Gotify, Slack, and generic webhooks with
   an HMAC signature. Per-sensor channel selection, per-sensor reminder intervals,
   custom message templates.
 - **Two interfaces, one program** — choose a **simple** or **advanced** interface
@@ -369,6 +370,8 @@ sensors:
 
 | Channel | Required fields |
 |---|---|
+| E-mail | SMTP server, sender, recipients (plus port, encryption, login) |
+| Home Assistant | URL, long-lived access token, notify service |
 | Telegram | bot token, chat ID |
 | Discord | webhook URL |
 | Matrix | homeserver URL, access token, room ID |
@@ -478,6 +481,10 @@ viewer, because they are nobody else's business.
 | `GET` | `/api/sensors/{id}/uptime` | uptime and response-time statistics |
 | `GET` | `/api/sensors/{id}/incidents` | outage history for one sensor |
 | `GET` | `/api/sensors/{id}/duplicati` | a Duplicati sensor's backup jobs and their recent runs |
+| `GET` | `/api/report` | the weekly report's schedule and the outcome of the last one (admin) |
+| `PUT` | `/api/report` | save the weekly report's schedule and channels (admin) |
+| `POST` | `/api/report/send` | send the weekly report now (admin) |
+| `GET` | `/api/report/preview` | the weekly report as it would go out now (admin) |
 | `GET` | `/api/incidents` | all incidents, newest first; filter with `state`, `sensor`, `range`/`since`, `q` |
 | `POST` | `/api/incidents/{id}/ack` | acknowledge an outage, with a note |
 | `DELETE` | `/api/incidents/{id}/ack` | take the acknowledgement back |

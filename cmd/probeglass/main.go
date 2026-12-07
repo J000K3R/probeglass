@@ -37,6 +37,7 @@ import (
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/notify"
 	"github.com/j000k3r/probeglass/internal/privdrop"
+	"github.com/j000k3r/probeglass/internal/report"
 	"github.com/j000k3r/probeglass/internal/scheduler"
 	"github.com/j000k3r/probeglass/internal/sensor"
 	"github.com/j000k3r/probeglass/internal/store"
@@ -189,8 +190,11 @@ func serve(args []string) error {
 	// already keeps.
 	backupMgr := backups.New(st, filepath.Join(cfg.DataDir, "backups"), logger)
 
+	reportMgr := report.New(st, dispatcher, cfg.BaseURL, logger)
+
 	server, err := api.New(context.Background(), api.Options{
 		Backups:    backupMgr,
+		Report:     reportMgr,
 		Config:     cfg,
 		Store:      st,
 		Scheduler:  sched,
@@ -212,6 +216,7 @@ func serve(args []string) error {
 	}
 	defer sched.Stop()
 	backupMgr.Start(ctx, model.Version)
+	reportMgr.Start(ctx)
 	if cfg.SyslogListen != "" {
 		syslog.Default.SetLogger(logger)
 		if err := syslog.Default.Start(ctx, cfg.SyslogListen); err != nil {

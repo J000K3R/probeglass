@@ -29,6 +29,7 @@ const (
 	EventReminder   Event = "reminder"
 	EventEscalation Event = "escalation"
 	EventTest       Event = "test"
+	EventReport     Event = "report"
 )
 
 // Message is a rendered alert, ready to be sent.
@@ -63,6 +64,10 @@ var constructors = map[string]Constructor{
 	"gotify":   func(c map[string]string) (Notifier, error) { return newGotify(c) },
 	"slack":    func(c map[string]string) (Notifier, error) { return newSlack(c) },
 	"webhook":  func(c map[string]string) (Notifier, error) { return newWebhook(c) },
+	"email":    func(c map[string]string) (Notifier, error) { return newEmail(c) },
+	"homeassistant": func(c map[string]string) (Notifier, error) {
+		return newHomeAssistant(c)
+	},
 }
 
 // FieldSpec describes one configuration field of a channel type.
@@ -108,7 +113,7 @@ type TypeInfo struct {
 
 // TypeInfos returns every channel type the UI should offer, in a stable order.
 func TypeInfos() []TypeInfo {
-	order := []string{"telegram", "discord", "matrix", "ntfy", "gotify", "slack", "webhook"}
+	order := []string{"email", "homeassistant", "telegram", "discord", "matrix", "ntfy", "gotify", "slack", "webhook"}
 	out := make([]TypeInfo, 0, len(order))
 	for _, t := range order {
 		if info, ok := typeInfos[t]; ok {
@@ -529,6 +534,40 @@ func (d *Dispatcher) SendTest(ctx context.Context, ch model.Channel, sensor mode
 	}
 	d.clearError(ch.ID)
 	return nil
+}
+
+// SendReport delivers a ready-made message — the weekly report — to channels.
+// Custom templates do not apply: they are written for one sensor's alert, and a
+// report is about all of them. It returns the joined errors of the channels that
+// failed; the others still get the report.
+func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, title, body string) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	var (
+		mu   sync.Mutex
+		errs []error
+		wg   sync.WaitGroup
+	)
+	for _, ch := range channels {
+		wg.Add(1)
+		go func(ch model.Channel) {
+			defer wg.Done()
+			n, err := newFromConfig(ch.Type, ch.Config)
+			if err == nil {
+				err = n.Send(ctx, Message{Event: EventReport, Title: title, Body: body, URL: d.baseURL, Time: time.Now().UTC()})
+			}
+			if err != nil {
+				d.setError(ch.ID, err.Error())
+				mu.Lock()
+				errs = append(errs, fmt.Errorf("%s: %w", ch.Name, err))
+				mu.Unlock()
+				return
+			}
+			d.clearError(ch.ID)
+		}(ch)
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // LastError reports the most recent delivery error for a channel, if any.

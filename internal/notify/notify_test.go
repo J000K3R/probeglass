@@ -22,13 +22,15 @@ import (
 
 func validConfigs() map[string]map[string]string {
 	return map[string]map[string]string{
-		"telegram": {"bot_token": "123:ABC", "chat_id": "-100123"},
-		"discord":  {"webhook_url": "https://discord.com/api/webhooks/1/abc"},
-		"matrix":   {"homeserver_url": "https://matrix.example.org", "access_token": "tok", "room_id": "!r:example.org"},
-		"ntfy":     {"topic": "homelab-alerts"},
-		"gotify":   {"server_url": "https://gotify.example.org", "token": "A1b2C3"},
-		"slack":    {"webhook_url": "https://hooks.slack.com/services/T/B/X"},
-		"webhook":  {"url": "https://example.org/hook"},
+		"telegram":      {"bot_token": "123:ABC", "chat_id": "-100123"},
+		"discord":       {"webhook_url": "https://discord.com/api/webhooks/1/abc"},
+		"matrix":        {"homeserver_url": "https://matrix.example.org", "access_token": "tok", "room_id": "!r:example.org"},
+		"ntfy":          {"topic": "homelab-alerts"},
+		"gotify":        {"server_url": "https://gotify.example.org", "token": "A1b2C3"},
+		"slack":         {"webhook_url": "https://hooks.slack.com/services/T/B/X"},
+		"webhook":       {"url": "https://example.org/hook"},
+		"email":         {"host": "smtp.example.org", "from": "alerts@example.org", "to": "a@example.org, b@example.org"},
+		"homeassistant": {"server_url": "http://ha.local:8123", "token": "t", "service": "notify.family"},
 	}
 }
 
@@ -146,6 +148,12 @@ func dummyValue(key string) string {
 		return "https://example.org/hook"
 	case "room_id":
 		return "!room:example.org"
+	case "from", "to":
+		return "alerts@example.org"
+	case "host":
+		return "smtp.example.org"
+	case "service":
+		return "notify.family"
 	default:
 		return "value"
 	}

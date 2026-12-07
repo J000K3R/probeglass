@@ -23,6 +23,7 @@ var secretOptionKeys = map[model.SensorType][]string{
 	model.SensorSNMP: {"community", "auth_pass", "priv_pass"},
 	// The Duplicati password opens the whole backup server, restores included.
 	model.SensorDuplicati: {"password", "preauth_token"},
+	model.SensorNUT:       {"nut_password"},
 }
 
 func sensorSecretKeys(t model.SensorType) []string { return secretOptionKeys[t] }

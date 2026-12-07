@@ -90,6 +90,10 @@ const (
 	SensorSyslog SensorType = "syslog"
 	// SensorDuplicati asks a Duplicati server when its backup jobs last finished.
 	SensorDuplicati SensorType = "duplicati"
+	// SensorNUT asks a Network UPS Tools server how a UPS is doing.
+	SensorNUT SensorType = "nut"
+	// SensorDockerUpdates reports containers whose image has a newer build.
+	SensorDockerUpdates SensorType = "docker_updates"
 )
 
 // SensorTypes lists every supported sensor type. Valid uses it, and a test walks
@@ -97,7 +101,7 @@ const (
 // list, because it needs a label and a set of form fields for each type as well.
 var SensorTypes = []SensorType{
 	SensorHTTP, SensorTCP, SensorPing, SensorDNS, SensorTLS, SensorDocker, SensorSNMP,
-	SensorSSH, SensorSMTP, SensorIMAP, SensorUDP, SensorRedirect, SensorHop, SensorSyslog, SensorDuplicati,
+	SensorSSH, SensorSMTP, SensorIMAP, SensorUDP, SensorRedirect, SensorHop, SensorSyslog, SensorDuplicati, SensorNUT, SensorDockerUpdates,
 }
 
 // Valid reports whether t is a known sensor type.

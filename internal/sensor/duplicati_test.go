@@ -148,7 +148,7 @@ func jsonResult(t *testing.T, result string, end time.Time) string {
 		"Duration": "00:10:00", "ExaminedFiles": 1234, "SizeOfExaminedFiles": 1073741824,
 		"AddedFiles": 3, "ModifiedFiles": 2, "DeletedFiles": 1, "WarningsActualLength": 0, "ErrorsActualLength": 0,
 		"BackendStatistics": map[string]any{"BytesUploaded": 2048, "KnownFileSize": 536870912, "BackupListCount": 14},
-		"CompactResults": map[string]any{"BeginTime": "2001-01-01T00:00:00Z"},
+		"CompactResults":    map[string]any{"BeginTime": "2001-01-01T00:00:00Z"},
 		"Errors": func() []string {
 			if result == "Error" {
 				return []string{"2026-12-07 03:10:01 +01 - [Error-Duplicati.Library.Main.Operation.BackupHandler-FatalError]: Fatal error: disk full"}

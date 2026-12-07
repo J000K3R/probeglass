@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Read-only API keys for wall displays, Home Assistant and scripts that only look |
+| [Unreleased] | — | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
 | [0.4.0] | 2026-12-07 | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
 | [0.3.0] | 2026-12-07 | SNMP v3, device and application templates, a network scan, a certificate inventory, a configurable public status page with uptime strips and response-time curves, and Prometheus metrics |
 | [0.2.3] | 2026-10-20 | Six more sensor types, a grouped sensor chooser with tag settings, escalation, a YAML export, Gotify as a seventh channel, and example pictures and maintenance windows on the first dashboard |
@@ -75,6 +75,29 @@ here and what the release says are the same document.
   `--webservice-pre-auth-tokens`; both are stored like any other credential and
   never shown again. Pointing a Duplicati job at `<data>/backups` takes the
   scheduled ProbeGlass backups off the machine.
+- **E-mail and Home Assistant as alert channels.** E-mail goes through any SMTP
+  server with STARTTLS, TLS or, for a relay on the LAN, none, to one or more
+  recipients; a password is never sent over an unencrypted connection unless
+  "none" was chosen on purpose. Home Assistant calls a notify service such as
+  `notify.mobile_app_phone` or a notify group with a long-lived access token, and
+  can make a tap on the notification open the sensor in ProbeGlass.
+- **Weekly report.** Under Alert channels, a summary of the last seven days goes
+  out once a week, on the day and hour chosen, through the ticked channels: how
+  available everything was, the outages and their length, the sensors with the
+  most trouble, the slowest ones, what is down right now and how the Duplicati
+  backups stand. Preview shows it before it is sent, Send now sends it at once.
+- **UPS sensor (NUT).** Asks a Network UPS Tools server (`upsd`, port 3493) about
+  a UPS, by `ups@host` or the first UPS it lists: on mains or battery, charge,
+  runtime and load. A power cut, low battery, overload, a battery that needs
+  replacing or a forced shutdown is a problem; so, optionally, is a charge or a
+  runtime below a threshold. A power cut alone can be told not to count.
+- **Container update check.** A sensor that reports which running containers
+  have a newer image under the same tag in their registry, by comparing digests
+  over the Docker socket and a HEAD request to the registry; nothing is pulled or
+  restarted. Public images on Docker Hub, GHCR, lscr.io and others work without a
+  login; images it cannot check are named with the reason. By default an update is
+  reported in the message and the sensor stays up; it can be made a problem
+  instead. It checks every six hours unless told otherwise.
 
 ### Fixed
 
