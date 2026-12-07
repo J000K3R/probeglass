@@ -280,11 +280,11 @@ docker run -d \
   -p 8080:8080 \
   -v probeglass-data:/data \
   --cap-add NET_RAW \
-  ghcr.io/j000k3r/probeglass:0.3.0
+  ghcr.io/j000k3r/probeglass:0.4.0
 ```
 
-Every release is published under three tags: `0.3.0`, the exact version;
-`0.3`, which follows the 0.3.x patch releases; and `latest`, which follows the
+Every release is published under three tags: `0.4.0`, the exact version;
+`0.4`, which follows the 0.4.x patch releases; and `latest`, which follows the
 newest release of all. `dev` is a build of whatever is in the tree today.
 
 `NET_RAW` is only needed for ICMP ping sensors. Without it, ProbeGlass falls
@@ -310,9 +310,9 @@ make test         # runs the test suite
 
 ```bash
 docker run --rm -p 8080:8080 -v probeglass-demo:/data \
-  ghcr.io/j000k3r/probeglass:0.3.0 seed --demo --days 7
+  ghcr.io/j000k3r/probeglass:0.4.0 seed --demo --days 7
 docker run --rm -p 8080:8080 -v probeglass-demo:/data \
-  ghcr.io/j000k3r/probeglass:0.3.0 serve --listen :8080
+  ghcr.io/j000k3r/probeglass:0.4.0 serve --listen :8080
 ```
 
 The demo set brings invented sensors of several types, a week of plausible
@@ -563,7 +563,7 @@ GitHub Container Registry, `ghcr.io/j000k3r/probeglass`, by the release workflow
 
 ## Status
 
-Version 0.3.0 — the foundation is in place and works, the feature set is still
+Version 0.4.0 — the foundation is in place and works, the feature set is still
 growing. The dashboard ships in English and German, the switch is in Settings and
 in the account menu, and the UI is built on a message catalogue, so the next
 language is a dictionary file and a picker entry. The container image is the only
