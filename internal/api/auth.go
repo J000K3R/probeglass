@@ -95,6 +95,11 @@ type principal struct {
 	// what ackAuthor reports as "api", and it is what exempts a write from the
 	// Origin check, which only exists to protect an ambient cookie.
 	ByKey bool
+	// ReadKey is the read-only key the request presented, if that is how it was
+	// authenticated. Such a principal is a viewer that may not write at all — not
+	// even the preferences and the password a signed-in viewer may change, because
+	// there is no person behind it whose preferences they would be.
+	ReadKey *model.ReadKey
 }
 
 // Role is what the principal may do. The API key is an administrator: it is the
@@ -102,6 +107,9 @@ type principal struct {
 // always had full access. That is a deliberate decision and is written down in
 // SECURITY.md rather than left implicit.
 func (p principal) Role() model.Role {
+	if p.ReadKey != nil {
+		return model.RoleViewer
+	}
 	if p.User == nil {
 		return model.RoleAdmin
 	}
@@ -110,6 +118,9 @@ func (p principal) Role() model.Role {
 
 // Name is how the principal is recorded as the actor in an incident note.
 func (p principal) Name() string {
+	if p.ReadKey != nil {
+		return "key:" + p.ReadKey.Name
+	}
 	if p.User == nil {
 		return "api"
 	}
@@ -444,22 +455,49 @@ func (s *Server) sessionUser(r *http.Request) (*model.User, bool, error) {
 	return &u, true, nil
 }
 
-// apiKeyValid reports whether the request carries the configured API key.
-func (s *Server) apiKeyValid(r *http.Request) bool {
-	key, _ := s.secrets()
-	if key == "" {
-		return false
-	}
+// presentedKey is the key a request carries, in either of the two headers.
+func presentedKey(r *http.Request) string {
 	presented := r.Header.Get("X-API-Key")
 	if presented == "" {
 		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 			presented = strings.TrimPrefix(auth, "Bearer ")
 		}
 	}
+	return strings.TrimSpace(presented)
+}
+
+// apiKeyValid reports whether the request carries the configured API key.
+func (s *Server) apiKeyValid(r *http.Request) bool {
+	key, _ := s.secrets()
+	if key == "" {
+		return false
+	}
+	presented := presentedKey(r)
 	if presented == "" {
 		return false
 	}
 	return hmac.Equal([]byte(presented), []byte(key))
+}
+
+// readKey returns the read-only key the request presented, if it is one that
+// exists. The error is the store failing to answer.
+func (s *Server) readKey(r *http.Request) (*model.ReadKey, error) {
+	presented := presentedKey(r)
+	if !strings.HasPrefix(presented, model.ReadKeyPrefix) {
+		return nil, nil
+	}
+	k, err := s.store.ReadKeyBySecret(r.Context(), presented)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.TouchReadKey(r.Context(), k, time.Now()); err != nil {
+		// Losing "last used" is not a reason to refuse a read.
+		s.log.Warn("could not record a read-only key's use", "key", k.Name, "err", err)
+	}
+	return &k, nil
 }
 
 // authenticate resolves the request's identity, by API key first and cookie
@@ -468,6 +506,11 @@ func (s *Server) apiKeyValid(r *http.Request) bool {
 func (s *Server) authenticate(r *http.Request) (principal, bool, error) {
 	if s.apiKeyValid(r) {
 		return principal{ByKey: true}, true, nil
+	}
+	if k, err := s.readKey(r); err != nil {
+		return principal{}, false, err
+	} else if k != nil {
+		return principal{ByKey: true, ReadKey: k}, true, nil
 	}
 	u, ok, err := s.sessionUser(r)
 	if err != nil {
@@ -499,6 +542,10 @@ func (s *Server) requireAuth(min model.Role, next http.HandlerFunc) http.Handler
 				return
 			}
 			writeError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if p.ReadKey != nil && isMutating(r.Method) {
+			writeError(w, http.StatusForbidden, "this is a read-only key; it cannot change anything")
 			return
 		}
 		if p.Role().Rank() < min.Rank() {

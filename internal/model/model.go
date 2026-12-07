@@ -1260,3 +1260,27 @@ func JoinTags(tags []string) string {
 	}
 	return strings.Join(out, ",")
 }
+
+// ReadKey is a named API key that can read but never change anything.
+//
+// It is for the things that only look: a wall display, a script that draws a
+// graph, a smart home that shows whether the NAS is up. The installation's own API
+// key is an administrator, and handing that to a dashboard on the hallway wall
+// would hand over the installation with it.
+//
+// The key itself is shown once, when it is made, and never stored: the row keeps
+// its SHA-256 digest and the last four characters, which are what the list shows
+// so that "which one is in the kitchen tablet" can still be answered.
+type ReadKey struct {
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	Hint       string     `json:"hint"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+}
+
+// ReadKeyPrefix starts every read-only key, so one is recognisable at a glance,
+// in a log and in a secret scanner, and is never mistaken for the
+// administrator's key.
+const ReadKeyPrefix = "pgr_"

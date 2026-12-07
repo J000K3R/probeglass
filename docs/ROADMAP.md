@@ -230,7 +230,7 @@ promises; the ordering is what the design already supports cheaply.
 
 What 0.5.0 is planned to hold, ordered by value per unit of work.
 
-- [ ] **Read-only API keys.** Several named, revocable keys that can read but
+- [x] **Read-only API keys.** Several named, revocable keys that can read but
   never change anything, so a wall dashboard, a script or a smart home can ask
   for status without holding an administrator's key.
 - [ ] **Home Assistant integration.** A custom integration, installable through

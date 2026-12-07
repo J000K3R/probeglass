@@ -3928,3 +3928,16 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 }
 
 a.btn { text-decoration: none; }
+
+/* The read-only key just made, shown once. */
+.readkey-fresh {
+  margin: 0.75rem 0 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--border));
+  background: color-mix(in srgb, var(--ok) 10%, var(--glass));
+}
+.readkey-fresh p { margin: 0 0 0.6rem; }
+.readkey-fresh code { word-break: break-all; }
+#readkey-form { align-items: flex-end; margin-top: 0.75rem; }
+#readkey-form .field { flex: 1 1 16rem; margin: 0; }

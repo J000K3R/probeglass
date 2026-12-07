@@ -438,7 +438,10 @@ The dashboard is a client of the same API you can script against. Authenticate
 with the session cookie or, for scripts, with `X-API-Key` (or
 `Authorization: Bearer`). Generate a key in **Settings → API key**. The key is
 not tied to an account and has full administrator rights, so treat it like a
-root password.
+root password. For anything that only reads — a wall display, Home Assistant, a
+dashboard script — make a **read-only key** under **Settings → Access → Read-only
+keys** instead: it starts with `pgr_`, can read what a viewer can read, and every
+write with it is refused.
 
 ```bash
 curl -H "X-API-Key: $PG_KEY" http://localhost:8080/api/summary | jq

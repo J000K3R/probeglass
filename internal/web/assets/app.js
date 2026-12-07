@@ -98,6 +98,11 @@ const state = {
   // metricsToken is the read-only credential a Prometheus scraper uses. Empty
   // means the endpoint is off; it is only ever loaded for an administrator.
   metricsToken: '',
+  // readKeys are the named read-only API keys, without their secrets, and
+  // newReadKey is the one just made: its secret is shown until the panel is
+  // redrawn for another reason, and never again after that.
+  readKeys: [],
+  newReadKey: null,
   // statusPage is the public page the operator shares: its link, the sensors it
   // draws and whether it repeats a probe's words. Only an administrator's.
   statusPage: null,
@@ -1747,7 +1752,7 @@ async function loadRouteData(route) {
       // Both of these decide whether a panel exists at all, so they have to be
       // there before the panel is drawn rather than filled in afterwards.
       const jobs = [loadUsers(), loadExampleData(), loadSites(), loadGroups(), loadTags(), loadWindows()];
-      if (can('admin')) jobs.push(loadMetricsToken(), loadStatusPage());
+      if (can('admin')) jobs.push(loadMetricsToken(), loadStatusPage(), loadReadKeys());
       await Promise.all(jobs);
       await renderSettings();
       if (state.settingsPanel) {
@@ -7002,6 +7007,63 @@ async function loadTags(force = false) {
   return state.tags;
 }
 
+/** loadReadKeys reads the read-only keys, for an administrator only. */
+async function loadReadKeys() {
+  state.readKeys = await api('/api/read-keys') || [];
+  return state.readKeys;
+}
+
+/**
+ * readKeysBlock is the read-only keys' part of the Access panel.
+ *
+ * A key is shown in full exactly once, in the box above the list, right after it
+ * is made: the server keeps only its digest, so there is nothing to show later.
+ * The list names each key and its last four characters, which is what tells "the
+ * kitchen tablet" from "Home Assistant" when one has to be revoked.
+ */
+function readKeysBlock() {
+  if (!can('admin')) return '';
+  const when = (iso) => (iso ? esc(new Date(iso).toLocaleString(locale())) : esc(t('readKeys.never')));
+  const fresh = state.newReadKey;
+  const rows = state.readKeys.map((k) => `
+      <tr data-id="${k.id}">
+        <td><strong>${esc(k.name)}</strong></td>
+        <td><code>…${esc(k.hint)}</code></td>
+        <td class="muted small">${when(k.created_at)}</td>
+        <td class="muted small">${when(k.last_used_at)}</td>
+        <td class="row-actions"><button class="btn btn-small btn-danger" data-action="readkey-revoke" data-id="${k.id}" data-name="${esc(k.name)}">${esc(t('readKeys.revoke'))}</button></td>
+      </tr>`).join('');
+  return `
+      <h3 class="section-title">${esc(t('readKeys.title'))}</h3>
+      <p class="muted">${esc(t('readKeys.hint'))}</p>
+      ${fresh ? `
+      <div class="readkey-fresh" role="status">
+        <p><strong>${esc(t('readKeys.created', { name: fresh.key.name }))}</strong> ${esc(t('readKeys.onlyOnce'))}</p>
+        <div class="key-row">
+          <code id="readkey-secret">${esc(fresh.secret)}</code>
+          <button class="btn btn-primary" data-action="readkey-copy">${esc(t('settings.copy'))}</button>
+        </div>
+      </div>` : ''}
+      ${state.readKeys.length ? `
+      <div class="table-wrap">
+        <table class="data-table readkeys-table">
+          <thead><tr>
+            <th>${esc(t('readKeys.name'))}</th>
+            <th>${esc(t('readKeys.endsIn'))}</th>
+            <th>${esc(t('readKeys.createdAt'))}</th>
+            <th>${esc(t('readKeys.lastUsed'))}</th>
+            <th></th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>` : `<p class="muted small">${esc(t('readKeys.none'))}</p>`}
+      <form id="readkey-form" class="key-row">
+        <label class="field"><span>${esc(t('readKeys.name'))}</span>
+          <input name="name" type="text" maxlength="64" required placeholder="${esc(t('readKeys.namePlaceholder'))}" autocomplete="off"></label>
+        <button class="btn" type="submit">${esc(t('readKeys.create'))}</button>
+      </form>`;
+}
+
 /**
  * loadMetricsToken reads the read-only token /metrics uses. It is loaded with the
  * settings page rather than on the first render of the panel, because the panel
@@ -7849,6 +7911,7 @@ async function renderSettings() {
         <button class="btn" data-action="new-key"${denied('admin')}>${esc(t('settings.rotateKey'))}</button>
         <button class="btn btn-danger" data-action="drop-key"${settings.api_key && can('admin') ? '' : ' disabled'}>${esc(t('settings.deleteKey'))}</button>
       </div>
+      ${readKeysBlock()}
     </section>
 
     ${can('admin') ? `
@@ -8009,7 +8072,23 @@ dashboardGroups.addEventListener('drop', onGroupDrop);
 dashboardGroups.addEventListener('dragend', clearGroupDrag);
 $('#settings-body').addEventListener('submit', (event) => {
   if (event.target.id === 'password-form') onPasswordChange(event);
+  if (event.target.id === 'readkey-form') onReadKeyCreate(event);
 });
+
+async function onReadKeyCreate(event) {
+  event.preventDefault();
+  const input = event.target.elements.name;
+  const name = input.value.trim();
+  if (!name) return;
+  try {
+    state.newReadKey = await api('/api/read-keys', { method: 'POST', body: { name } });
+    await loadReadKeys();
+    await renderSettings();
+    $('#readkey-secret')?.closest('.readkey-fresh')?.scrollIntoView({ block: 'center' });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
 
 async function onSettingsChange(event) {
   // Two controls in this panel are not preferences: the backup scope decides what
@@ -8436,6 +8515,16 @@ async function onSettingsClick(event) {
     } else if (action === 'drop-key') {
       await api('/api/api-key', { method: 'DELETE' });
       await renderSettings();
+    } else if (action === 'readkey-copy') {
+      await copyText($('#readkey-secret').textContent.trim());
+      toast(t('settings.copied'));
+    } else if (action === 'readkey-revoke') {
+      if (!confirmDialog(t('readKeys.confirmRevoke', { name: button.dataset.name }))) return;
+      await api(`/api/read-keys/${Number(button.dataset.id)}`, { method: 'DELETE' });
+      state.newReadKey = null;
+      await loadReadKeys();
+      await renderSettings();
+      toast(t('readKeys.revoked'));
     } else if (action === 'copy-doctor') {
       await copyText($('#doctor-command').textContent.trim());
       toast(t('settings.copied'));

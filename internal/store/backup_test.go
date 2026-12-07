@@ -785,3 +785,46 @@ func TestTheBackgroundInABackupCanBeKeptOrRemoved(t *testing.T) {
 		t.Errorf("a background that is not an image: %v, want ErrBadBackup", err)
 	}
 }
+
+func TestReadKeysSurviveABackupAsDigestsOnly(t *testing.T) {
+	ctx := context.Background()
+	f := newBackupFixture(t)
+	k, secret, err := f.store.CreateReadKey(ctx, "Wall display", "admin")
+	if err != nil {
+		t.Fatalf("create key: %v", err)
+	}
+	file := f.export(t, ExportOptions{Scope: BackupScopeConfig})
+	if bytes.Contains(file, []byte(secret)) {
+		t.Fatal("the backup carries the read-only key itself")
+	}
+
+	fresh := newTestStore(t)
+	result, err := fresh.Restore(ctx, bytes.NewReader(file), RestoreOptions{SkipSafetyCopy: true})
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if result.Counts.ReadKeys != 1 {
+		t.Errorf("restored %d read-only keys, want 1", result.Counts.ReadKeys)
+	}
+	got, err := fresh.ReadKeyBySecret(ctx, secret)
+	if err != nil {
+		t.Fatalf("the key does not work after the restore: %v", err)
+	}
+	if got.Name != k.Name || got.Hint != k.Hint {
+		t.Errorf("restored %+v, want %+v", got, k)
+	}
+
+	// An older backup has no read_keys section and leaves the keys alone.
+	var doc map[string]any
+	if err := json.Unmarshal(file, &doc); err != nil {
+		t.Fatalf("decode the export: %v", err)
+	}
+	delete(doc, "read_keys")
+	older, _ := json.Marshal(doc)
+	if _, err := fresh.Restore(ctx, bytes.NewReader(older), RestoreOptions{SkipSafetyCopy: true}); err != nil {
+		t.Fatalf("restore an older backup: %v", err)
+	}
+	if _, err := fresh.ReadKeyBySecret(ctx, secret); err != nil {
+		t.Errorf("an older backup revoked the key: %v", err)
+	}
+}

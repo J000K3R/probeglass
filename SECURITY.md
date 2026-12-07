@@ -84,6 +84,19 @@ Two consequences follow, and both are intended:
   for a script or an integration you control, treat it like a root password, and
   delete it in **Settings → API key** when it is no longer needed.
 
+### Read-only keys can read and nothing else
+
+Read-only keys exist so that the things that only look do not have to hold the
+administrator's key. Each has a name and is made, listed and revoked by an
+administrator. A request with one is a viewer, and every mutating request with one
+is refused with `403` before any handler runs — the viewer's own preferences and
+password routes included, because no person stands behind the key.
+
+The key is shown once, when it is made. The database keeps its SHA-256 digest,
+used for the lookup, and its last four characters, for the list; a backup carries
+the digest, so a restored key keeps working and nothing in the file can be used to
+read the installation. When a key was last used is recorded at most once a minute.
+
 ## The public status page
 
 The page at `/status/<token>` runs no script and reads no session. Its token is a

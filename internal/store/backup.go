@@ -107,6 +107,7 @@ type BackupDoc struct {
 	Channels    *[]BackupChannel    `json:"channels"`
 	Sensors     *[]BackupSensor     `json:"sensors"`
 	Users       *[]BackupUser       `json:"users"`
+	ReadKeys    *[]BackupReadKey    `json:"read_keys"`
 	Incidents   *[]BackupIncident   `json:"incidents"`
 	Hourly      *[]BackupRollup     `json:"results_hourly"`
 	Daily       *[]BackupRollup     `json:"results_daily"`
@@ -177,6 +178,18 @@ type BackupBackground struct {
 	Height    int    `json:"height"`
 	Data      []byte `json:"data"`
 	CreatedAt string `json:"created_at"`
+}
+
+// BackupReadKey is one read-only API key. The key itself was never stored, so
+// what travels is its digest: enough for the same key to keep working after a
+// restore, and nothing anybody could use to read the installation.
+type BackupReadKey struct {
+	Name       string `json:"name"`
+	Digest     string `json:"digest"`
+	Hint       string `json:"hint"`
+	CreatedBy  string `json:"created_by"`
+	CreatedAt  string `json:"created_at"`
+	LastUsedAt string `json:"last_used_at,omitempty"`
 }
 
 // BackupChannel is one alert channel, credentials and all.
@@ -275,6 +288,7 @@ type Counts struct {
 	Channels    int `json:"channels"`
 	Sensors     int `json:"sensors"`
 	Users       int `json:"users"`
+	ReadKeys    int `json:"read_keys"`
 	Incidents   int `json:"incidents"`
 	Hourly      int `json:"results_hourly"`
 	Daily       int `json:"results_daily"`
@@ -351,6 +365,9 @@ func (s *Store) Export(ctx context.Context, w io.Writer, opts ExportOptions) (Co
 			return err
 		}
 		if err := exportUsers(ctx, tx, jw, &counts); err != nil {
+			return err
+		}
+		if err := exportReadKeys(ctx, tx, jw, &counts); err != nil {
 			return err
 		}
 		if opts.Scope != BackupScopeHistory {
@@ -501,6 +518,32 @@ func exportIcons(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Counts
 		jw.item(first, i)
 		first = false
 		counts.Icons++
+	}
+	jw.close("]", first)
+	return rows.Err()
+}
+
+// exportReadKeys writes the read-only keys, as digests.
+func exportReadKeys(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Counts) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT name, digest, hint, created_by, created_at, COALESCE(last_used_at, '')
+		FROM read_keys ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	jw.section("read_keys")
+	jw.raw("[")
+	first := true
+	for rows.Next() {
+		var k BackupReadKey
+		if err := rows.Scan(&k.Name, &k.Digest, &k.Hint, &k.CreatedBy, &k.CreatedAt, &k.LastUsedAt); err != nil {
+			return err
+		}
+		jw.item(first, k)
+		first = false
+		counts.ReadKeys++
 	}
 	jw.close("]", first)
 	return rows.Err()
@@ -1067,6 +1110,14 @@ func restoreAll(ctx context.Context, tx *sql.Tx, doc BackupDoc) (Counts, bool, e
 		}
 	}
 
+	// An older backup has no read_keys section, and restoring it leaves the keys
+	// that exist alone rather than revoking every one of them.
+	if doc.ReadKeys != nil {
+		if err := restoreReadKeys(ctx, tx, *doc.ReadKeys, &counts); err != nil {
+			return counts, false, err
+		}
+	}
+
 	// Icons and groups first: nothing points at them through a foreign key, so
 	// their order among themselves does not matter — but a sensor restored a moment
 	// later should find the image it names already in the table rather than the
@@ -1441,6 +1492,34 @@ func restoreBackgrounds(ctx context.Context, tx *sql.Tx, backgrounds []BackupBac
 		return fmt.Errorf("status background: %w", err)
 	}
 	counts.Backgrounds++
+	return nil
+}
+
+// restoreReadKeys replaces the read-only keys with the file's.
+func restoreReadKeys(ctx context.Context, tx *sql.Tx, keys []BackupReadKey, counts *Counts) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM read_keys`); err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if strings.TrimSpace(k.Name) == "" || len(k.Digest) != 64 {
+			return fmt.Errorf("%w: a read-only key in this backup has no name or no valid digest", ErrBadBackup)
+		}
+		createdAt := k.CreatedAt
+		if createdAt == "" {
+			createdAt = fmtTime(time.Now().UTC())
+		}
+		var lastUsed any
+		if k.LastUsedAt != "" {
+			lastUsed = k.LastUsedAt
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO read_keys (name, digest, hint, created_by, created_at, last_used_at)
+			VALUES (?,?,?,?,?,?)`,
+			k.Name, strings.ToLower(k.Digest), k.Hint, k.CreatedBy, createdAt, lastUsed); err != nil {
+			return fmt.Errorf("read-only key %q: %w", k.Name, err)
+		}
+		counts.ReadKeys++
+	}
 	return nil
 }
 

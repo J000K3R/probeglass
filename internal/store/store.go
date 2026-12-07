@@ -808,6 +808,27 @@ CREATE TABLE IF NOT EXISTS status_background (
 );
 `,
 	},
+	{
+		version: 15,
+		name:    "read-keys",
+		sql: `
+-- Named API keys that can only read.
+--
+-- The key is never stored, only its SHA-256 digest, which is what a request is
+-- looked up by; hint is its last four characters, for telling two keys apart in
+-- the list. last_used_at is written at most once a minute per key, so a display
+-- polling every few seconds does not turn every read into a write.
+CREATE TABLE IF NOT EXISTS read_keys (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    name         TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    digest       TEXT    NOT NULL UNIQUE,
+    hint         TEXT    NOT NULL,
+    created_by   TEXT    NOT NULL DEFAULT '',
+    created_at   TEXT    NOT NULL,
+    last_used_at TEXT
+);
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

@@ -405,6 +405,9 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 		// Monitoring category is opened. It is admin-only and off in a fresh demo,
 		// which is exactly what the recorded answer says.
 		"/api/metrics-token",
+		// The read-only keys, which the Access category lists. A fresh demo has
+		// none, and the recorded answer is that empty list.
+		"/api/read-keys",
 		// The maintenance windows the dataset arranges. The panel is two clicks
 		// from the dashboard, and one of the two is in force, so its timestamps are
 		// what the cards' badges are drawn from as well.

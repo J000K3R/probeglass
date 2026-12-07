@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Nothing yet |
+| [Unreleased] | — | Read-only API keys for wall displays, Home Assistant and scripts that only look |
 | [0.4.0] | 2026-12-07 | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
 | [0.3.0] | 2026-12-07 | SNMP v3, device and application templates, a network scan, a certificate inventory, a configurable public status page with uptime strips and response-time curves, and Prometheus metrics |
 | [0.2.3] | 2026-10-20 | Six more sensor types, a grouped sensor chooser with tag settings, escalation, a YAML export, Gotify as a seventh channel, and example pictures and maintenance windows on the first dashboard |
@@ -21,6 +21,17 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+### Added
+
+- **Read-only API keys.** Named keys made under Settings → Access → Read-only
+  keys, for a wall display, Home Assistant or a script that only looks, so none of
+  them has to hold the administrator's key. A key starts with `pgr_`, is sent like
+  the API key, can read what a viewer can read, and every write with it is refused
+  with 403. It is shown once, stored only as a SHA-256 digest, listed with its last
+  four characters and when it was last used, revoked on its own, and carried
+  through a backup and restore. `GET`, `POST /api/read-keys` and
+  `DELETE /api/read-keys/{id}` manage them.
 
 ## [0.4.0] - 2026-12-07
 

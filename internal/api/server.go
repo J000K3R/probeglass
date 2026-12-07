@@ -261,6 +261,11 @@ func (s *Server) Handler() http.Handler {
 	adm("POST /api/channels/{id}/test", s.handleTestChannel)
 	adm("POST /api/api-key", s.handleRotateAPIKey)
 	adm("DELETE /api/api-key", s.handleDeleteAPIKey)
+	// Read-only keys are viewers that can never write; who gets one is still an
+	// administrator's decision.
+	adm("GET /api/read-keys", s.handleListReadKeys)
+	adm("POST /api/read-keys", s.handleCreateReadKey)
+	adm("DELETE /api/read-keys/{id}", s.handleDeleteReadKey)
 	// The metrics token is a read-only credential, but managing it is still an
 	// administrator's decision about who may scrape the installation.
 	adm("GET /api/metrics-token", s.handleGetMetricsToken)
