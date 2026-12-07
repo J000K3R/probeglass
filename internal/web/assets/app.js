@@ -5506,7 +5506,7 @@ document.addEventListener('click', (event) => {
   // it must not be confused with the acknowledgement that ends the dialog.
   if (event.target.closest('[data-action="copy-codes"]')) {
     const codes = $$('#modal-body .recovery-codes code').map((el) => el.textContent).join('\n');
-    copyText(codes).then(() => toast(t('settings.copied')));
+    copyText(codes).then((ok) => ok && toast(t('settings.copied')));
   }
 });
 // Acknowledging straight from the sensor's dialog. Delegated once, on the
@@ -8505,8 +8505,7 @@ async function onSettingsClick(event) {
   const account = state.users.find((u) => u.id === Number(button.dataset.id));
   try {
     if (action === 'copy-key') {
-      await copyText($('#api-key').textContent.trim());
-      toast(t('settings.copied'));
+      if (await copyText($('#api-key').textContent.trim())) toast(t('settings.copied'));
     } else if (action === 'new-key') {
       const result = await api('/api/api-key', { method: 'POST' });
       await renderSettings();
@@ -8516,8 +8515,7 @@ async function onSettingsClick(event) {
       await api('/api/api-key', { method: 'DELETE' });
       await renderSettings();
     } else if (action === 'readkey-copy') {
-      await copyText($('#readkey-secret').textContent.trim());
-      toast(t('settings.copied'));
+      if (await copyText($('#readkey-secret').textContent.trim())) toast(t('settings.copied'));
     } else if (action === 'readkey-revoke') {
       if (!confirmDialog(t('readKeys.confirmRevoke', { name: button.dataset.name }))) return;
       await api(`/api/read-keys/${Number(button.dataset.id)}`, { method: 'DELETE' });
@@ -8526,8 +8524,7 @@ async function onSettingsClick(event) {
       await renderSettings();
       toast(t('readKeys.revoked'));
     } else if (action === 'copy-doctor') {
-      await copyText($('#doctor-command').textContent.trim());
-      toast(t('settings.copied'));
+      if (await copyText($('#doctor-command').textContent.trim())) toast(t('settings.copied'));
     } else if (action === 'doctor-run') {
       await runDoctor(button);
     } else if (action === 'backup-download') {
@@ -8535,8 +8532,7 @@ async function onSettingsClick(event) {
     } else if (action === 'config-export') {
       await downloadConfig(button);
     } else if (action === 'metrics-copy') {
-      await copyText($('#metrics-token').value);
-      toast(t('settings.copied'));
+      if (await copyText($('#metrics-token').value)) toast(t('settings.copied'));
     } else if (action === 'metrics-rotate') {
       await rotateMetricsToken();
     } else if (action === 'metrics-disable') {
@@ -8545,8 +8541,7 @@ async function onSettingsClick(event) {
       await setStatusToken('PUT');
       toast(t('status.enabled'));
     } else if (action === 'status-copy') {
-      await copyText($('#status-url').value);
-      toast(t('settings.copied'));
+      if (await copyText($('#status-url').value)) toast(t('settings.copied'));
     } else if (action === 'status-rotate') {
       if (!confirmDialog(t('status.rotateConfirm'))) return;
       await setStatusToken('PUT');
@@ -8636,19 +8631,21 @@ async function onSettingsClick(event) {
 }
 
 /**
- * copyText puts text on the clipboard, and falls back to selecting it.
+ * copyText puts text on the clipboard and reports whether it got there.
  *
  * The dashboard is usually reached over plain HTTP on a home network, where the
- * clipboard API refuses to run — it is restricted to secure contexts. That would
- * make "Copy all" fail silently at the one moment it matters most, so the fallback
- * at least leaves the text selected for a manual copy.
+ * clipboard API refuses to run — it is restricted to secure contexts. The older
+ * execCommand route still works there inside a click, so it is the fallback; if
+ * that fails too, the text is left selected in a field for a manual copy and the
+ * toast says so instead of claiming success. Callers report success themselves,
+ * and only when this returns true.
  */
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // Fall through to the selection below.
+    // Not a secure context, or permission denied: try the older route.
   }
   const node = document.createElement('textarea');
   node.value = text;
@@ -8656,6 +8653,19 @@ async function copyText(text) {
   node.className = 'offscreen';
   document.body.appendChild(node);
   node.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+  if (copied) {
+    node.remove();
+    return true;
+  }
+  // Leave the field selected for Ctrl+C, and tidy it away once focus moves on.
+  node.addEventListener('blur', () => node.remove(), { once: true });
+  node.focus();
   toast(t('settings.copyManual'));
   return false;
 }
