@@ -60,6 +60,7 @@ func run(out, only, theme string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
+	bg := context.Background()
 	work, err := os.MkdirTemp("", "probeglass-shots-")
 	if err != nil {
 		return err
@@ -67,30 +68,30 @@ func run(out, only, theme string) error {
 	defer os.RemoveAll(work)
 
 	bin := filepath.Join(work, "probeglass")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/probeglass")
+	build := exec.CommandContext(bg, "go", "build", "-o", bin, "./cmd/probeglass")
 	build.Dir = ".."
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
 	if err := build.Run(); err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
 	data := filepath.Join(work, "data")
-	seed := exec.Command(bin, "seed", "--demo", "--days", "7", "--data", data)
+	seed := exec.CommandContext(bg, bin, "seed", "--demo", "--days", "7", "--data", data)
 	seed.Stdout, seed.Stderr = os.Stderr, os.Stderr
 	if err := seed.Run(); err != nil {
 		return fmt.Errorf("seed: %w", err)
 	}
 
-	port, err := freePort()
+	port, err := freePort(bg)
 	if err != nil {
 		return err
 	}
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
-	daemon := exec.Command(bin, "serve", "--listen", fmt.Sprintf("127.0.0.1:%d", port), "--data", data)
+	daemon := exec.CommandContext(bg, bin, "serve", "--listen", fmt.Sprintf("127.0.0.1:%d", port), "--data", data)
 	if err := daemon.Start(); err != nil {
 		return err
 	}
 	defer func() { _ = daemon.Process.Kill(); _, _ = daemon.Process.Wait() }()
-	if err := waitHealthy(base); err != nil {
+	if err := waitHealthy(bg, base); err != nil {
 		return err
 	}
 
@@ -101,7 +102,7 @@ func run(out, only, theme string) error {
 	if path := chromePath(); path != "" {
 		opts = append(opts, chromedp.ExecPath(path))
 	}
-	actx, cancel := chromedp.NewExecAllocator(context.Background(), opts...)
+	actx, cancel := chromedp.NewExecAllocator(bg, opts...)
 	defer cancel()
 	ctx, cancel := chromedp.NewContext(actx)
 	defer cancel()
@@ -116,7 +117,7 @@ func run(out, only, theme string) error {
 		return err
 	}
 	if _, err := chromedp.Call(ctx, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
-		Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: scheme}},
+		Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: scheme}}, //nolint:misspell // the CSS media feature's name
 	}); err != nil {
 		return err
 	}
@@ -148,7 +149,7 @@ func run(out, only, theme string) error {
 			if err != nil {
 				if dir := os.Getenv("SHOTS_DEBUG"); dir != "" {
 					if buf, e := chromedp.Run(ctx, chromedp.CaptureScreenshot()); e == nil {
-						_ = os.WriteFile(filepath.Join(dir, "failed-"+s.name+".png"), buf, 0o644)
+						_ = os.WriteFile(filepath.Join(dir, "failed-"+s.name+".png"), buf, 0o600)
 					}
 				}
 				return fmt.Errorf("%s: %w", s.name, err)
@@ -171,7 +172,7 @@ func run(out, only, theme string) error {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
 		file := filepath.Join(out, s.name+".png")
-		if err := os.WriteFile(file, buf, 0o644); err != nil {
+		if err := os.WriteFile(file, buf, 0o600); err != nil {
 			return err
 		}
 		fmt.Printf("  %-28s %5d KB\n", s.name+".png", len(buf)/1024)
@@ -390,10 +391,14 @@ func themeShot(theme string) shot {
 	)}
 }
 
-func waitHealthy(base string) error {
+func waitHealthy(ctx context.Context, base string) error {
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		if resp, err := http.Get(base + "/healthz"); err == nil {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/healthz", nil)
+		if err != nil {
+			return err
+		}
+		if resp, err := http.DefaultClient.Do(req); err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
 				return nil
@@ -404,12 +409,13 @@ func waitHealthy(base string) error {
 	return errors.New("the daemon did not become healthy")
 }
 
-func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+func freePort(ctx context.Context) (int, error) {
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
