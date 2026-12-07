@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | A new look: the dashboard says what is wrong in a sentence, every sensor is a lamp in a rack, and six faces to read it in |
+| [Unreleased] | — | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
 | [0.3.0] | 2026-12-07 | SNMP v3, device and application templates, a network scan, a certificate inventory, a configurable public status page with uptime strips and response-time curves, and Prometheus metrics |
 | [0.2.3] | 2026-10-20 | Six more sensor types, a grouped sensor chooser with tag settings, escalation, a YAML export, Gotify as a seventh channel, and example pictures and maintenance windows on the first dashboard |
 | [0.2.2] | 2026-10-18 | A symbol on every sensor, place and group — ours, yours, or searched for online — and one set of measurements for the whole dashboard |

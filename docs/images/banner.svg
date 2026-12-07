@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="ProbeGlass: know when something in your homelab breaks.">
+  <defs>
+    <radialGradient id="g1" cx="10%" cy="0%" r="75%"><stop offset="0" stop-color="#3ddc97" stop-opacity=".24"/><stop offset="1" stop-color="#3ddc97" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g2" cx="90%" cy="10%" r="65%"><stop offset="0" stop-color="#8fb4ff" stop-opacity=".26"/><stop offset="1" stop-color="#8fb4ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".07"/><stop offset="1" stop-color="#ffffff" stop-opacity=".02"/></linearGradient>
+    <clipPath id="r"><rect width="1280" height="360" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="1280" height="360" fill="#0d1220"/>
+    <rect width="1280" height="360" fill="url(#g1)"/>
+    <rect width="1280" height="360" fill="url(#g2)"/>
+  </g>
+  <g transform="translate(72 92) scale(2.6)" fill="none" stroke-width="3.6" stroke-linecap="round">
+    <path d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" stroke="#8fb4ff" opacity=".35"/>
+    <path d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" stroke="#8fb4ff" opacity=".65"/>
+    <path d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5" stroke="#8fb4ff"/>
+    <path d="M16 19.5 21.2 12.4" stroke="#eaf0f8" stroke-width="3"/>
+    <circle cx="16" cy="19.5" r="3.1" fill="#3ddc97" stroke="none"/>
+  </g>
+  <text x="168" y="168" font-family="'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="76" font-weight="750" fill="#eaf0f8" letter-spacing="-2">ProbeGlass</text>
+  <text x="74" y="236" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="30" fill="#9eabc0">Know when something in your homelab breaks.</text>
+  <text x="74" y="288" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="21" fill="#6d7a90">Self-hosted, one container, open source</text>
+  <!-- A glass panel holding a rack of lamps, the dashboard's signature -->
+  <g transform="translate(820 70)">
+    <rect width="388" height="220" rx="22" fill="url(#glass)" stroke="#a0b2d2" stroke-opacity=".18"/>
+    <text x="28" y="50" font-family="'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="24" font-weight="700" fill="#eaf0f8">NAS: SSH is down.</text>
+    <text x="28" y="80" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="16" fill="#9eabc0">11 of 12 sensors are up.</text>
+    <g transform="translate(28 112)">
+      <rect width="22" height="44" rx="6" fill="#3ddc97"/><rect x="30" width="22" height="44" rx="6" fill="#3ddc97"/>
+      <rect x="60" width="22" height="44" rx="6" fill="#3ddc97"/><rect x="90" width="22" height="44" rx="6" fill="#ffb547"/>
+      <rect x="120" width="22" height="44" rx="6" fill="#3ddc97"/><rect x="150" width="22" height="44" rx="6" fill="#b79cff"/>
+      <rect x="180" width="22" height="44" rx="6" fill="#3ddc97"/><rect x="210" width="22" height="44" rx="6" fill="#3ddc97"/>
+      <rect x="240" width="22" height="44" rx="6" fill="#ff5c6c"/><rect x="270" width="22" height="44" rx="6" fill="#3ddc97"/>
+      <rect x="300" width="22" height="44" rx="6" fill="#3ddc97"/>
+    </g>
+    <path d="M28 196 L70 188 L104 192 L140 180 L176 186 L212 170 L248 184 L284 176 L320 182 L360 174" fill="none" stroke="#8fb4ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

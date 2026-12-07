@@ -49,7 +49,7 @@ const bar = `<div class="demo-bar" role="note">
 
 // rewriteShell turns the dashboard's index.html into the demo's.
 //
-// Two changes, and they are the whole of it. The five references to /assets/…
+// Two changes, and they are the whole of it. The four references to /assets/…
 // become relative, because the demo is served from a subdirectory of somebody's
 // website where a path beginning with a slash leaves the demo and lands on
 // whatever is at the top of that site. And the bar, its styles and the two scripts
@@ -60,8 +60,8 @@ const bar = `<div class="demo-bar" role="note">
 // That ordering is the only thing that lets the shim replace fetch before anything
 // uses it, and it is why the shim does not need to be a module too.
 func rewriteShell(shell string) (string, error) {
-	if strings.Count(shell, `"/assets/`) != 6 {
-		return "", fmt.Errorf("index.html names /assets/ %d time(s), not the six expected: "+
+	if strings.Count(shell, `"/assets/`) != 4 {
+		return "", fmt.Errorf("index.html names /assets/ %d time(s), not the four expected: "+
 			"the dashboard has changed shape and this rewrite is no longer complete",
 			strings.Count(shell, `"/assets/`))
 	}

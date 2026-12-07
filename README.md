@@ -1,10 +1,8 @@
 <p align="center">
   <a href="https://j000k3r.github.io/probeglass-website/">
-    <img src="docs/images/logo.svg" alt="ProbeGlass" width="420">
+    <img src="docs/images/banner.svg" alt="ProbeGlass: know when something in your homelab breaks. Self-hosted, one container, open source." width="100%">
   </a>
 </p>
-
-<p align="center"><em>A small, self-hosted watchdog for your homelab.</em></p>
 
 <p align="center">
   <a href="https://github.com/j000k3r/probeglass/actions/workflows/ci.yml"><img src="https://github.com/j000k3r/probeglass/actions/workflows/ci.yml/badge.svg" alt="CI" height="20"></a>
@@ -15,6 +13,15 @@
   <a href="https://j000k3r.github.io/probeglass-docs/about"><img src="https://img.shields.io/badge/hobby%20project-no%20support%2C%20no%20warranty-orange" alt="Hobby project" height="20"></a>
 </p>
 
+
+<p align="center">
+  <a href="https://mos-official.net/de/apps.html?search=probeglass"><img src="docs/images/mos-hub.svg" alt="Find ProbeGlass in the MOS Hub" height="48"></a>
+</p>
+
+> **0.4.0 is the big redesign.** A dashboard that says what is wrong in one
+> sentence, every sensor a lamp in a rack, settings with an overview and visual
+> pickers, and eight themes, from Light to true Black. Nothing you set up
+> changes; everything you look at does.
 
   <b>Website:</b> <a href="https://j000k3r.github.io/probeglass-website/">j000k3r.github.io/probeglass-website</a> — what it does, with pictures ·
 
@@ -34,7 +41,7 @@ ask during an outage: *what is down, since when, and how often has it happened?*
 Every picture below is the real dashboard, filled with the sample data the setup
 wizard creates for you — not a mock-up.
 
-<a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" alt="The dashboard on the cards view: a ring reading 7 up and 6 paused, tiles for uptime, latency, probes and the start of monitoring, and below them the sensor cards grouped by Internet and Network — each card with its target, the last probe's message, a sparkline and its uptime over 24 hours, 7 days and 30 days." width="100%"></a>
+<a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" alt="The dashboard: a sentence at the top saying two sensors are down, the uptime, latency and probe figures beside it, every sensor drawn as a lamp in a rack by site, and below them the sensor cards in groups, each with its target, a sparkline and its uptime over 24 hours, 7 days and 30 days." width="100%"></a>
 
 **One page, five views of the same sensors.** The **cards** above are the default.
 A denser **list**, a **tree** that folds by site and group, a **wall** of tiles, and
@@ -100,6 +107,27 @@ bigger cities fill in what a province-sized name cannot name.
 [Alerts](#alerts) · [Configuration](#configuration) · [HTTP API](#http-api) ·
 [Operating](#operating) · [Development](#development) · [Status](#status) ·
 [License](#license)
+
+### Settings and themes
+
+<a href="docs/images/settings-overview.png"><img src="docs/images/settings-overview.png" alt="The settings overview: a sidebar of categories, quick switches for theme, interface mode and language, and a tile for each area with its symbol, a line on what it holds and a few live figures." width="100%"></a>
+
+**Settings start from an overview**: a tile per area with what it holds, quick
+switches for the things you change most, and a sidebar that jumps straight to any
+section. **Eight themes**, four of them below, each combined with an accent colour,
+a density and a typeface of your choice.
+
+| | | | |
+|---|---|---|---|
+| <img src="docs/images/theme-light.png" alt="The dashboard in the Light theme." width="100%"> | <img src="docs/images/theme-dark.png" alt="The dashboard in the Midnight theme." width="100%"> | <img src="docs/images/theme-black.png" alt="The dashboard in the Black theme." width="100%"> | <img src="docs/images/theme-forest.png" alt="The dashboard in the Forest theme." width="100%"> |
+| <sub><b>Light</b></sub> | <sub><b>Midnight</b></sub> | <sub><b>Black</b></sub> | <sub><b>Forest</b></sub> |
+
+## Install it from the MOS Hub
+
+Running [MOS](https://mos-official.net/)? ProbeGlass is in the **MOS Hub**, so
+you can install it from there without writing a Compose file:
+[open ProbeGlass in the MOS Hub](https://mos-official.net/de/apps.html?search=probeglass).
+Everything below about Docker applies the same way.
 
 ## Why another monitor?
 
