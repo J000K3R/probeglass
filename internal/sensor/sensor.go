@@ -30,6 +30,9 @@ type Outcome struct {
 	// the probe then succeeded: a page returning 500 still has a certificate,
 	// and the inventory is about the certificate.
 	Certificate *model.Certificate
+	// Duplicati is what a Duplicati sensor read about the server's backup jobs,
+	// whether or not they are all in order. Nil when the server could not be read.
+	Duplicati *DuplicatiReport
 }
 
 // Failed reports whether the probe failed.

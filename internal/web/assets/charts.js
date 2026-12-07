@@ -55,7 +55,7 @@ export function fmtDuration(ms) {
 /** Byte sizes for the storage panel. */
 export function fmtBytes(bytes) {
   if (!bytes) return '0 B';
-  const units = ['B', 'KiB', 'MiB', 'GiB'];
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -216,6 +216,41 @@ export function sparkline(values, { width = 220, height = 34, stretch = false, f
     body += `<circle class="spark-dot" cx="1" cy="${y(values[0]).toFixed(1)}" r="1.6"/>`;
   }
   return svg(width, height, body, extra);
+}
+
+// ---------------------------------------------------------------------------
+// run bars — one bar per backup run, oldest on the left
+// ---------------------------------------------------------------------------
+
+/**
+ * Draw one value per run as a bar. Each run is { v, title, cls }: the height
+ * says the value, the class the run's result, and the title explains it on
+ * hover. The largest value is written in the corner, so the chart carries its
+ * own scale without an axis that a strip this small has no room for.
+ */
+export function runBars(runs, { width = 320, height = 64, fmt = String, fit = false } = {}) {
+  const n = runs.length;
+  if (n === 0) return `<div class="strip-empty muted">—</div>`;
+  const top = Math.max(...runs.map((r) => r.v || 0), 0);
+  const gap = n > 80 ? 0 : 2;
+  const slot = width / Math.max(n, 12);
+  const barWidth = Math.max(1, slot - gap);
+  // Fitted, the bars start a little below the smallest value instead of at zero,
+  // so a backup that grows by a percent a week shows its growth; the corner then
+  // names both ends of the scale, because the bars alone would exaggerate.
+  const least = Math.min(...runs.map((r) => r.v || 0));
+  const floor = fit && top > least ? Math.max(0, least - (top - least) * 0.25) : 0;
+  const fmtTop = top > 0 ? fmt(top) : '';
+  const scale = !fmtTop ? '' : floor > 0 ? `${fmt(least)} – ${fmtTop}` : fmtTop;
+  const label = scale ? 14 : 0;
+  const usable = height - label;
+  let body = scale ? `<text class="axis" x="0" y="10">${esc(scale)}</text>` : '';
+  runs.forEach((r, i) => {
+    const h = top > floor ? Math.max(1.5, (((r.v || 0) - floor) / (top - floor)) * usable) : 1.5;
+    const x = (width - n * slot + i * slot).toFixed(2);
+    body += `<rect class="bar ${esc(r.cls || 'u-ok')}" x="${x}" y="${(height - h).toFixed(2)}" width="${barWidth.toFixed(2)}" height="${h.toFixed(2)}" rx="${barWidth > 3 ? 1.5 : 0}"><title>${esc(r.title || '')}</title></rect>`;
+  });
+  return svg(width, height, body, 'role="img"');
 }
 
 // ---------------------------------------------------------------------------

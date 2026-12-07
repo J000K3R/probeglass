@@ -2483,13 +2483,15 @@ async function loadDetailBody(id) {
   const body = $('#detail-body');
   const range = state.range;
   try {
-    const [series, uptime, results] = await Promise.all([
+    const sensor = state.sensors.find((c) => c.id === id);
+    const [series, uptime, results, backups] = await Promise.all([
       api(`/api/sensors/${id}/series?range=${range}`),
       api(`/api/sensors/${id}/uptime?range=${range}`),
       api(`/api/sensors/${id}/results?limit=40`),
+      sensor?.type === 'duplicati' ? api(`/api/sensors/${id}/duplicati?runs=60`) : null,
     ]);
     if (state.detail !== id) return;
-    body.innerHTML = detailMarkup(id, series, uptime, results);
+    body.innerHTML = detailMarkup(id, series, uptime, results, backups);
     // Everything that had accumulated is on screen now.
     detailProbes = 0;
     hideDetailNotice();
@@ -2559,7 +2561,7 @@ function hideDetailNotice() {
   if (notice) notice.hidden = true;
 }
 
-function detailMarkup(id, series, uptime, results) {
+function detailMarkup(id, series, uptime, results, backups) {
   const sensor = state.sensors.find((c) => c.id === id) || {};
   const stats = uptime.uptime || {};
   const summary = uptime.incidents || {};
@@ -2619,6 +2621,7 @@ function detailMarkup(id, series, uptime, results) {
       <div class="stat"><span class="stat-label">${esc(t('detail.incidents'))}</span><span class="stat-value">${summary.count ?? 0}</span></div>
       <div class="stat"><span class="stat-label">${esc(t('detail.downtime'))}</span><span class="stat-value">${esc(C.fmtDuration(summary.down_ms))}</span></div>
     </div>
+    ${backups ? duplicatiMarkup(backups, width) : ''}
     <h3 class="section-title">${esc(t('field.latency'))}</h3>
     ${C.latencyChart(series.points || [], { width, height: 190, emptyText: t('sensor.none') })}
     <h3 class="section-title">${esc(t('sensor.history'))}</h3>
@@ -2632,6 +2635,99 @@ function detailMarkup(id, series, uptime, results) {
 
 function body() {
   return $('#detail-body');
+}
+
+// ---------------------------------------------------------------------------
+// Duplicati backup jobs, in a Duplicati sensor's detail window
+// ---------------------------------------------------------------------------
+
+// Worst first, so the job somebody opened the window for is on top.
+const DUP_ORDER = ['failed', 'never', 'overdue', 'warning', 'ok', 'manual'];
+const DUP_PILL = { failed: 'st-down', never: 'st-down', overdue: 'st-down', warning: 'st-warn', ok: 'st-up', manual: 'st-muted' };
+const DUP_RUN_CLASS = { Success: 'u-ok', Warning: 'u-warn', Error: 'u-crit', Fatal: 'u-crit' };
+
+/** "1D" → "daily", "12h" → "every 12 hours"; Duplicati's own text otherwise. */
+function dupRepeat(raw) {
+  const m = /^(\d+)([smhDWMY])$/.exec(String(raw || '').trim());
+  if (!m) return raw || t('dup.manual');
+  const n = Number(m[1]);
+  return n === 1 ? t(`dup.repeat1.${m[2]}`) : t(`dup.repeatN.${m[2]}`, { n });
+}
+
+const dupNum = (n) => Number(n || 0).toLocaleString(locale());
+
+function dupRunTitle(r) {
+  const parts = [C.fmtDateTime(r.finished), t(`dup.result.${r.result}`), C.fmtDuration(r.duration_sec * 1000)];
+  if (r.uploaded_size) parts.push(`↑ ${C.fmtBytes(r.uploaded_size)}`);
+  if (r.warnings) parts.push(t('dup.warnings', { n: r.warnings }));
+  if (r.errors) parts.push(t('dup.errors', { n: r.errors }));
+  return parts.join(' · ');
+}
+
+function duplicatiMarkup(data, width) {
+  const jobs = [...(data.jobs || [])].sort((a, b) => DUP_ORDER.indexOf(a.state) - DUP_ORDER.indexOf(b.state));
+  if (!jobs.length) {
+    return `<h3 class="section-title">${esc(t('dup.jobs'))}</h3><p class="muted">${esc(t('dup.none'))}</p>`;
+  }
+  const inner = Math.max(240, width - 70);
+  const half = inner >= 560 ? Math.floor((inner - 20) / 2) : inner;
+  const cards = jobs.map((j) => {
+    const runs = (data.runs?.[j.job_id] || []).slice().reverse(); // oldest first
+    const fact = (label, value, sub = '', title = '') => `
+      <div class="dup-fact"${title ? ` title="${esc(title)}"` : ''}><span class="stat-label">${esc(label)}</span>
+        <span class="dup-fact-value">${esc(value)}</span>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}</div>`;
+    const limit = j.max_age_hours ? t('dup.limit', { h: dupNum(j.max_age_hours) }) : '';
+    const facts = [
+      fact(t('dup.last'), j.last_finished ? C.fmtAgo(j.last_finished) : '—', j.last_finished ? C.fmtDateTime(j.last_finished) : ''),
+      fact(t('dup.duration'), j.duration_sec ? C.fmtDuration(j.duration_sec * 1000) : '—'),
+      fact(t('dup.files'), j.source_files ? dupNum(j.source_files) : '—'),
+      fact(t('dup.source'), j.source_size ? C.fmtBytes(j.source_size) : '—'),
+      fact(t('dup.stored'), j.stored_size ? C.fmtBytes(j.stored_size) : '—'),
+      fact(t('dup.versions'), j.versions ? dupNum(j.versions) : '—'),
+    ].join('');
+    const schedule = [dupRepeat(j.schedule), j.next_run ? t('dup.next', { time: C.fmtDateTime(j.next_run) }) : '', limit]
+      .filter(Boolean).join(' · ');
+    const problem = j.problem
+      ? `<div class="banner crit">${esc(j.problem)}${j.state === 'failed' && j.last_error ? ` · ${esc(j.last_error)}` : ''}</div>`
+      : '';
+    const charts = runs.length ? `
+      <div class="dup-charts">
+        <figure><figcaption class="stat-label">${esc(t('dup.runs'))}</figcaption>
+          ${C.runBars(runs.map((r) => ({ v: 1, cls: DUP_RUN_CLASS[r.result] || 'u-ok', title: dupRunTitle(r) })), { width: inner, height: 28, fmt: () => '' })}</figure>
+        <figure><figcaption class="stat-label">${esc(t('dup.storedChart'))}</figcaption>
+          ${C.runBars(runs.map((r) => ({ v: r.stored_size, cls: 'dup-size', title: `${C.fmtDateTime(r.finished)} · ${C.fmtBytes(r.stored_size)} · ${t('dup.versions')} ${dupNum(r.versions)}` })), { width: half, height: 70, fmt: C.fmtBytes, fit: true })}</figure>
+        <figure><figcaption class="stat-label">${esc(t('dup.duration'))}</figcaption>
+          ${C.runBars(runs.map((r) => ({ v: r.duration_sec, cls: 'dup-time', title: `${C.fmtDateTime(r.finished)} · ${C.fmtDuration(r.duration_sec * 1000)}` })), { width: half, height: 70, fmt: (s) => C.fmtDuration(s * 1000) })}</figure>
+      </div>` : `<p class="muted small">${esc(t('dup.noRuns'))}</p>`;
+    const table = runs.length ? `
+      <details class="dup-runs"><summary>${esc(t('dup.allRuns', { n: runs.length }))}</summary>
+        <div class="table-wrap"><table class="results-table">
+          <thead><tr><th>${esc(t('dup.col.finished'))}</th><th>${esc(t('dup.col.result'))}</th><th class="num">${esc(t('dup.duration'))}</th>
+            <th class="num">${esc(t('dup.col.examined'))}</th><th class="num">${esc(t('dup.col.changes'))}</th>
+            <th class="num">${esc(t('dup.col.uploaded'))}</th><th class="num">${esc(t('dup.stored'))}</th></tr></thead>
+          <tbody>${runs.slice().reverse().map((r) => `
+            <tr class="${r.result === 'Error' || r.result === 'Fatal' ? 'row-crit' : ''}">
+              <td class="muted">${esc(C.fmtDateTime(r.finished))}</td>
+              <td>${esc(t(`dup.result.${r.result}`))}${r.warnings ? ` <span class="muted small">(${esc(t('dup.warnings', { n: r.warnings }))})</span>` : ''}</td>
+              <td class="num">${esc(C.fmtDuration(r.duration_sec * 1000))}</td>
+              <td class="num">${esc(dupNum(r.examined_files))}</td>
+              <td class="num">+${esc(dupNum(r.added_files))} ~${esc(dupNum(r.modified_files))} −${esc(dupNum(r.deleted_files))}</td>
+              <td class="num">${esc(C.fmtBytes(r.uploaded_size))}</td>
+              <td class="num">${esc(C.fmtBytes(r.stored_size))}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>
+      </details>` : '';
+    return `
+      <section class="dup-job">
+        <header class="dup-head"><div><h4>${esc(j.name)}</h4><p class="muted small">${esc(schedule)}</p></div>
+          <span class="pill ${DUP_PILL[j.state] || 'st-muted'}"><i class="dot"></i>${esc(t(`dup.state.${j.state}`))}</span></header>
+        ${problem}
+        <div class="dup-facts">${facts}</div>
+        ${charts}
+        ${table}
+      </section>`;
+  }).join('');
+  return `<h3 class="section-title">${esc(t('dup.jobs'))}</h3><div class="dup-jobs">${cards}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -3212,7 +3308,7 @@ const SENSOR_TYPES = [
       { key: 'password', type: 'password' },
       { key: 'preauth_token', type: 'password' },
       { key: 'job', type: 'text', placeholder: 'Photos' },
-      { key: 'max_age', type: 'number', placeholder: '26' },
+      { key: 'max_age', type: 'number', placeholder: 'auto' },
       { key: 'server_errors', type: 'bool' },
       { key: 'insecure_skip_verify', type: 'bool' },
     ],

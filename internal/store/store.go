@@ -853,6 +853,44 @@ CREATE TABLE IF NOT EXISTS invites (
 );
 `,
 	},
+	{
+		version: 17,
+		name:    "duplicati",
+		sql: `
+-- What a Duplicati sensor last read about each backup job, as JSON: the shape
+-- follows Duplicati and is only ever read back whole.
+CREATE TABLE IF NOT EXISTS duplicati_jobs (
+    sensor_id  INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+    job_id     TEXT    NOT NULL,
+    data       TEXT    NOT NULL,
+    PRIMARY KEY (sensor_id, job_id)
+);
+
+-- Finished backup runs, from each job's own log. log_id is Duplicati's row id,
+-- so reading the same page twice changes nothing.
+CREATE TABLE IF NOT EXISTS duplicati_runs (
+    sensor_id      INTEGER NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+    job_id         TEXT    NOT NULL,
+    log_id         INTEGER NOT NULL,
+    started        TEXT    NOT NULL,
+    finished       TEXT    NOT NULL,
+    duration_sec   REAL    NOT NULL DEFAULT 0,
+    result         TEXT    NOT NULL DEFAULT '',
+    examined_files INTEGER NOT NULL DEFAULT 0,
+    examined_size  INTEGER NOT NULL DEFAULT 0,
+    added_files    INTEGER NOT NULL DEFAULT 0,
+    modified_files INTEGER NOT NULL DEFAULT 0,
+    deleted_files  INTEGER NOT NULL DEFAULT 0,
+    uploaded_size  INTEGER NOT NULL DEFAULT 0,
+    stored_size    INTEGER NOT NULL DEFAULT 0,
+    versions       INTEGER NOT NULL DEFAULT 0,
+    warnings       INTEGER NOT NULL DEFAULT 0,
+    errors         INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (sensor_id, job_id, log_id)
+);
+CREATE INDEX IF NOT EXISTS duplicati_runs_started ON duplicati_runs(sensor_id, job_id, started);
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

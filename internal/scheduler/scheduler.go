@@ -498,7 +498,7 @@ func (s *Scheduler) execute(ctx context.Context, c model.Sensor) {
 	defer cancel()
 
 	started := time.Now()
-	out := runProber(probeCtx, c)
+	out := s.probe(ctx, probeCtx, c)
 	latency := out.Latency
 	if latency <= 0 {
 		latency = time.Since(started)
@@ -532,6 +532,35 @@ func (s *Scheduler) execute(ctx context.Context, c model.Sensor) {
 	s.applyOutcome(ctx, c, res)
 
 	s.broker.Publish(event.Event{Kind: event.KindResult, SensorID: c.ID, Result: &res})
+}
+
+// probe runs the sensor's prober. A Duplicati probe is told which runs are
+// already stored, and what it read about the jobs is kept, whatever the verdict.
+func (s *Scheduler) probe(ctx, probeCtx context.Context, c model.Sensor) sensor.Outcome {
+	if c.Type == model.SensorDuplicati {
+		probeCtx = s.duplicatiSeen(probeCtx, c.ID)
+	}
+	out := runProber(probeCtx, c)
+	if out.Duplicati != nil {
+		if err := s.store.SaveDuplicati(ctx, c.ID, out.Duplicati.Jobs, out.Duplicati.Runs); err != nil {
+			s.log.Error("store duplicati jobs", "sensor", c.Name, "error", err)
+		}
+	}
+	return out
+}
+
+// duplicatiSeen tells a Duplicati probe the newest run already stored per job,
+// so it reads a job's log only after the job has run again.
+func (s *Scheduler) duplicatiSeen(ctx context.Context, sensorID int64) context.Context {
+	runs, err := s.store.DuplicatiRuns(ctx, sensorID, 1)
+	if err != nil || len(runs) == 0 {
+		return ctx
+	}
+	seen := make(map[string]model.DuplicatiRun, len(runs))
+	for _, r := range runs {
+		seen[r.JobID] = r
+	}
+	return sensor.WithDuplicatiSeen(ctx, seen)
 }
 
 // recordCertificate keeps the certificate inventory in step with the probe that
@@ -822,7 +851,7 @@ func (s *Scheduler) ProbeNow(ctx context.Context, sensorID int64) (model.Result,
 	defer cancel()
 
 	started := time.Now()
-	out := runProber(probeCtx, c)
+	out := s.probe(ctx, probeCtx, c)
 	latency := out.Latency
 	if latency <= 0 {
 		latency = time.Since(started)

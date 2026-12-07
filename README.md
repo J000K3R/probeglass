@@ -477,6 +477,7 @@ viewer, because they are nobody else's business.
 | `GET` | `/api/sensors/{id}/series` | downsampled series for charts |
 | `GET` | `/api/sensors/{id}/uptime` | uptime and response-time statistics |
 | `GET` | `/api/sensors/{id}/incidents` | outage history for one sensor |
+| `GET` | `/api/sensors/{id}/duplicati` | a Duplicati sensor's backup jobs and their recent runs |
 | `GET` | `/api/incidents` | all incidents, newest first; filter with `state`, `sensor`, `range`/`since`, `q` |
 | `POST` | `/api/incidents/{id}/ack` | acknowledge an outage, with a note |
 | `DELETE` | `/api/incidents/{id}/ack` | take the acknowledgement back |

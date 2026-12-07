@@ -3952,3 +3952,33 @@ a.btn { text-decoration: none; }
 .invite-form .field { margin: 0; }
 @media (max-width: 720px) { .invite-form { grid-template-columns: 1fr; } }
 .invites-table td { white-space: nowrap; }
+
+/* Duplicati backup jobs in a sensor's detail window. */
+.dup-jobs { display: grid; gap: var(--gap); }
+.dup-job {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--pad);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.dup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.dup-head p { margin: 2px 0 0; }
+.dup-head h4 { margin: 0; font-size: var(--text-2); font-weight: 600; overflow-wrap: anywhere; }
+.dup-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: var(--sp-3) var(--gap);
+}
+.dup-fact { display: grid; gap: 2px; align-content: start; min-width: 0; }
+.dup-fact-value { font-family: var(--display); font-size: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.dup-charts { display: flex; flex-wrap: wrap; gap: var(--sp-3) 16px; }
+.dup-charts figure { margin: 0; display: grid; gap: var(--sp-1); }
+.dup-charts figure:first-child { flex-basis: 100%; }
+.bar.dup-size { fill: color-mix(in srgb, var(--accent) 70%, transparent); }
+.bar.dup-time { fill: color-mix(in srgb, var(--text-dim) 55%, transparent); }
+.dup-runs summary { cursor: pointer; color: var(--text-dim); font-size: var(--text-4); }
+.dup-runs[open] summary { margin-bottom: var(--sp-2); }
+.dup-charts svg { display: block; max-width: 100%; }
+.dup-runs td, .dup-runs th { white-space: nowrap; }
