@@ -17,6 +17,7 @@ import (
 	"github.com/j000k3r/probeglass/internal/scheduler"
 	"github.com/j000k3r/probeglass/internal/sensor"
 	"github.com/j000k3r/probeglass/internal/store"
+	"github.com/j000k3r/probeglass/internal/syslog"
 )
 
 // ---------------------------------------------------------------------------
@@ -1304,6 +1305,9 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		},
 		"runtime": map[string]any{
 			"version": model.Version,
+			// Whether syslog sensors can receive anything, and where; the sensor
+			// form says so beside the type instead of letting a sensor stay silent.
+			"syslog_listen": syslog.Default.Addr(),
 			// The build stamp, because a dev build has no version to tell it apart from
 			// the release it follows: the two are told apart by when they were made, and
 			// the first question about a feature that is not on screen is whether the

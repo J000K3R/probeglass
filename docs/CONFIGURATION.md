@@ -27,6 +27,7 @@ re-applied on every start.
 | `log_level` | `PROBEGLASS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `log_format` | `PROBEGLASS_LOG_FORMAT` | `text` | `text` or `json` |
 | `trust_proxy` | `PROBEGLASS_TRUST_PROXY` | `false` | honour `X-Forwarded-For` / `X-Forwarded-Proto` |
+| `syslog_listen` | `PROBEGLASS_SYSLOG_LISTEN` | off | receive syslog on this address, UDP and TCP (e.g. `:5514`; map `514:5514/udp` and `514:5514/tcp` in Docker) for syslog sensors |
 | — | `PROBEGLASS_ADMIN_PASSWORD` | unset | creates an administrator account named `admin` on a database with no accounts; ignored afterwards |
 | — | `PROBEGLASS_CONFIG` | unset | path to the YAML file |
 

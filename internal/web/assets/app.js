@@ -3201,6 +3201,22 @@ const SENSOR_TYPES = [
     fields: [{ key: 'ttl', type: 'number', placeholder: '1' }],
   },
   {
+    // Not a probe: the sensor judges what the device sent to the syslog receiver.
+    value: 'syslog',
+    group: 'infra',
+    icon: 'builtin:server',
+    labelKey: 'type.syslog',
+    targetLabelKey: 'type.syslog.target',
+    placeholder: '192.168.1.1',
+    fields: [
+      { key: 'severity', type: 'select', options: ['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'none'] },
+      { key: 'match', type: 'text', placeholder: 'link down|failed' },
+      { key: 'recover', type: 'text', placeholder: 'link up' },
+      { key: 'hold', type: 'number', placeholder: '15' },
+      { key: 'silence', type: 'number', placeholder: '0' },
+    ],
+  },
+  {
     value: 'dns',
     group: 'network',
     icon: 'builtin:server',

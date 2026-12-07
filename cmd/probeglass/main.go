@@ -40,6 +40,7 @@ import (
 	"github.com/j000k3r/probeglass/internal/scheduler"
 	"github.com/j000k3r/probeglass/internal/sensor"
 	"github.com/j000k3r/probeglass/internal/store"
+	"github.com/j000k3r/probeglass/internal/syslog"
 	"github.com/j000k3r/probeglass/internal/web"
 )
 
@@ -211,6 +212,16 @@ func serve(args []string) error {
 	}
 	defer sched.Stop()
 	backupMgr.Start(ctx, model.Version)
+	if cfg.SyslogListen != "" {
+		syslog.Default.SetLogger(logger)
+		if err := syslog.Default.Start(ctx, cfg.SyslogListen); err != nil {
+			// A busy port must not take the dashboard down with it; the syslog
+			// sensors say what is wrong on every run.
+			logger.Error("syslog receiver could not start", "listen", cfg.SyslogListen, "error", err)
+		} else {
+			logger.Info("syslog receiver listening", "addr", syslog.Default.Addr(), "protocols", "udp,tcp")
+		}
+	}
 
 	httpServer := &http.Server{
 		Addr:              cfg.Listen,

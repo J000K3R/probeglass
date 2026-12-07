@@ -67,6 +67,7 @@ var registry = map[model.SensorType]Prober{
 	model.SensorUDP:      UDPProber{},
 	model.SensorRedirect: RedirectProber{},
 	model.SensorHop:      HopProber{},
+	model.SensorSyslog:   SyslogProber{},
 }
 
 // Get returns the prober for a type.

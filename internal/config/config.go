@@ -247,6 +247,10 @@ type Config struct {
 	LogLevel   string `yaml:"log_level"`
 	LogFormat  string `yaml:"log_format"`
 	TrustProxy bool   `yaml:"trust_proxy"`
+	// SyslogListen is where syslog messages are received, UDP and TCP on the
+	// same address ("" = off). An unprivileged port such as :5514, mapped from
+	// 514 by the container, is the usual choice.
+	SyslogListen string `yaml:"syslog_listen"`
 
 	// AdminPassword, when set, bootstraps the dashboard password on a fresh
 	// database. It is ignored once a password has been stored.
@@ -463,6 +467,9 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("PROBEGLASS_ADMIN_PASSWORD"); v != "" {
 		cfg.AdminPassword = v
+	}
+	if v := os.Getenv("PROBEGLASS_SYSLOG_LISTEN"); v != "" {
+		cfg.SyslogListen = v
 	}
 	if v := os.Getenv("PROBEGLASS_TRUST_PROXY"); v != "" {
 		cfg.TrustProxy = truthy(v)

@@ -53,6 +53,14 @@ here and what the release says are the same document.
 - **Last active.** The user list shows when each account last did anything, not
   only when it last signed in (recorded at most once a minute).
 
+- **Syslog sensors.** With `PROBEGLASS_SYSLOG_LISTEN` set (for example `:5514`,
+  mapped from 514 over UDP and TCP), ProbeGlass receives syslog in both common
+  formats and keeps the last 200 messages per sender in memory. A syslog sensor
+  names the sender and goes down on a message at or above a severity (err by
+  default), or one matching a pattern such as `link down|disk failure`; it stays
+  down for a hold time or until a message matches the all-clear pattern, and can
+  also go down when the device has been silent too long.
+
 ### Fixed
 
 - **Copy buttons work over plain HTTP.** On a dashboard reached by plain HTTP the
