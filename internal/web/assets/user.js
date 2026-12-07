@@ -179,7 +179,7 @@ function menuMarkup() {
       <div class="user-menu-name">${esc((user && user.username) || t('user.unknown'))}</div>
       ${role ? `<div class="user-menu-role">${esc(role)}</div>` : ''}
     </div>
-    ${field('theme', ui.theme, ['auto', 'dark', 'light'])}
+    ${field('theme', ui.theme, ['auto', 'light', 'mist', 'dark', 'black', 'graphite', 'forest', 'plum'])}
     ${field('density', ui.density, ['comfortable', 'compact'])}
     ${available.length > 1 ? field('language', ui.language, available, nameOf) : ''}
     <div class="user-menu-sep"></div>

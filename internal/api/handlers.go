@@ -1345,7 +1345,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 
 // allowedUIValues guards the shared UI preferences against junk.
 var allowedUIValues = map[string][]string{
-	model.PrefTheme:   {"auto", "dark", "light"},
+	model.PrefTheme:   {"auto", "light", "mist", "dark", "black", "graphite", "forest", "plum"},
 	model.PrefAccent:  {"azure", "violet", "emerald", "amber", "rose", "slate"},
 	model.PrefDensity: {"compact", "comfortable"},
 	model.PrefLayout:  model.Layouts,

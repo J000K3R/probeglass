@@ -23,6 +23,12 @@ here and what the release says are the same document.
 
 ### Changed
 
+- **Eight themes instead of three.** The night-blue dark theme is now called
+  Midnight, and beside it are Black (true black, for OLED screens), Graphite
+  (neutral greys), Forest (deep green) and Plum (dark violet); Mist joins Light
+  as a softer, neutral light theme. A stored "dark" keeps working and is
+  Midnight. Each is shown as a small picture of the dashboard in Look, and the
+  overview's quick switch offers Light, Midnight, Black and the system's choice.
 - **Settings, rebuilt to be found and not read.** The page opens on an overview:
   the three switches people reach for most — theme, interface mode, language —
   and a tile per area, each with its own icon and colour, one line on what is in

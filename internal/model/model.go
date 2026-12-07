@@ -995,7 +995,7 @@ func (u User) Display() string {
 
 // Interface preference keys, held per user in User.Prefs.
 const (
-	PrefTheme    = "theme"    // auto | dark | light
+	PrefTheme    = "theme"    // auto | light | mist | dark | black | graphite | forest | plum
 	PrefAccent   = "accent"   // accent colour name
 	PrefDensity  = "density"  // compact | comfortable
 	PrefLayout   = "layout"   // grid | list | tree | wall | map

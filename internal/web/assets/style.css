@@ -6,7 +6,7 @@
  * colours — re-colour themselves for free.
  *
  * Layout is driven by data attributes on <html>:
- *   data-theme   auto | dark | light
+ *   data-theme   auto | light | mist | dark | black | graphite | forest | plum
  *   data-accent  azure | violet | emerald | amber | rose | slate
  *   data-density comfortable | compact
  *   data-layout  grid | list
@@ -235,7 +235,7 @@
   :root[data-theme='auto'][data-accent='slate'] { --accent: #475569; --accent-ink: #ffffff; }
 }
 
-:root[data-theme='light'] {
+:root:is([data-theme='light'], [data-theme='mist']) {
   color-scheme: light;
   --bg: #e9eef6;
   --surface: #ffffff;
@@ -278,12 +278,111 @@
   --map-water: #b9cfe4;
 }
 
-:root[data-theme='light'][data-accent='azure'] { --accent: #2f5fe0; }
-:root[data-theme='light'][data-accent='violet'] { --accent: #7c3aed; }
-:root[data-theme='light'][data-accent='emerald'] { --accent: #059669; }
-:root[data-theme='light'][data-accent='amber'] { --accent: #b45309; --accent-ink: #ffffff; }
-:root[data-theme='light'][data-accent='rose'] { --accent: #e11d48; --accent-ink: #ffffff; }
-:root[data-theme='light'][data-accent='slate'] { --accent: #475569; --accent-ink: #ffffff; }
+:root:is([data-theme='light'], [data-theme='mist'])[data-accent='azure'] { --accent: #2f5fe0; }
+:root:is([data-theme='light'], [data-theme='mist'])[data-accent='violet'] { --accent: #7c3aed; }
+:root:is([data-theme='light'], [data-theme='mist'])[data-accent='emerald'] { --accent: #059669; }
+:root:is([data-theme='light'], [data-theme='mist'])[data-accent='amber'] { --accent: #b45309; --accent-ink: #ffffff; }
+:root:is([data-theme='light'], [data-theme='mist'])[data-accent='rose'] { --accent: #e11d48; --accent-ink: #ffffff; }
+:root:is([data-theme='light'], [data-theme='mist'])[data-accent='slate'] { --accent: #475569; --accent-ink: #ffffff; }
+
+/* More themes. Each is the same set of tokens in other colours, so nothing
+   else in this sheet has to know which one is on. Mist is a light theme and
+   takes the light theme's status, accent and category colours with it (see
+   the :is() selectors above); the rest are dark and keep the dark ones. */
+:root[data-theme='mist'] {
+  --bg: #eceef1;
+  --surface: #ffffff;
+  --surface-2: #f4f5f7;
+  --surface-3: #e8eaee;
+  --border: rgb(22 26 34 / 10%);
+  --border-strong: rgb(22 26 34 / 19%);
+  --text: #16191f;
+  --text-dim: #535a66;
+  --text-faint: #848b96;
+  --shadow: 0 14px 34px rgb(20 24 32 / 9%);
+  --map-land: #eceef1;
+  --map-water: #c9d3dd;
+  --map-coast: #b3bcc7;
+}
+
+/* Black: true black, for OLED screens and dark rooms. The surfaces are lifted
+   just enough above it to keep a card a card. */
+:root[data-theme='black'] {
+  --bg: #000000;
+  --surface: #0c0c0e;
+  --surface-2: #141417;
+  --surface-3: #1d1d21;
+  --border: rgb(255 255 255 / 9%);
+  --border-strong: rgb(255 255 255 / 17%);
+  --text: #f3f3f5;
+  --text-dim: #a3a3ab;
+  --text-faint: #6c6c75;
+  --shadow: 0 18px 40px rgb(0 0 0 / 70%);
+  --glass: rgb(12 12 14 / 72%);
+  --glass-strong: rgb(8 8 10 / 90%);
+  --map-land: #121215;
+  --map-water: #18232e;
+  --map-coast: #3a3a42;
+  --map-border: #4a4a54;
+  --map-district: #2a2a30;
+}
+
+/* Graphite: neutral greys with no blue in them. */
+:root[data-theme='graphite'] {
+  --bg: #16171a;
+  --surface: #1e1f23;
+  --surface-2: #25262b;
+  --surface-3: #2e2f35;
+  --border: rgb(225 225 235 / 10%);
+  --border-strong: rgb(225 225 235 / 19%);
+  --text: #ededf0;
+  --text-dim: #a7a8af;
+  --text-faint: #75767e;
+  --shadow: 0 18px 40px rgb(0 0 0 / 50%);
+  --glass: rgb(30 31 35 / 70%);
+  --glass-strong: rgb(28 29 33 / 90%);
+  --map-land: #24252a;
+  --map-water: #2a3540;
+  --map-coast: #4a4c54;
+}
+
+/* Forest: a deep green-black, calm for a screen that is on all day. */
+:root[data-theme='forest'] {
+  --bg: #08130f;
+  --surface: #0f1e19;
+  --surface-2: #142821;
+  --surface-3: #1b3329;
+  --border: rgb(150 215 185 / 12%);
+  --border-strong: rgb(150 215 185 / 22%);
+  --text: #e5f2ec;
+  --text-dim: #9bb7aa;
+  --text-faint: #678377;
+  --shadow: 0 18px 40px rgb(0 8 5 / 55%);
+  --glass: rgb(15 30 25 / 68%);
+  --glass-strong: rgb(13 27 22 / 88%);
+  --map-land: #15271f;
+  --map-water: #183340;
+  --map-coast: #3c5a4c;
+}
+
+/* Plum: a dark violet, warmer than the night blue. */
+:root[data-theme='plum'] {
+  --bg: #130e1b;
+  --surface: #1b1526;
+  --surface-2: #231b31;
+  --surface-3: #2c223c;
+  --border: rgb(205 185 235 / 12%);
+  --border-strong: rgb(205 185 235 / 22%);
+  --text: #f1ebf8;
+  --text-dim: #b4a7c6;
+  --text-faint: #7e7192;
+  --shadow: 0 18px 40px rgb(8 2 16 / 55%);
+  --glass: rgb(27 21 38 / 68%);
+  --glass-strong: rgb(25 19 35 / 88%);
+  --map-land: #241c31;
+  --map-water: #23304a;
+  --map-coast: #4e4262;
+}
 
 :root[data-density='compact'] {
   /* Compact is the same scale one step tighter rather than a second set of
@@ -517,7 +616,7 @@ a { color: var(--accent); }
   filter: blur(10px);
   animation: aura-drift 40s ease-in-out infinite alternate;
 }
-:root[data-theme='light'] .aura { opacity: .7; }
+:root:is([data-theme='light'], [data-theme='mist']) .aura { opacity: .7; }
 @media (prefers-color-scheme: light) { :root[data-theme='auto'] .aura { opacity: .7; } }
 @keyframes aura-drift { to { transform: translate3d(3%, 2%, 0) scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .aura { animation: none; } }
@@ -3564,7 +3663,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
   --cat-home: #8fb4ff; --cat-look: #8fb4ff; --cat-widgets: #5cc8ff; --cat-monitor: #3ddc97;
   --cat-channels: #ffb547; --cat-status: #7ee0c8; --cat-access: #b79cff; --cat-backup: #ff9fd0; --cat-help: #9eabc0;
 }
-:root[data-theme='light'] {
+:root:is([data-theme='light'], [data-theme='mist']) {
   --cat-home: #2f5fe0; --cat-look: #2f5fe0; --cat-widgets: #0a83b8; --cat-monitor: #0f8a57;
   --cat-channels: #b7700a; --cat-status: #0f8a7a; --cat-access: #7a52e0; --cat-backup: #c2307f; --cat-help: #5a6680;
 }
@@ -3706,17 +3805,16 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .sv-cap { display: block; font-size: var(--text-3); color: var(--text-dim); text-align: center; }
 .sv-pick:has(input:checked) .sv-cap { color: var(--text); font-weight: 600; }
 
-.sv-theme { display: grid; gap: 6px; width: 148px; padding: 6px 6px 8px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); }
+.sv-theme { display: grid; gap: 6px; width: 128px; padding: 6px 6px 8px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); }
 .sv-theme:has(input:checked), .sv-font:has(input:checked), .sv-mode:has(input:checked), .sv-density:has(input:checked) {
   border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.sv-shot { display: grid; gap: 5px; align-content: start; height: 78px; padding: 9px; border-radius: 9px; overflow: hidden; }
+.sv-shot { display: grid; gap: 5px; align-content: start; height: 68px; padding: 9px; border-radius: 9px; overflow: hidden; }
 .sv-shot i { display: block; border-radius: 4px; }
 .sv-shot-h { height: 8px; width: 58%; }
 .sv-shot-c { height: 22px; border-radius: 6px !important; }
 .sv-shot-l { display: flex; gap: 3px; } .sv-shot-l s { width: 8px; height: 11px; border-radius: 2px; background: #3ddc97; } .sv-shot-l s.w { background: #ffb547; }
-.sv-shot-dark { background: #0d1220; } .sv-shot-dark .sv-shot-h { background: #eaf0f8; } .sv-shot-dark .sv-shot-c { background: #1a2336; }
-.sv-shot-light { background: #e9eef6; } .sv-shot-light .sv-shot-h { background: #101a30; } .sv-shot-light .sv-shot-c { background: #fff; }
+.sv-shot { background: var(--shot-bg); } .sv-shot .sv-shot-h { background: var(--shot-head); } .sv-shot .sv-shot-c { background: var(--shot-card); }
 .sv-shot-auto { background: linear-gradient(110deg, #e9eef6 50%, #0d1220 50%); }
 .sv-shot-auto .sv-shot-h { background: linear-gradient(110deg, #101a30 50%, #eaf0f8 50%); }
 .sv-shot-auto .sv-shot-c { background: linear-gradient(110deg, #fff 50%, #1a2336 50%); }

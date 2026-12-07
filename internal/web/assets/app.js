@@ -41,6 +41,11 @@ const ACCENTS = ['azure', 'violet', 'emerald', 'amber', 'rose', 'slate'];
  */
 const FONTS = ['instrument', 'geist', 'onest', 'plex', 'atkinson', 'system'];
 
+// The themes, in the order the pickers show them: the system's choice, the two
+// light ones, then the dark ones from the original night blue to true black.
+// "dark" keeps its old name on the server so a stored choice keeps working.
+const THEMES = ['auto', 'light', 'mist', 'dark', 'black', 'graphite', 'forest', 'plum'];
+
 // ---------------------------------------------------------------------------
 // state
 // ---------------------------------------------------------------------------
@@ -7771,10 +7776,10 @@ async function renderSettings() {
     ${settingsTabs()}
 
     <div class="settings-main">
-    ${settingsView.hub({ ui, tiles: hubTiles(settings), languages: available, nameOf })}
+    ${settingsView.hub({ ui, themes: THEMES, tiles: hubTiles(settings), languages: available, nameOf })}
 
     ${settingsView.appearance({
-      ui, accents: ACCENTS, fonts: FONTS, layouts: LAYOUTS, layoutIcons: LAYOUT_ICONS,
+      ui, themes: THEMES, accents: ACCENTS, fonts: FONTS, layouts: LAYOUTS, layoutIcons: LAYOUT_ICONS,
       languages: available, nameOf, helpButton,
     })}
 
@@ -8056,7 +8061,7 @@ function syncSettingControls(key) {
     // place — not the whole page, which would lose the reader's scroll.
     if (hub && state.settings) {
       const wasHidden = hub.hidden;
-      hub.outerHTML = settingsView.hub({ ui, tiles: hubTiles(state.settings), languages: available, nameOf });
+      hub.outerHTML = settingsView.hub({ ui, themes: THEMES, tiles: hubTiles(state.settings), languages: available, nameOf });
       $('#settings-body [data-hub]').hidden = wasHidden;
     }
   }

@@ -72,6 +72,23 @@ function radio(setting, value, current, place, body, cls, label) {
     </label>`;
 }
 
+// What each theme's little picture is painted in: page, card, headline.
+// "auto" is drawn half light, half dark by the stylesheet.
+const SHOT = {
+  light: ['#e9eef6', '#ffffff', '#101a30'],
+  mist: ['#eceef1', '#ffffff', '#16191f'],
+  dark: ['#0d1220', '#1a2336', '#eaf0f8'],
+  black: ['#000000', '#141417', '#f3f3f5'],
+  graphite: ['#16171a', '#25262b', '#ededf0'],
+  forest: ['#08130f', '#142821', '#e5f2ec'],
+  plum: ['#130e1b', '#231b31', '#f1ebf8'],
+};
+
+function shotStyle(theme) {
+  const c = SHOT[theme];
+  return c ? `--shot-bg:${c[0]};--shot-card:${c[1]};--shot-head:${c[2]}` : '';
+}
+
 /** row is one setting: its name on the left, its choice on the right. */
 function row(label, body, cls = '', help = '') {
   return `
@@ -90,13 +107,13 @@ function row(label, body, cls = '', help = '') {
  * account menu offers the same control.
  */
 export function appearance(ctx) {
-  const { ui, accents, fonts, layouts, layoutIcons, languages, nameOf, helpButton } = ctx;
+  const { ui, themes: themeList, accents, fonts, layouts, layoutIcons, languages, nameOf, helpButton } = ctx;
   const shot = (theme) => `
-    <span class="sv-shot sv-shot-${theme}" aria-hidden="true">
+    <span class="sv-shot sv-shot-${theme}" style="${shotStyle(theme)}" aria-hidden="true">
       <i class="sv-shot-h"></i><i class="sv-shot-c"></i>
       <span class="sv-shot-l"><s></s><s></s><s></s><s class="w"></s></span>
     </span>`;
-  const themes = ['light', 'dark', 'auto'].map((v) =>
+  const themes = themeList.map((v) =>
     radio('theme', v, ui.theme, 'look', `${shot(v)}<span class="sv-cap">${esc(t(`settings.theme.${v}`))}</span>`, 'sv-theme')).join('');
   const swatches = accents.map((v) =>
     radio('accent', v, ui.accent, 'look',
@@ -154,7 +171,11 @@ function fontName(v) {
  * opens the Channels view, which is where channels have always lived.
  */
 export function hub(ctx) {
-  const { ui, tiles, languages, nameOf } = ctx;
+  const { ui, tiles, languages, nameOf, themes = [] } = ctx;
+  // The overview offers the four most asked-for themes; one chosen in Look
+  // that is not among them is added, so the switch always shows what is on.
+  const quickThemes = ['light', 'dark', 'black', 'auto'];
+  if (themes.includes(ui.theme) && !quickThemes.includes(ui.theme)) quickThemes.splice(3, 0, ui.theme);
   const seg = (setting, values, label, icons = {}) => `
     <div class="sv-quick" role="radiogroup" aria-label="${esc(label)}">
       <span class="sv-quick-label">${esc(label)}</span>
@@ -164,8 +185,8 @@ export function hub(ctx) {
       </span>
     </div>`;
   const quick = [
-    seg('theme', ['light', 'dark', 'auto'].map((v) => [v, t(`settings.theme.${v}`)]), t('settings.theme'),
-      { light: 'sun', dark: 'moon', auto: 'auto' }),
+    seg('theme', quickThemes.map((v) => [v, t(`settings.theme.${v}`)]), t('settings.theme'),
+      { light: 'sun', dark: 'moon', black: 'moon', auto: 'auto' }),
     seg('mode', ['simple', 'advanced'].map((v) => [v, t(`settings.mode.${v}`)]), t('settings.mode')),
     languages.length > 1 ? seg('language', languages.map((c) => [c, nameOf(c)]), t('settings.language')) : '',
   ].join('');
