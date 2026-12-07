@@ -43,6 +43,16 @@ here and what the release says are the same document.
   `PUT /api/backups/schedule`, `POST /api/backups`, and `GET`, `DELETE` and
   `POST …/restore` on `/api/backups/{name}`, all for administrators.
 
+- **Invitations.** Instead of choosing a password for somebody, an administrator
+  makes a one-time link under Settings → Access → Users, with a role, a note and
+  1, 7 or 30 days of validity. The person opens it, picks their own username and
+  password, and is signed in. The link is shown once, stored only as a digest,
+  lives in the address's fragment so it never reaches a log, works exactly once,
+  and can be withdrawn; the list says who used each link and when. The public
+  steps are throttled like a sign-in.
+- **Last active.** The user list shows when each account last did anything, not
+  only when it last signed in (recorded at most once a minute).
+
 ### Fixed
 
 - **Copy buttons work over plain HTTP.** On a dashboard reached by plain HTTP the

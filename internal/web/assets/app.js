@@ -103,6 +103,8 @@ const state = {
   // redrawn for another reason, and never again after that.
   readKeys: [],
   backups: null,
+  invites: [],
+  newInvite: null,
   newReadKey: null,
   // statusPage is the public page the operator shares: its link, the sensors it
   // draws and whether it repeats a probe's words. Only an administrator's.
@@ -682,7 +684,8 @@ async function repaintForLanguage() {
 function repaintAuth() {
   const form = $('#auth-form');
   if (!form || !form.dataset.mode) return;
-  $('#auth-hint').textContent = form.dataset.mode === 'setup'
+  const mode = form.dataset.mode;
+  $('#auth-hint').textContent = mode === 'invite' ? inviteHint() : mode === 'setup'
     ? t('auth.setupTitle')
     : t('auth.loginHint');
   authMeter?.();
@@ -768,6 +771,10 @@ async function boot() {
       showAuth('setup');
       return;
     }
+    if (inviteToken()) {
+      await showInvite();
+      return;
+    }
     if (!state.session.authenticated) {
       showAuth('login');
       return;
@@ -790,18 +797,56 @@ let authMeter = null;
 // thing to leak.
 let authChallenge = '';
 
+/**
+ * inviteToken reads an invitation token out of the address: #/invite/pgi_….
+ *
+ * The token lives in the fragment, which the browser never sends anywhere, so it
+ * stays out of every server and proxy log on the way.
+ */
+function inviteToken() {
+  const m = /^#\/invite\/(pgi_[A-Za-z0-9_-]+)$/.exec(location.hash);
+  return m ? m[1] : '';
+}
+
+// inviteRole is the role the open invitation grants, for the hint above the form.
+let inviteRole = '';
+
+/** showInvite checks the link and shows the form to choose a name and password. */
+async function showInvite() {
+  try {
+    const out = await api('/api/invite/check', { method: 'POST', body: { token: inviteToken() } });
+    inviteRole = out.role;
+    showAuth('invite');
+  } catch (err) {
+    history.replaceState(null, '', '#/');
+    if (state.session?.authenticated) {
+      showApp();
+      toast(err.message, 'error');
+      return;
+    }
+    showAuth('login');
+    $('#auth-error').textContent = err.message;
+  }
+}
+
+function inviteHint() {
+  return t('invites.welcome', { role: t(`users.role.${inviteRole}`) });
+}
+
 function showAuth(mode) {
   $('#boot').hidden = true;
   $('#app').hidden = true;
   const view = $('#auth');
   view.hidden = false;
 
-  const setup = mode === 'setup';
+  // An invitation chooses a new password exactly like setup does, so it gets the
+  // confirmation field and the strength meter too.
+  const setup = mode === 'setup' || mode === 'invite';
   const form = $('#auth-form');
   form.dataset.mode = mode;
   form.dataset.step = 'password';
   authChallenge = '';
-  $('#auth-hint').textContent = setup ? t('auth.setupTitle') : t('auth.loginHint');
+  $('#auth-hint').textContent = mode === 'invite' ? inviteHint() : setup ? t('auth.setupTitle') : t('auth.loginHint');
   $('#auth-confirm-row').hidden = !setup;
   // The strength meter is for choosing a password, not for typing one you
   // already have: on the sign-in screen it would grade a password nobody can
@@ -813,7 +858,7 @@ function showAuth(mode) {
   $('#auth-back').hidden = true;
   $('#auth-password').autocomplete = setup ? 'new-password' : 'current-password';
   $('#auth-username').autocomplete = setup ? 'username' : 'username';
-  $('#auth-submit').textContent = setup ? t('auth.continue') : t('auth.signIn');
+  $('#auth-submit').textContent = mode === 'invite' ? t('invites.createAccount') : setup ? t('auth.continue') : t('auth.signIn');
 
   // Mounted once: the input element persists across calls, and a second meter
   // would add a second listener to it.
@@ -845,12 +890,13 @@ $('#auth-form').addEventListener('submit', async (event) => {
   const username = $('#auth-username').value.trim();
   const password = $('#auth-password').value;
   const setup = form.dataset.mode === 'setup';
+  const invite = form.dataset.mode === 'invite';
 
   // Setup is two steps: the credentials, then how much of the interface to show.
   // The first step validates and moves on without a request, so the mode is
   // stored in the same write that creates the account — there is no window in
   // which an installation is set up but unanswered.
-  if (setup && form.dataset.step === 'password') {
+  if ((setup || invite) && form.dataset.step === 'password') {
     if (!username || username.length > 64 || /\s/.test(username)) {
       error.textContent = t('auth.usernameTooShort');
       $('#auth-username').focus();
@@ -864,6 +910,8 @@ $('#auth-form').addEventListener('submit', async (event) => {
       error.textContent = t('auth.mismatch');
       return;
     }
+  }
+  if (setup && form.dataset.step === 'password') {
     form.dataset.step = 'mode';
     $('#auth-password-step').hidden = true;
     $('#auth-mode-step').hidden = false;
@@ -878,7 +926,10 @@ $('#auth-form').addEventListener('submit', async (event) => {
   button.disabled = true;
   button.textContent = t('auth.working');
   try {
-    if (form.dataset.step === 'code') {
+    if (invite) {
+      await api('/api/invite/accept', { method: 'POST', body: { token: inviteToken(), username, password } });
+      history.replaceState(null, '', '#/');
+    } else if (form.dataset.step === 'code') {
       await api('/api/login/totp', {
         method: 'POST',
         body: { challenge: authChallenge, code: $('#auth-code').value.trim() },
@@ -1753,7 +1804,7 @@ async function loadRouteData(route) {
       // Both of these decide whether a panel exists at all, so they have to be
       // there before the panel is drawn rather than filled in afterwards.
       const jobs = [loadUsers(), loadExampleData(), loadSites(), loadGroups(), loadTags(), loadWindows()];
-      if (can('admin')) jobs.push(loadMetricsToken(), loadStatusPage(), loadReadKeys(), loadBackups());
+      if (can('admin')) jobs.push(loadMetricsToken(), loadStatusPage(), loadReadKeys(), loadBackups(), loadInvites());
       await Promise.all(jobs);
       await renderSettings();
       if (state.settingsPanel) {
@@ -7166,6 +7217,98 @@ async function loadReadKeys() {
   return state.readKeys;
 }
 
+/** loadInvites reads the invitations, for an administrator only. */
+async function loadInvites() {
+  state.invites = await api('/api/invites') || [];
+  return state.invites;
+}
+
+/** inviteLink is the address the invited person opens. */
+function inviteLink(token) {
+  return `${location.origin}${location.pathname}#/invite/${token}`;
+}
+
+/**
+ * invitesBlock is the invitations' part of the Users panel.
+ *
+ * The link is shown once, right after it is made, like a read-only key: only its
+ * digest is kept. The list says what became of every link — still open, used by
+ * whom, or expired — so an administrator can tell which one to withdraw.
+ */
+function invitesBlock() {
+  const when = (iso) => esc(new Date(iso).toLocaleString(locale()));
+  const now = Date.now();
+  const fresh = state.newInvite;
+  const rows = state.invites.map((inv) => {
+    let status;
+    if (inv.used_at) status = t('invites.usedBy', { name: inv.used_by, when: new Date(inv.used_at).toLocaleString(locale()) });
+    else if (new Date(inv.expires_at).getTime() <= now) status = t('invites.expired');
+    else status = t('invites.openUntil', { when: new Date(inv.expires_at).toLocaleString(locale()) });
+    const open = !inv.used_at && new Date(inv.expires_at).getTime() > now;
+    return `
+      <tr>
+        <td>${inv.note ? `<strong>${esc(inv.note)}</strong>` : '<span class="muted">—</span>'}</td>
+        <td>${esc(t(`users.role.${inv.role}`))}</td>
+        <td class="muted small">${esc(status)}</td>
+        <td class="muted small">${when(inv.created_at)}</td>
+        <td class="row-actions">${open ? `<button class="btn btn-small btn-danger" data-action="invite-withdraw" data-id="${inv.id}">${esc(t('invites.withdraw'))}</button>` : ''}</td>
+      </tr>`;
+  }).join('');
+  return `
+      <h3 class="section-title">${esc(t('invites.title'))}</h3>
+      <p class="muted">${esc(t('invites.hint'))}</p>
+      ${fresh ? `
+      <div class="readkey-fresh" role="status">
+        <p><strong>${esc(t('invites.created'))}</strong> ${esc(t('invites.onlyOnce', { when: new Date(fresh.invite.expires_at).toLocaleString(locale()) }))}</p>
+        <div class="key-row">
+          <code id="invite-link">${esc(inviteLink(fresh.token))}</code>
+          <button class="btn btn-primary" data-action="invite-copy">${esc(t('settings.copy'))}</button>
+        </div>
+      </div>` : ''}
+      ${state.invites.length ? `
+      <div class="table-wrap">
+        <table class="data-table invites-table">
+          <thead><tr>
+            <th>${esc(t('invites.note'))}</th>
+            <th>${esc(t('users.role'))}</th>
+            <th>${esc(t('invites.status'))}</th>
+            <th>${esc(t('readKeys.createdAt'))}</th>
+            <th></th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>` : ''}
+      <form id="invite-form" class="invite-form">
+        <label class="field"><span>${esc(t('invites.note'))}</span>
+          <input name="note" type="text" maxlength="64" placeholder="${esc(t('invites.notePlaceholder'))}" autocomplete="off"></label>
+        <label class="field"><span>${esc(t('users.role'))}</span>
+          <select name="role">
+            ${['viewer', 'operator', 'admin'].map((r) => `<option value="${r}">${esc(t(`users.role.${r}`))}</option>`).join('')}
+          </select></label>
+        <label class="field"><span>${esc(t('invites.validFor'))}</span>
+          <select name="days">
+            ${[1, 7, 30].map((d) => `<option value="${d}"${d === 7 ? ' selected' : ''}>${esc(t('invites.days', { n: d }))}</option>`).join('')}
+          </select></label>
+        <button class="btn" type="submit">${esc(t('invites.create'))}</button>
+      </form>`;
+}
+
+async function onInviteCreate(event) {
+  event.preventDefault();
+  const f = event.target.elements;
+  try {
+    state.newInvite = await api('/api/invites', {
+      method: 'POST',
+      body: { note: f.note.value.trim(), role: f.role.value, days: Number(f.days.value) },
+    });
+    await loadInvites();
+    await renderSettings();
+    $('#invite-link')?.closest('.readkey-fresh')?.scrollIntoView({ block: 'center' });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 /**
  * readKeysBlock is the read-only keys' part of the Access panel.
  *
@@ -8074,6 +8217,7 @@ async function renderSettings() {
         <p class="panel-hint">${esc(t('users.panelHint'))}</p>
       </div>
       ${usersUI.panel({ users: state.users, me: state.session?.user })}
+      ${invitesBlock()}
     </section>` : ''}
 
     ${backupPanel()}
@@ -8227,6 +8371,7 @@ $('#settings-body').addEventListener('submit', (event) => {
   if (event.target.id === 'password-form') onPasswordChange(event);
   if (event.target.id === 'readkey-form') onReadKeyCreate(event);
   if (event.target.id === 'backup-schedule-form') onBackupScheduleSave(event);
+  if (event.target.id === 'invite-form') onInviteCreate(event);
 });
 
 async function onReadKeyCreate(event) {
@@ -8677,6 +8822,15 @@ async function onSettingsClick(event) {
     } else if (action === 'drop-key') {
       await api('/api/api-key', { method: 'DELETE' });
       await renderSettings();
+    } else if (action === 'invite-copy') {
+      if (await copyText($('#invite-link').textContent.trim())) toast(t('settings.copied'));
+    } else if (action === 'invite-withdraw') {
+      if (!confirmDialog(t('invites.confirmWithdraw'))) return;
+      await api(`/api/invites/${Number(button.dataset.id)}`, { method: 'DELETE' });
+      state.newInvite = null;
+      await loadInvites();
+      await renderSettings();
+      toast(t('invites.withdrawn'));
     } else if (action === 'backup-now') {
       const entry = await api('/api/backups', { method: 'POST' });
       await loadBackups();

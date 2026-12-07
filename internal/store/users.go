@@ -37,7 +37,8 @@ var (
 )
 
 const userColumns = `id, username, password_hash, role, totp_secret, totp_enabled,
-	totp_step, token_epoch, disabled, prefs, created_at, updated_at, last_login_at`
+	totp_step, token_epoch, disabled, prefs, created_at, updated_at, last_login_at,
+	COALESCE(last_seen_at, '')`
 
 func scanUser(sc rowScanner) (model.User, error) {
 	var (
@@ -49,9 +50,10 @@ func scanUser(sc rowScanner) (model.User, error) {
 		createdAt string
 		updatedAt string
 		lastLogin string
+		lastSeen  string
 	)
 	err := sc.Scan(&u.ID, &u.Username, &u.PasswordHash, &role, &u.TOTPSecret, &enabled,
-		&u.TOTPLastStep, &u.TokenEpoch, &disabled, &prefs, &createdAt, &updatedAt, &lastLogin)
+		&u.TOTPLastStep, &u.TokenEpoch, &disabled, &prefs, &createdAt, &updatedAt, &lastLogin, &lastSeen)
 	if err != nil {
 		return u, err
 	}
@@ -63,6 +65,11 @@ func scanUser(sc rowScanner) (model.User, error) {
 	if lastLogin != "" {
 		if t := parseTime(lastLogin); !t.IsZero() {
 			u.LastLoginAt = &t
+		}
+	}
+	if lastSeen != "" {
+		if t := parseTime(lastSeen); !t.IsZero() {
+			u.LastSeenAt = &t
 		}
 	}
 	u.Prefs = map[string]string{}
@@ -357,6 +364,19 @@ func (s *Store) RecordTOTPStep(ctx context.Context, id, step int64) error {
 func (s *Store) RecordUserLogin(ctx context.Context, id int64, at time.Time) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE users SET last_login_at = ? WHERE id = ?`, fmtTime(at), id)
+	return err
+}
+
+// userSeenEvery is how stale last_seen_at may become. Every request of a signed-in
+// dashboard would otherwise be a write.
+const userSeenEvery = time.Minute
+
+// TouchUserSeen stamps the account as active now, at most once a minute.
+func (s *Store) TouchUserSeen(ctx context.Context, u model.User, now time.Time) error {
+	if u.LastSeenAt != nil && now.Sub(*u.LastSeenAt) < userSeenEvery {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_seen_at = ? WHERE id = ?`, fmtTime(now.UTC()), u.ID)
 	return err
 }
 

@@ -829,6 +829,30 @@ CREATE TABLE IF NOT EXISTS read_keys (
 );
 `,
 	},
+	{
+		version: 16,
+		name:    "invites-last-seen",
+		sql: `
+-- When each account was last seen doing anything, not only signing in. Written at
+-- most once a minute per account.
+ALTER TABLE users ADD COLUMN last_seen_at TEXT;
+
+-- Invitations: a one-time link with which somebody picks their own username and
+-- password. Only the token's SHA-256 digest is kept. used_at and used_by stay
+-- behind after the link is spent, so the list can say who came in through it.
+CREATE TABLE IF NOT EXISTS invites (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    digest      TEXT    NOT NULL UNIQUE,
+    role        TEXT    NOT NULL,
+    note        TEXT    NOT NULL DEFAULT '',
+    created_by  TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    expires_at  TEXT    NOT NULL,
+    used_at     TEXT,
+    used_by     TEXT
+);
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

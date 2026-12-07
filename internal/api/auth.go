@@ -519,6 +519,10 @@ func (s *Server) authenticate(r *http.Request) (principal, bool, error) {
 	if !ok {
 		return principal{}, false, nil
 	}
+	if err := s.store.TouchUserSeen(r.Context(), *u, time.Now()); err != nil {
+		// "Last active" is a courtesy; it never costs anybody a request.
+		s.log.Warn("could not record the account's activity", "user", u.ID, "err", err)
+	}
 	return principal{User: u}, true, nil
 }
 

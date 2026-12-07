@@ -3946,3 +3946,9 @@ a.btn { text-decoration: none; }
 .backups-table td { white-space: nowrap; }
 .backups-table .row-actions { text-align: right; }
 .backups-table .row-actions .btn + .btn { margin-left: 6px; }
+
+/* The invitation form: note, role and validity side by side, the button beside them. */
+.invite-form { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 12px; align-items: end; margin-top: 12px; }
+.invite-form .field { margin: 0; }
+@media (max-width: 720px) { .invite-form { grid-template-columns: 1fr; } }
+.invites-table td { white-space: nowrap; }

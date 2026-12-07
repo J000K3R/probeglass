@@ -53,6 +53,7 @@ export function panel({ users, me }) {
         <td>${esc(t(`users.role.${u.role}`))}</td>
         <td>${esc(u.totp_enabled ? t('users.twoFactorOn') : t('users.twoFactorOff'))}</td>
         <td class="muted small">${u.last_login_at ? esc(new Date(u.last_login_at).toLocaleString(locale())) : esc(t('users.never'))}</td>
+        <td class="muted small">${u.last_seen_at ? esc(new Date(u.last_seen_at).toLocaleString(locale())) : esc(t('users.never'))}</td>
         <td class="row-actions">${actions}</td>
       </tr>`;
   }).join('');
@@ -65,6 +66,7 @@ export function panel({ users, me }) {
           <th>${esc(t('users.role'))}</th>
           <th>${esc(t('users.twoFactor'))}</th>
           <th>${esc(t('users.lastLogin'))}</th>
+          <th>${esc(t('users.lastSeen'))}</th>
           <th></th>
         </tr></thead>
         <tbody>${rows}</tbody>

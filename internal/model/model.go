@@ -983,6 +983,23 @@ type User struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	// LastSeenAt is the last request the account made, to the minute.
+	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+}
+
+// InviteTokenPrefix starts every invitation token, so a stray one is recognisable.
+const InviteTokenPrefix = "pgi_"
+
+// Invite is a one-time link to create an account with a given role.
+type Invite struct {
+	ID        int64      `json:"id"`
+	Role      Role       `json:"role"`
+	Note      string     `json:"note"`
+	CreatedBy string     `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at,omitempty"`
+	UsedBy    string     `json:"used_by,omitempty"`
 }
 
 // Display renders the user as an actor in a log line or an acknowledgement note.

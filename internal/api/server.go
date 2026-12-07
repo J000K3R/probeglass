@@ -183,6 +183,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/login/totp", s.handleLoginTOTP)
 	mux.HandleFunc("POST /api/logout", s.handleLogout)
 	mux.HandleFunc("POST /api/setup", s.handleSetup)
+	// The invitation page: no session yet, the token is the credential.
+	mux.HandleFunc("POST /api/invite/check", s.handleCheckInvite)
+	mux.HandleFunc("POST /api/invite/accept", s.handleAcceptInvite)
 
 	// Authenticated endpoints, sorted by the least role that may reach them.
 	//
@@ -298,6 +301,9 @@ func (s *Server) Handler() http.Handler {
 	adm("PUT /api/users/{id}", s.handleUpdateUser)
 	adm("DELETE /api/users/{id}", s.handleDeleteUser)
 	adm("POST /api/users/{id}/password", s.handleResetUserPassword)
+	adm("GET /api/invites", s.handleListInvites)
+	adm("POST /api/invites", s.handleCreateInvite)
+	adm("DELETE /api/invites/{id}", s.handleDeleteInvite)
 	adm("DELETE /api/examples", s.handleDeleteExampleData)
 	adm("POST /api/examples", s.handleRestoreExampleData)
 	adm("POST /api/sites", s.handleCreateSite)
@@ -441,7 +447,7 @@ const slowRequestThreshold = 10 * time.Second
 func hashesPasswords(r *http.Request) bool {
 	switch r.Method + " " + r.URL.Path {
 	case "POST /api/login", "POST /api/login/totp", "POST /api/setup",
-		"PUT /api/password", "POST /api/users",
+		"PUT /api/password", "POST /api/users", "POST /api/invite/accept",
 		"POST /api/me/totp/recovery", "POST /api/me/totp/disable":
 		return true
 	}
