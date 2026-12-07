@@ -15,11 +15,13 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/backups"
 	"github.com/j000k3r/probeglass/internal/config"
 	"github.com/j000k3r/probeglass/internal/event"
 	"github.com/j000k3r/probeglass/internal/icon"
@@ -36,6 +38,7 @@ type Server struct {
 	sched      *scheduler.Scheduler
 	dispatcher *notify.Dispatcher
 	broker     *event.Broker
+	backups    *backups.Manager
 	log        *slog.Logger
 	assets     fs.FS
 	assetETags map[string]string
@@ -92,6 +95,9 @@ type Options struct {
 	// dashboardicons.com; a test passes one pointed at its own server so that no
 	// test depends on somebody else's website being up.
 	Catalogue *icon.Catalogue
+	// Backups is the backup history and schedule. Nil means one writing into
+	// <data>/backups, which is what main wants too; it starts the schedule itself.
+	Backups *backups.Manager
 }
 
 // New builds a Server and loads its authentication state.
@@ -112,6 +118,10 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		logins:     newLoginLimiter(5, time.Minute),
 		totpLogins: newLoginLimiter(5, time.Minute),
 		catalogue:  opts.Catalogue,
+		backups:    opts.Backups,
+	}
+	if s.backups == nil && s.cfg != nil {
+		s.backups = backups.New(s.store, filepath.Join(s.cfg.DataDir, "backups"), log)
 	}
 	if s.catalogue == nil {
 		s.catalogue = icon.NewCatalogue()
@@ -324,6 +334,13 @@ func (s *Server) Handler() http.Handler {
 	adm("GET /api/backup", s.handleBackup)
 	adm("GET /api/config/export", s.handleExportConfig)
 	adm("POST /api/restore", s.handleRestore)
+	// The backup history in <data>/backups, and the schedule that fills it.
+	adm("GET /api/backups", s.handleListBackups)
+	adm("PUT /api/backups/schedule", s.handleSaveBackupSchedule)
+	adm("POST /api/backups", s.handleRunBackup)
+	adm("GET /api/backups/{name}", s.handleDownloadBackup)
+	adm("DELETE /api/backups/{name}", s.handleDeleteBackup)
+	adm("POST /api/backups/{name}/restore", s.handleRestoreBackup)
 
 	// Dashboard shell and assets.
 	if s.assets != nil {

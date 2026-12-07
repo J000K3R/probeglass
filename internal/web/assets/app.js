@@ -102,6 +102,7 @@ const state = {
   // newReadKey is the one just made: its secret is shown until the panel is
   // redrawn for another reason, and never again after that.
   readKeys: [],
+  backups: null,
   newReadKey: null,
   // statusPage is the public page the operator shares: its link, the sensors it
   // draws and whether it repeats a probe's words. Only an administrator's.
@@ -1752,7 +1753,7 @@ async function loadRouteData(route) {
       // Both of these decide whether a panel exists at all, so they have to be
       // there before the panel is drawn rather than filled in afterwards.
       const jobs = [loadUsers(), loadExampleData(), loadSites(), loadGroups(), loadTags(), loadWindows()];
-      if (can('admin')) jobs.push(loadMetricsToken(), loadStatusPage(), loadReadKeys());
+      if (can('admin')) jobs.push(loadMetricsToken(), loadStatusPage(), loadReadKeys(), loadBackups());
       await Promise.all(jobs);
       await renderSettings();
       if (state.settingsPanel) {
@@ -5908,6 +5909,9 @@ function backupPanel() {
         <button class="btn" data-action="backup-file">${esc(t('backup.restore'))}</button>
       </div>
 
+      ${backupScheduleBlock()}
+      ${backupHistoryBlock()}
+
       <h3 class="section-title">${esc(t('configExport.title'))}</h3>
       <p class="muted small">${esc(t('configExport.hint'))}</p>
       <div class="form-actions">
@@ -5923,6 +5927,155 @@ function backupPanel() {
       <p class="muted small">${esc(t('backup.epochWarning'))}</p>
       <p class="form-error" id="backup-error"></p>
     </section>`;
+}
+
+/** loadBackups reads the schedule and the files in the backup history. */
+async function loadBackups() {
+  state.backups = await api('/api/backups');
+  return state.backups;
+}
+
+/**
+ * backupScheduleBlock is the form for the automatic backups.
+ *
+ * The files land in the data directory, which is also where an external backup
+ * tool is usually pointed, so the block says the directory out loud: that is the
+ * sentence somebody setting up Duplicati or restic needs.
+ */
+function backupScheduleBlock() {
+  const b = state.backups;
+  if (!b) return '';
+  const c = b.schedule;
+  const st = b.status || {};
+  const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === c.hour ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+  const days = [1, 2, 3, 4, 5, 6, 0].map((d) => `<option value="${d}"${d === c.weekday ? ' selected' : ''}>${esc(new Date(2026, 10, 1 + d).toLocaleDateString(locale(), { weekday: 'long' }))}</option>`).join('');
+  let state_ = t('backupSchedule.off');
+  if (c.schedule !== 'off' && b.next) state_ = t('backupSchedule.next', { when: new Date(b.next).toLocaleString(locale()) });
+  let last = '';
+  if (st.last_at) {
+    const when = new Date(st.last_at).toLocaleString(locale());
+    last = st.last_error
+      ? `<p class="form-error" role="alert">${esc(t('backupSchedule.lastFailed', { when, error: st.last_error }))}</p>`
+      : `<p class="muted small">${esc(t('backupSchedule.lastOk', { when }))}</p>`;
+  }
+  return `
+      <h3 class="section-title">${esc(t('backupSchedule.title'))}</h3>
+      <p class="muted small">${esc(t('backupSchedule.hint', { dir: b.dir }))}</p>
+      <form id="backup-schedule-form">
+        <div class="grid-2">
+          <label class="field"><span>${esc(t('backupSchedule.when'))}</span>
+            <select name="schedule">
+              ${['off', 'daily', 'weekly'].map((v) => `<option value="${v}"${v === c.schedule ? ' selected' : ''}>${esc(t(`backupSchedule.${v}`))}</option>`).join('')}
+            </select></label>
+          <label class="field"><span>${esc(t('backupSchedule.hour'))}</span>
+            <select name="hour">${hours}</select></label>
+          <label class="field" data-weekly${c.schedule === 'weekly' ? '' : ' hidden'}><span>${esc(t('backupSchedule.weekday'))}</span>
+            <select name="weekday">${days}</select></label>
+          <label class="field"><span>${esc(t('backupSchedule.keep'))}</span>
+            <input name="keep" type="number" min="1" max="90" value="${c.keep}" required></label>
+          <label class="field"><span>${esc(t('backup.scope'))}</span>
+            <select name="scope">
+              <option value="config"${c.scope === 'config' ? ' selected' : ''}>${esc(t('backup.scope.config'))}</option>
+              <option value="history"${c.scope === 'history' ? ' selected' : ''}>${esc(t('backup.scope.history'))}</option>
+            </select></label>
+          <label class="field" data-history${c.scope === 'history' ? '' : ' hidden'}><span>${esc(t('backup.days'))}</span>
+            <select name="days">
+              ${[['7', 7], ['30', 30], ['90', 90], ['all', 0]].map(([k, v]) => `<option value="${v}"${v === c.days ? ' selected' : ''}>${esc(t(`backup.days.${k}`))}</option>`).join('')}
+            </select></label>
+        </div>
+        <p class="muted small">${esc(state_)}</p>
+        ${last}
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">${esc(t('backupSchedule.save'))}</button>
+          <button class="btn" type="button" data-action="backup-now">${esc(t('backupSchedule.now'))}</button>
+        </div>
+      </form>`;
+}
+
+/** backupHistoryBlock lists the files in the backup directory, newest first. */
+function backupHistoryBlock() {
+  const b = state.backups;
+  if (!b) return '';
+  if (!b.files.length) {
+    return `
+      <h3 class="section-title">${esc(t('backupHistory.title'))}</h3>
+      <p class="muted small">${esc(t('backupHistory.none'))}</p>`;
+  }
+  const size = (n) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const rows = b.files.map((f) => `
+        <tr>
+          <td>${esc(new Date(f.created).toLocaleString(locale()))}</td>
+          <td>${esc(t(f.auto ? 'backupHistory.auto' : 'backupHistory.manual'))}</td>
+          <td>${esc(t(`backup.scope.${f.scope}`))}</td>
+          <td class="muted small">${esc(size(f.size))}</td>
+          <td class="row-actions">
+            <button class="btn btn-small" data-action="backup-get" data-name="${esc(f.name)}">${esc(t('backupHistory.download'))}</button>
+            <button class="btn btn-small" data-action="backup-restore" data-name="${esc(f.name)}">${esc(t('backupHistory.restore'))}</button>
+            <button class="btn btn-small btn-danger" data-action="backup-delete" data-name="${esc(f.name)}">${esc(t('backupHistory.delete'))}</button>
+          </td>
+        </tr>`).join('');
+  return `
+      <h3 class="section-title">${esc(t('backupHistory.title'))}</h3>
+      <div class="table-wrap">
+        <table class="data-table backups-table">
+          <thead><tr>
+            <th>${esc(t('backupHistory.created'))}</th>
+            <th>${esc(t('backupHistory.kind'))}</th>
+            <th>${esc(t('backup.scope'))}</th>
+            <th>${esc(t('backupHistory.size'))}</th>
+            <th></th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+}
+
+async function onBackupScheduleSave(event) {
+  event.preventDefault();
+  const f = event.target.elements;
+  const body = {
+    schedule: f.schedule.value,
+    hour: Number(f.hour.value),
+    weekday: Number(f.weekday.value),
+    keep: Number(f.keep.value),
+    scope: f.scope.value,
+    days: Number(f.days.value),
+  };
+  try {
+    state.backups = await api('/api/backups/schedule', { method: 'PUT', body });
+    await renderSettings();
+    toast(t('backupSchedule.saved'));
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+/** syncBackupScheduleForm shows the weekday only for weekly, the window only for history. */
+function syncBackupScheduleForm(form) {
+  const f = form.elements;
+  form.querySelector('[data-weekly]').hidden = f.schedule.value !== 'weekly';
+  form.querySelector('[data-history]').hidden = f.scope.value !== 'history';
+}
+
+/** downloadHistoryBackup hands one file from the history to the browser. */
+async function downloadHistoryBackup(name) {
+  const res = await fetch(`/api/backups/${encodeURIComponent(name)}`, { credentials: 'same-origin' });
+  if (!res.ok) throw new Error(errorFrom(await res.text()) || t('common.error'));
+  const blob = await res.blob();
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function restoreHistoryBackup(name) {
+  if (!window.confirm(t('backup.confirmRestore', { name }))) return;
+  if (!window.confirm(t('backup.confirmRestoreAgain'))) return;
+  const out = await api(`/api/backups/${encodeURIComponent(name)}/restore`, { method: 'POST' });
+  finishRestore(out);
 }
 
 function examplePanel() {
@@ -8073,6 +8226,7 @@ dashboardGroups.addEventListener('dragend', clearGroupDrag);
 $('#settings-body').addEventListener('submit', (event) => {
   if (event.target.id === 'password-form') onPasswordChange(event);
   if (event.target.id === 'readkey-form') onReadKeyCreate(event);
+  if (event.target.id === 'backup-schedule-form') onBackupScheduleSave(event);
 });
 
 async function onReadKeyCreate(event) {
@@ -8096,6 +8250,11 @@ async function onSettingsChange(event) {
   // the account, so neither goes through persistUI.
   if (event.target.id === 'backup-scope') {
     syncBackupScope();
+    return;
+  }
+  const scheduleForm = event.target.closest('#backup-schedule-form');
+  if (scheduleForm) {
+    syncBackupScheduleForm(scheduleForm);
     return;
   }
   if (event.target.id === 'restore-file') {
@@ -8292,25 +8451,29 @@ async function restoreFromFile(input) {
     });
     const text = await res.text();
     if (!res.ok) throw new Error(errorFrom(text) || t('common.error'));
-    const out = JSON.parse(text || '{}');
-    const counts = out.counts || {};
-    // What was put back, what happened to the previous state, and — if the file brings
-    // back sessions that were signed out after it was written — that. All three go into
-    // one sentence, because the page is about to be replaced and a message that arrives
-    // after the reload is a message nobody reads.
-    let message = t('backup.restored', { sensors: counts.sensors ?? 0, channels: counts.channels ?? 0 });
-    if (out.safety_copy) message += ' ' + t('backup.safetyCopy', { name: out.safety_copy });
-    if (out.token_epoch_notice) message += ' ' + t('backup.epochNotice');
-    toast(message);
-    // The whole page is out of date now: the accounts may be different, so may the
-    // role this person has. A reload is the only way to be sure nothing of the old
-    // installation is still on screen. It waits for the toast, which is the only place
-    // the result is said.
-    setTimeout(() => location.reload(), 4000);
+    finishRestore(JSON.parse(text || '{}'));
   } catch (err) {
     if (error) error.textContent = err.message;
     if (button) button.disabled = false;
   }
+}
+
+/**
+ * finishRestore reports a restore and reloads the page.
+ *
+ * What was put back, what happened to the previous state, and — if the file brings
+ * back sessions that were signed out after it was written — that. All three go into
+ * one sentence, because the page is about to be replaced and a message that arrives
+ * after the reload is a message nobody reads. The reload is the only way to be sure
+ * nothing of the old installation, the accounts and roles included, is on screen.
+ */
+function finishRestore(out) {
+  const counts = out.counts || {};
+  let message = t('backup.restored', { sensors: counts.sensors ?? 0, channels: counts.channels ?? 0 });
+  if (out.safety_copy) message += ' ' + t('backup.safetyCopy', { name: out.safety_copy });
+  if (out.token_epoch_notice) message += ' ' + t('backup.epochNotice');
+  toast(message);
+  setTimeout(() => location.reload(), 4000);
 }
 
 /** filenameFrom reads the suggested name out of a Content-Disposition header. */
@@ -8514,6 +8677,21 @@ async function onSettingsClick(event) {
     } else if (action === 'drop-key') {
       await api('/api/api-key', { method: 'DELETE' });
       await renderSettings();
+    } else if (action === 'backup-now') {
+      const entry = await api('/api/backups', { method: 'POST' });
+      await loadBackups();
+      await renderSettings();
+      toast(t('backupHistory.written', { name: entry.name }));
+    } else if (action === 'backup-get') {
+      await downloadHistoryBackup(button.dataset.name);
+    } else if (action === 'backup-restore') {
+      await restoreHistoryBackup(button.dataset.name);
+    } else if (action === 'backup-delete') {
+      if (!confirmDialog(t('backupHistory.confirmDelete', { name: button.dataset.name }))) return;
+      await api(`/api/backups/${encodeURIComponent(button.dataset.name)}`, { method: 'DELETE' });
+      await loadBackups();
+      await renderSettings();
+      toast(t('backupHistory.deleted'));
     } else if (action === 'readkey-copy') {
       if (await copyText($('#readkey-secret').textContent.trim())) toast(t('settings.copied'));
     } else if (action === 'readkey-revoke') {

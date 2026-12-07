@@ -84,6 +84,7 @@ func newHarnessWith(t *testing.T, log *slog.Logger) *harness {
 
 	cfg := config.Default()
 	cfg.DBPath = path
+	cfg.DataDir = filepath.Dir(path)
 	cfg.BaseURL = "http://probeglass.test"
 
 	broker := event.NewBroker()

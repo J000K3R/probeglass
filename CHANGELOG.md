@@ -32,6 +32,22 @@ here and what the release says are the same document.
   four characters and when it was last used, revoked on its own, and carried
   through a backup and restore. `GET`, `POST /api/read-keys` and
   `DELETE /api/read-keys/{id}` manage them.
+- **Automatic backups with a history.** Settings → Backup can now write the
+  backup on its own, every day or every week at a set hour, with or without
+  history, into `<data>/backups`, and keep the last N of them (1–90). "Back up
+  now" writes one by hand; those are never pruned. Every saved backup can be
+  downloaded, restored or deleted from the list. A box that was off at the
+  scheduled hour catches up a few minutes after it starts, and a failed run is
+  shown in the panel. The files are 0600 and live in the data directory, so a
+  backup tool that already saves it takes them along. `GET /api/backups`,
+  `PUT /api/backups/schedule`, `POST /api/backups`, and `GET`, `DELETE` and
+  `POST …/restore` on `/api/backups/{name}`, all for administrators.
+
+### Fixed
+
+- **Copy buttons work over plain HTTP.** On a dashboard reached by plain HTTP the
+  browser refuses the clipboard API; the fallback now really copies, and says
+  "copy it by hand" instead of "Copied" when even that fails.
 
 ## [0.4.0] - 2026-12-07
 

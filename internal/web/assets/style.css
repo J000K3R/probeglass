@@ -3941,3 +3941,8 @@ a.btn { text-decoration: none; }
 .readkey-fresh code { word-break: break-all; }
 #readkey-form { align-items: flex-end; margin-top: 0.75rem; }
 #readkey-form .field { flex: 1 1 16rem; margin: 0; }
+
+/* The backup history: one line per file, the buttons never wrap under the size. */
+.backups-table td { white-space: nowrap; }
+.backups-table .row-actions { text-align: right; }
+.backups-table .row-actions .btn + .btn { margin-left: 6px; }

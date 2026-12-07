@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -30,6 +31,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/j000k3r/probeglass/internal/api"
+	"github.com/j000k3r/probeglass/internal/backups"
 	"github.com/j000k3r/probeglass/internal/config"
 	"github.com/j000k3r/probeglass/internal/event"
 	"github.com/j000k3r/probeglass/internal/model"
@@ -182,7 +184,12 @@ func serve(args []string) error {
 	dispatcher := notify.NewDispatcher(st, logger, cfg.BaseURL)
 	sched := scheduler.New(st, dispatcher, broker, logger)
 
+	// The backup history lives beside the database, in the directory the container
+	// already keeps.
+	backupMgr := backups.New(st, filepath.Join(cfg.DataDir, "backups"), logger)
+
 	server, err := api.New(context.Background(), api.Options{
+		Backups:    backupMgr,
 		Config:     cfg,
 		Store:      st,
 		Scheduler:  sched,
@@ -203,6 +210,7 @@ func serve(args []string) error {
 		return fmt.Errorf("start scheduler: %w", err)
 	}
 	defer sched.Stop()
+	backupMgr.Start(ctx, model.Version)
 
 	httpServer := &http.Server{
 		Addr:              cfg.Listen,

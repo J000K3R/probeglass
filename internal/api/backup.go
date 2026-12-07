@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -167,6 +168,19 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		"token_epoch_notice", result.TokenEpochNotice,
 	}, countAttrs(result.Counts)...)...)
 
+	s.afterRestore(ctx)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"counts":             result.Counts,
+		"safety_copy":        baseName(result.SafetyCopy),
+		"token_epoch_notice": result.TokenEpochNotice,
+	})
+}
+
+// afterRestore brings the state kept outside the database in line with the
+// database a restore just put in place. It is shared by the upload and by a
+// restore from the backup history.
+func (s *Server) afterRestore(ctx context.Context) {
 	if err := s.loadAuth(ctx); err != nil {
 		s.log.Error("reload auth after restore", "error", err)
 	}
@@ -174,14 +188,12 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	if err := s.sched.Reconcile(ctx); err != nil {
 		s.log.Error("reconcile after restore", "error", err)
 	}
+	// The restored settings may carry another backup schedule.
+	if s.backups != nil {
+		s.backups.Wake()
+	}
 	s.broker.Publish(event.Event{Kind: event.KindSensor, TS: time.Now().UTC()})
 	s.broker.Publish(event.Event{Kind: event.KindSettings, TS: time.Now().UTC()})
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"counts":             result.Counts,
-		"safety_copy":        baseName(result.SafetyCopy),
-		"token_epoch_notice": result.TokenEpochNotice,
-	})
 }
 
 // restoreFailed turns a failed restore into the answer it deserves.
