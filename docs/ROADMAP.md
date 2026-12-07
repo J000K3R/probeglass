@@ -185,7 +185,7 @@ promises; the ordering is what the design already supports cheaply.
   Accounts, incidents and history stay out; that is what the JSON backup is for.
   Example data is left out unless it is asked for.
 
-## In progress — 0.3.x
+## Done — 0.3.0
 
 - [x] **A `/metrics` endpoint**, so a homelab that already runs a monitoring stack
   can scrape ProbeGlass instead of duplicating the checks it already makes. A
@@ -213,9 +213,9 @@ promises; the ordering is what the design already supports cheaply.
   The link is revocable, the selection is separate from it, and no target or probe
   detail is ever drawn.
 
-## Next — 0.3.x and beyond
+## Next — 0.4.0 and beyond
 
-The rest of 0.3.0, ordered by value per unit of work.
+What 0.4.0 can hold, ordered by value per unit of work.
 
 - [ ] **SLA reports.** Monthly uptime per sensor and per group as a printable
   summary, built from the daily rollups that are already kept forever.
