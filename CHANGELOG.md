@@ -67,7 +67,10 @@ here and what the release says are the same document.
   each job in trouble. The sensor's window shows a card per job with the last
   backup, duration, file count, source and stored size, versions and schedule, a
   strip of recent runs by result, stored size and duration per run, and a table
-  of all runs, read from each job's log and kept for 400 runs. It signs in with
+  of all runs with each run's warnings and errors, read from each job's log and
+  kept for 400 runs. On the dashboard a Duplicati sensor draws one line per job
+  with its last 20 runs, how long ago it finished and, for a job in trouble, the
+  reason, such as the first error of a failed run. It signs in with
   the web interface password or, better, with a token set via
   `--webservice-pre-auth-tokens`; both are stored like any other credential and
   never shown again. Pointing a Duplicati job at `<data>/backups` takes the

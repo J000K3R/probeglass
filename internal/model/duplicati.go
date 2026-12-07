@@ -52,4 +52,23 @@ type DuplicatiRun struct {
 	Versions      int64     `json:"versions"`
 	Warnings      int64     `json:"warnings"`
 	Errors        int64     `json:"errors"`
+	// Messages are the run's errors and then its warnings, as Duplicati logged
+	// them, at most ten of each.
+	Messages []DuplicatiMessage `json:"messages,omitempty"`
+}
+
+// DuplicatiMessage is one warning or error of a run.
+type DuplicatiMessage struct {
+	Level string `json:"level"` // warning or error
+	Text  string `json:"text"`
+}
+
+// BackupJobBeat is a Duplicati job as a dashboard card draws it: its state and
+// the results of its last runs, oldest first.
+type BackupJobBeat struct {
+	Name         string     `json:"name"`
+	State        string     `json:"state"`
+	Problem      string     `json:"problem,omitempty"`
+	LastFinished *time.Time `json:"last_finished,omitempty"`
+	Runs         []string   `json:"runs"`
 }

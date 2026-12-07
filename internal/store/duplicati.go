@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/j000k3r/probeglass/internal/model"
 )
@@ -38,12 +40,12 @@ func (s *Store) SaveDuplicati(ctx context.Context, sensorID int64, jobs []model.
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO duplicati_runs (sensor_id, job_id, log_id, started, finished, duration_sec, result,
 			    examined_files, examined_size, added_files, modified_files, deleted_files,
-			    uploaded_size, stored_size, versions, warnings, errors)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			    uploaded_size, stored_size, versions, warnings, errors, messages)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(sensor_id, job_id, log_id) DO NOTHING`,
 			sensorID, r.JobID, r.LogID, fmtTime(r.Started), fmtTime(r.Finished), r.DurationSec, r.Result,
 			r.ExaminedFiles, r.ExaminedSize, r.AddedFiles, r.ModifiedFiles, r.DeletedFiles,
-			r.UploadedSize, r.StoredSize, r.Versions, r.Warnings, r.Errors); err != nil {
+			r.UploadedSize, r.StoredSize, r.Versions, r.Warnings, r.Errors, messagesJSON(r.Messages)); err != nil {
 			return err
 		}
 		touched[r.JobID] = true
@@ -86,7 +88,7 @@ func (s *Store) DuplicatiJobs(ctx context.Context, sensorID int64) ([]model.Dupl
 func (s *Store) DuplicatiRuns(ctx context.Context, sensorID int64, limit int) ([]model.DuplicatiRun, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT job_id, log_id, started, finished, duration_sec, result, examined_files, examined_size,
-		       added_files, modified_files, deleted_files, uploaded_size, stored_size, versions, warnings, errors
+		       added_files, modified_files, deleted_files, uploaded_size, stored_size, versions, warnings, errors, messages
 		FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY started DESC) AS n
 		      FROM duplicati_runs WHERE sensor_id = ?)
 		WHERE n <= ? ORDER BY job_id, started DESC`, sensorID, limit)
@@ -97,14 +99,58 @@ func (s *Store) DuplicatiRuns(ctx context.Context, sensorID int64, limit int) ([
 	out := []model.DuplicatiRun{}
 	for rows.Next() {
 		var r model.DuplicatiRun
-		var started, finished string
+		var started, finished, messages string
 		if err := rows.Scan(&r.JobID, &r.LogID, &started, &finished, &r.DurationSec, &r.Result,
 			&r.ExaminedFiles, &r.ExaminedSize, &r.AddedFiles, &r.ModifiedFiles, &r.DeletedFiles,
-			&r.UploadedSize, &r.StoredSize, &r.Versions, &r.Warnings, &r.Errors); err != nil {
+			&r.UploadedSize, &r.StoredSize, &r.Versions, &r.Warnings, &r.Errors, &messages); err != nil {
 			return nil, err
+		}
+		if messages != "" {
+			_ = json.Unmarshal([]byte(messages), &r.Messages)
 		}
 		r.Started, r.Finished = parseTime(started), parseTime(finished)
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func messagesJSON(m []model.DuplicatiMessage) string {
+	if len(m) == 0 {
+		return ""
+	}
+	buf, _ := json.Marshal(m)
+	return string(buf)
+}
+
+// DuplicatiBeats is the card's view of each Duplicati sensor's jobs, keyed by
+// sensor id, with at most runs results per job.
+func (s *Store) DuplicatiBeats(ctx context.Context, sensorIDs []int64, runs int) (map[int64][]model.BackupJobBeat, error) {
+	out := map[int64][]model.BackupJobBeat{}
+	for _, id := range sensorIDs {
+		jobs, err := s.DuplicatiJobs(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if len(jobs) == 0 {
+			continue
+		}
+		recent, err := s.DuplicatiRuns(ctx, id, runs)
+		if err != nil {
+			return nil, err
+		}
+		results := map[string][]string{}
+		for _, r := range recent { // newest first
+			results[r.JobID] = append([]string{r.Result}, results[r.JobID]...)
+		}
+		beats := make([]model.BackupJobBeat, 0, len(jobs))
+		for _, j := range jobs {
+			beats = append(beats, model.BackupJobBeat{
+				Name: j.Name, State: j.State, Problem: j.Problem, LastFinished: j.LastFinished,
+				Runs: append([]string{}, results[j.JobID]...),
+			})
+		}
+		sort.SliceStable(beats, func(i, k int) bool { return strings.ToLower(beats[i].Name) < strings.ToLower(beats[k].Name) })
+		out[id] = beats
+	}
+	return out, nil
 }

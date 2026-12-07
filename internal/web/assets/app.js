@@ -1342,6 +1342,26 @@ function patchSensorFromResult(event) {
   // The open window is something somebody is reading; see noteDetailProbe.
   if (state.detail === view.id) noteDetailProbe(view);
   patchSensorNode(view, false);
+  if (view.type === 'duplicati') void refreshBackupJobs(view);
+}
+
+/**
+ * refreshBackupJobs re-reads a Duplicati sensor's jobs after it was probed. The
+ * probe result says only up or down; the lines on the card are about the jobs,
+ * and a job that just finished a run belongs on them.
+ */
+async function refreshBackupJobs(view) {
+  try {
+    const data = await api(`/api/sensors/${view.id}/duplicati?runs=20`);
+    view.backup_jobs = (data.jobs || [])
+      .slice()
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+      .map((j) => ({
+        name: j.name, state: j.state, problem: j.problem, last_finished: j.last_finished,
+        runs: (data.runs?.[j.job_id] || []).map((r) => r.result).reverse(),
+      }));
+    patchSensorNode(view, false);
+  } catch { /* the next refresh brings them */ }
 }
 
 /** applyResult copies one probe result onto the sensor it belongs to. */
@@ -2288,8 +2308,10 @@ function renderCard(sensor) {
         ${acked ? `<span class="pill st-acked" title="${esc(t('ack.badge'))}">🔕 ${esc(t('ack.short'))}</span>` : ''}
       </header>
       <p class="card-target" title="${esc(sensor.target)}">${esc(sensor.target)}</p>
-      ${sensor.message ? `<p class="card-message">${esc(sensor.message)}</p>` : ''}
-      <div class="card-spark">${C.sparkline(sensor.sparkline || [], { width: 240, height: 34 })}</div>
+      ${sensor.message && !sensor.backup_jobs?.length ? `<p class="card-message">${esc(sensor.message)}</p>` : ''}
+      ${sensor.backup_jobs?.length
+        ? C.jobStrips(sensor.backup_jobs)
+        : `<div class="card-spark">${C.sparkline(sensor.sparkline || [], { width: 240, height: 34 })}</div>`}
       <footer class="card-foot">
         ${cardStats(sensor)}
         <span class="card-meta muted">${esc(C.fmtAgo(sensor.last_sensor))}</span>
@@ -2664,6 +2686,13 @@ function dupRunTitle(r) {
   return parts.join(' · ');
 }
 
+/** A run's errors and warnings, each with its level in front. */
+function dupMessages(list) {
+  return `<ul class="dup-msgs">${list.map((m) => `
+    <li><span class="lvl lvl-${esc(m.level)}">${esc(t(m.level === 'error' ? 'dup.result.Error' : 'dup.result.Warning'))}</span>
+      <span>${esc(m.text)}</span></li>`).join('')}</ul>`;
+}
+
 function duplicatiMarkup(data, width) {
   const jobs = [...(data.jobs || [])].sort((a, b) => DUP_ORDER.indexOf(a.state) - DUP_ORDER.indexOf(b.state));
   if (!jobs.length) {
@@ -2688,8 +2717,12 @@ function duplicatiMarkup(data, width) {
     const schedule = [dupRepeat(j.schedule), j.next_run ? t('dup.next', { time: C.fmtDateTime(j.next_run) }) : '', limit]
       .filter(Boolean).join(' · ');
     const problem = j.problem
-      ? `<div class="banner crit">${esc(j.problem)}${j.state === 'failed' && j.last_error ? ` · ${esc(j.last_error)}` : ''}</div>`
+      ? `<div class="banner ${j.state === 'warning' ? 'warn' : 'crit'}">${esc(j.problem)}</div>`
       : '';
+    const latest = runs[runs.length - 1];
+    const messages = latest?.messages?.length ? `
+      <div class="dup-last"><span class="stat-label">${esc(t('dup.lastRunMessages', { time: C.fmtDateTime(latest.finished) }))}</span>
+        ${dupMessages(latest.messages)}</div>` : '';
     const charts = runs.length ? `
       <div class="dup-charts">
         <figure><figcaption class="stat-label">${esc(t('dup.runs'))}</figcaption>
@@ -2714,7 +2747,7 @@ function duplicatiMarkup(data, width) {
               <td class="num">+${esc(dupNum(r.added_files))} ~${esc(dupNum(r.modified_files))} −${esc(dupNum(r.deleted_files))}</td>
               <td class="num">${esc(C.fmtBytes(r.uploaded_size))}</td>
               <td class="num">${esc(C.fmtBytes(r.stored_size))}</td>
-            </tr>`).join('')}</tbody>
+            </tr>${r.messages?.length ? `<tr class="dup-msg-row"><td colspan="7">${dupMessages(r.messages)}</td></tr>` : ''}`).join('')}</tbody>
         </table></div>
       </details>` : '';
     return `
@@ -2723,6 +2756,7 @@ function duplicatiMarkup(data, width) {
           <span class="pill ${DUP_PILL[j.state] || 'st-muted'}"><i class="dot"></i>${esc(t(`dup.state.${j.state}`))}</span></header>
         ${problem}
         <div class="dup-facts">${facts}</div>
+        ${messages}
         ${charts}
         ${table}
       </section>`;

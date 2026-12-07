@@ -149,6 +149,12 @@ func jsonResult(t *testing.T, result string, end time.Time) string {
 		"AddedFiles": 3, "ModifiedFiles": 2, "DeletedFiles": 1, "WarningsActualLength": 0, "ErrorsActualLength": 0,
 		"BackendStatistics": map[string]any{"BytesUploaded": 2048, "KnownFileSize": 536870912, "BackupListCount": 14},
 		"CompactResults": map[string]any{"BeginTime": "2001-01-01T00:00:00Z"},
+		"Errors": func() []string {
+			if result == "Error" {
+				return []string{"2026-12-07 03:10:01 +01 - [Error-Duplicati.Library.Main.Operation.BackupHandler-FatalError]: Fatal error: disk full"}
+			}
+			return nil
+		}(),
 	})
 	return string(buf)
 }
@@ -210,7 +216,7 @@ func TestDuplicatiFailedRunIsDown(t *testing.T) {
 		{"ID": 5, "Type": "Result", "Message": jsonResult(t, "Error", end)},
 	}, &calls)
 	out := DuplicatiProber{}.Run(context.Background(), dupSensor(srv.URL, model.Options{"preauth_token": "x"}))
-	if out.Success || !strings.Contains(out.Message, `"MOS2 - OneDrive" last run failed`) ||
+	if out.Success || !strings.Contains(out.Message, `"MOS2 - OneDrive" last run failed: FatalError: Fatal error: disk full`) ||
 		out.Duplicati == nil || out.Duplicati.Jobs[0].State != model.DuplicatiFailed {
 		t.Errorf("%+v", out)
 	}
@@ -229,5 +235,17 @@ func TestDuplicatiParsers(t *testing.T) {
 	}
 	if _, ok := parseDuplicatiTime("0001-01-01T00:00:00"); ok {
 		t.Error("accepted the empty .NET date")
+	}
+}
+
+func TestDuplicatiMessages(t *testing.T) {
+	text := "ParsedResult: Warning\nWarnings: [\n    2026-12-06 03:05:00 +01 - [Warning-Duplicati.Library.Main.Operation.Backup.FileBlockProcessor.FileEntry-PathProcessingFailed]: Failed to process path: /data/a.db,\n    plain warning\n]\nErrors: []\n"
+	got := duplicatiMessages(text, map[string]any{})
+	if len(got) != 2 || got[0].Level != "warning" || got[0].Text != "PathProcessingFailed: Failed to process path: /data/a.db" || got[1].Text != "plain warning" {
+		t.Errorf("text: %+v", got)
+	}
+	got = duplicatiMessages(`{"ParsedResult":"Fatal","Errors":[]}`, map[string]any{"Exception": "System.IO.IOException: The disk is full\n   at Duplicati..."})
+	if len(got) != 1 || got[0].Level != "error" || got[0].Text != "System.IO.IOException: The disk is full" {
+		t.Errorf("exception: %+v", got)
 	}
 }

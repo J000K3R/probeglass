@@ -423,6 +423,44 @@ export function heartbeat(beats, { width = 240, height = 22, empty = '—', labe
 }
 
 // ---------------------------------------------------------------------------
+// job strips — one line per backup job, on a Duplicati sensor's card
+// ---------------------------------------------------------------------------
+
+const RUN_CLASS = { Success: 'r-ok', Warning: 'r-warn', Error: 'r-fail', Fatal: 'r-fail' };
+
+/**
+ * jobStrips draws each backup job as its name, its last runs and how long ago
+ * the last one finished. A card for a backup server is read for the jobs, not
+ * for whether the server answered, so this takes the heartbeat's place there.
+ * Slots without a run stay hollow, so a job with three runs does not look like
+ * one with twenty.
+ */
+export function jobStrips(jobs, { slots = 20 } = {}) {
+  const w = 6;
+  const gap = 2;
+  const width = slots * (w + gap) - gap;
+  const height = 12;
+  return `<div class="job-strips">${jobs.map((j) => {
+    const runs = (j.runs || []).slice(-slots);
+    const offset = slots - runs.length;
+    let body = '';
+    for (let i = 0; i < slots; i += 1) {
+      const result = i >= offset ? runs[i - offset] : null;
+      const cls = result ? (RUN_CLASS[result] || 'r-ok') : 'r-none';
+      body += `<rect class="run ${cls}" x="${i * (w + gap)}" y="0" width="${w}" height="${height}" rx="1.5">` +
+        `${result ? `<title>${esc(t(`dup.result.${result}`))}</title>` : ''}</rect>`;
+    }
+    const age = j.last_finished ? fmtAgo(j.last_finished) : t('dup.state.never');
+    return `<div class="job-strip js-${esc(j.state)}"${j.problem ? ` title="${esc(j.problem)}"` : ''}>
+      <span class="job-name">${esc(j.name)}</span>
+      <span class="job-age">${esc(age)}</span>
+      ${svg(width, height, body, 'role="img" preserveAspectRatio="none"')}
+      ${j.problem ? `<span class="job-problem">${esc(j.problem)}</span>` : ''}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+// ---------------------------------------------------------------------------
 // donut — the status split in the dashboard header
 // ---------------------------------------------------------------------------
 

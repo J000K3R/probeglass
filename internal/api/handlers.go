@@ -297,6 +297,9 @@ func parentDown(byName map[string]model.Sensor, snaps map[int64]scheduler.Snapsh
 	return false
 }
 
+// dupCardRuns is how many runs per backup job a card draws.
+const dupCardRuns = 20
+
 // statusViews joins stored sensors with runtime state and uptime windows.
 func (s *Server) statusViews(ctx context.Context, sensors []model.Sensor) ([]model.StatusView, error) {
 	now := time.Now().UTC()
@@ -330,8 +333,16 @@ func (s *Server) statusViews(ctx context.Context, sensors []model.Sensor) ([]mod
 		return nil, err
 	}
 	byName := make(map[string]model.Sensor, len(sensors))
+	var duplicati []int64
 	for _, c := range sensors {
 		byName[c.Name] = c
+		if c.Type == model.SensorDuplicati {
+			duplicati = append(duplicati, c.ID)
+		}
+	}
+	beats, err := s.store.DuplicatiBeats(ctx, duplicati, dupCardRuns)
+	if err != nil {
+		return nil, err
 	}
 
 	// newest incident per sensor, for the card footer
@@ -402,6 +413,7 @@ func (s *Server) statusViews(ctx context.Context, sensors []model.Sensor) ([]mod
 		v.Heartbeat = heartbeat(recent[c.ID])
 		v.OpenIncident = openIncident[c.ID]
 		v.LastIncident = lastIncident[c.ID]
+		v.BackupJobs = beats[c.ID]
 		views = append(views, v)
 	}
 	return views, nil

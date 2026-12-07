@@ -36,6 +36,18 @@ func TestDuplicatiJobsAreReplacedAndRunsKept(t *testing.T) {
 	if latest, _ := st.DuplicatiRuns(ctx, c.ID, 1); len(latest) != 1 || latest[0].LogID != 3 {
 		t.Fatalf("latest %+v", latest)
 	}
+	beats, err := st.DuplicatiBeats(ctx, []int64{c.ID}, 2)
+	if err != nil || len(beats[c.ID]) != 1 || len(beats[c.ID][0].Runs) != 2 {
+		t.Fatalf("beats %+v %v", beats, err)
+	}
+	warn := model.DuplicatiRun{JobID: "1", LogID: 9, Started: now, Finished: now, Result: "Warning",
+		Messages: []model.DuplicatiMessage{{Level: "warning", Text: "PathProcessingFailed: /data/a"}}}
+	if err := st.SaveDuplicati(ctx, c.ID, jobs[:1], []model.DuplicatiRun{warn}); err != nil {
+		t.Fatal(err)
+	}
+	if latest, _ := st.DuplicatiRuns(ctx, c.ID, 1); len(latest) != 1 || len(latest[0].Messages) != 1 || latest[0].Messages[0].Text != "PathProcessingFailed: /data/a" {
+		t.Fatalf("messages %+v", latest)
+	}
 	if err := st.DeleteSensor(ctx, c.ID); err != nil {
 		t.Fatal(err)
 	}

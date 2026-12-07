@@ -212,12 +212,23 @@ func judgeDuplicatiJob(j *model.DuplicatiJob, last model.DuplicatiRun, haveLast 
 		j.State, j.Problem = model.DuplicatiNever, "has never finished a backup"
 	case haveLast && (last.Result == "Error" || last.Result == "Fatal"):
 		j.State, j.Problem = model.DuplicatiFailed, "last run failed"
+		if text := firstMessage(last.Messages, "error"); text != "" {
+			j.Problem += ": " + text
+		} else if j.LastError != "" {
+			j.Problem += ": " + clipN(j.LastError, 200)
+		}
 	case !haveLast && j.LastErrorAt != nil && j.LastErrorAt.After(*j.LastFinished):
 		j.State, j.Problem = model.DuplicatiFailed, "last run failed"
+		if j.LastError != "" {
+			j.Problem += ": " + clipN(j.LastError, 200)
+		}
 	case limit > 0 && now.Sub(*j.LastFinished) > limit:
 		j.State, j.Problem = model.DuplicatiOverdue, "overdue, last backup "+roundAge(now.Sub(*j.LastFinished))+" ago"
 	case haveLast && last.Result == "Warning":
 		j.State, j.Problem = model.DuplicatiWarning, ""
+		if text := firstMessage(last.Messages, "warning"); text != "" {
+			j.Problem = "warning: " + text
+		}
 	case limit == 0:
 		j.State, j.Problem = model.DuplicatiManual, ""
 	default:
@@ -393,10 +404,114 @@ func parseDuplicatiLogRow(jobID string, row map[string]any) (model.DuplicatiRun,
 	if r.Finished.IsZero() || r.LogID == 0 {
 		return model.DuplicatiRun{}, false
 	}
+	r.Messages = duplicatiMessages(msg, row)
 	if r.DurationSec == 0 && r.Finished.After(r.Started) {
 		r.DurationSec = r.Finished.Sub(r.Started).Seconds()
 	}
 	return r, true
+}
+
+// duplicatiMaxMessages caps the warnings and the errors kept per run.
+const duplicatiMaxMessages = 10
+
+// duplicatiMessages reads a run's errors and warnings: the Errors and Warnings
+// lists of a JSON result, the bracketed lists of the text form, and the log
+// row's exception when the run died with one.
+func duplicatiMessages(msg string, row map[string]any) []model.DuplicatiMessage {
+	var errs, warns []string
+	msg = strings.TrimSpace(msg)
+	if strings.HasPrefix(msg, "{") {
+		var m map[string]any
+		if json.Unmarshal([]byte(msg), &m) == nil {
+			errs, warns = stringList(field(m, "Errors")), stringList(field(m, "Warnings"))
+		}
+	} else {
+		errs, warns = textList(msg, "Errors"), textList(msg, "Warnings")
+	}
+	if ex, _ := field(row, "Exception").(string); strings.TrimSpace(ex) != "" && len(errs) == 0 {
+		first, _, _ := strings.Cut(strings.TrimSpace(ex), "\n")
+		errs = append(errs, first)
+	}
+	var out []model.DuplicatiMessage
+	add := func(level string, list []string) {
+		for i, text := range list {
+			if i == duplicatiMaxMessages {
+				break
+			}
+			if text = cleanDuplicatiMessage(text); text != "" {
+				out = append(out, model.DuplicatiMessage{Level: level, Text: text})
+			}
+		}
+	}
+	add("error", errs)
+	add("warning", warns)
+	return out
+}
+
+func stringList(v any) []string {
+	list, _ := v.([]any)
+	var out []string
+	for _, item := range list {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// textList reads "Name: [" ... "]" from the text form of a result.
+func textList(msg, name string) []string {
+	var out []string
+	in := false
+	for _, line := range strings.Split(msg, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimRight(line, "\r"))
+		if !in {
+			if line == name+": [" || strings.TrimRight(line, "\r") == name+": [" {
+				in = true
+			}
+			continue
+		}
+		if trimmed == "]" {
+			break
+		}
+		if trimmed = strings.TrimSuffix(trimmed, ","); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+// duplicatiTag is the prefix Duplicati puts on a logged message:
+// "2026-12-07 03:10:01 +01 - [Warning-Duplicati.Library.Main…-PathProcessingFailed]: ".
+var duplicatiTag = regexp.MustCompile(`^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{2,4} - )?\[(?:Warning|Error|Information|Retry|Profiling)-[^\]]*?([A-Za-z]+)\]:\s*`)
+
+// cleanDuplicatiMessage keeps the message's own words and the last part of its
+// tag, which names what went wrong: "PathProcessingFailed: Failed to process
+// path: /data/x".
+func cleanDuplicatiMessage(text string) string {
+	text = strings.TrimSpace(text)
+	if m := duplicatiTag.FindStringSubmatchIndex(text); m != nil {
+		code := text[m[2]:m[3]]
+		text = code + ": " + strings.TrimSpace(text[m[1]:])
+	}
+	return clipN(text, 500)
+}
+
+func firstMessage(list []model.DuplicatiMessage, level string) string {
+	for _, m := range list {
+		if m.Level == level {
+			return clipN(m.Text, 200)
+		}
+	}
+	return ""
+}
+
+func clipN(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
 }
 
 // duplicatiResultName turns ParsedResult into its name; older servers wrote

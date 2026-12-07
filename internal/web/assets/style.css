@@ -3982,3 +3982,46 @@ a.btn { text-decoration: none; }
 .dup-runs[open] summary { margin-bottom: var(--sp-2); }
 .dup-charts svg { display: block; max-width: 100%; }
 .dup-runs td, .dup-runs th { white-space: nowrap; }
+
+/* Backup jobs on a Duplicati sensor's card: one line per job. */
+.job-strips { display: grid; gap: 8px; }
+.job-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px var(--sp-2);
+  font-size: var(--text-4);
+}
+.job-strip svg { grid-column: 1 / -1; display: block; width: 100%; height: 10px; }
+.job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.job-age { color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.job-strip .run.r-ok { fill: var(--ok); }
+.job-strip .run.r-warn { fill: var(--warn); }
+.job-strip .run.r-fail { fill: var(--crit); }
+.job-strip .run.r-none { fill: var(--surface-3); }
+.job-strip.js-failed .job-name, .job-strip.js-overdue .job-name, .job-strip.js-never .job-name,
+.job-strip.js-overdue .job-age, .job-strip.js-never .job-age { color: var(--crit); }
+.job-strip.js-warning .job-name { color: var(--warn); }
+.banner.warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
+}
+.dup-msgs { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--text-4); }
+.dup-msgs li { display: flex; gap: var(--sp-2); align-items: baseline; overflow-wrap: anywhere; }
+.dup-msgs .lvl { flex: none; font-weight: 600; }
+.dup-msgs .lvl-error { color: var(--crit); }
+.dup-msgs .lvl-warning { color: var(--warn); }
+.dup-runs tr.dup-msg-row td { white-space: normal; padding-top: 0; }
+.dup-last { display: grid; gap: var(--sp-1); }
+.job-problem {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.job-strip.js-failed .job-problem, .job-strip.js-overdue .job-problem, .job-strip.js-never .job-problem { color: var(--crit); }
+.job-strip.js-warning .job-problem { color: var(--warn); }

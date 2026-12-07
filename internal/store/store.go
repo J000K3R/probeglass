@@ -891,6 +891,17 @@ CREATE TABLE IF NOT EXISTS duplicati_runs (
 CREATE INDEX IF NOT EXISTS duplicati_runs_started ON duplicati_runs(sensor_id, job_id, started);
 `,
 	},
+	{
+		version: 18,
+		name:    "duplicati-messages",
+		sql: `
+-- The warnings and errors of each run, as JSON. The runs read so far are
+-- dropped: they were read without their messages, and the next probe reads
+-- each job's log again.
+ALTER TABLE duplicati_runs ADD COLUMN messages TEXT NOT NULL DEFAULT '';
+DELETE FROM duplicati_runs;
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

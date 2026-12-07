@@ -867,6 +867,10 @@ type StatusView struct {
 	// One field and not two booleans: a card carries one badge, and a sensor inside a
 	// window whose parent is also down has one thing to say about it.
 	Excuse string `json:"excuse,omitempty"`
+
+	// BackupJobs is set for a Duplicati sensor: one line per backup job, which
+	// the card draws in place of the probe heartbeat.
+	BackupJobs []BackupJobBeat `json:"backup_jobs,omitempty"`
 }
 
 // Summary is the aggregate header shown above the dashboard grid.

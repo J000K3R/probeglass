@@ -508,6 +508,7 @@ export const de = {
   'dup.runs': 'Läufe',
   'dup.storedChart': 'Gespeicherte Größe',
   'dup.noRuns': 'Noch keine Läufe aus dem Log gelesen.',
+  'dup.lastRunMessages': 'Letzter Lauf, {time}',
   'dup.allRuns': 'Alle Läufe ({n})',
   'dup.col.finished': 'Beendet',
   'dup.col.result': 'Ergebnis',

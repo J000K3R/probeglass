@@ -506,6 +506,7 @@ const en = {
   'dup.runs': 'Runs',
   'dup.storedChart': 'Stored size',
   'dup.noRuns': 'No runs read from the log yet.',
+  'dup.lastRunMessages': 'Last run, {time}',
   'dup.allRuns': 'All runs ({n})',
   'dup.col.finished': 'Finished',
   'dup.col.result': 'Result',
