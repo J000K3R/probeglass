@@ -88,6 +88,8 @@ const (
 	SensorHop      SensorType = "hop"
 	// SensorSyslog does not probe: it judges the syslog messages a device sent.
 	SensorSyslog SensorType = "syslog"
+	// SensorDuplicati asks a Duplicati server when its backup jobs last finished.
+	SensorDuplicati SensorType = "duplicati"
 )
 
 // SensorTypes lists every supported sensor type. Valid uses it, and a test walks
@@ -95,7 +97,7 @@ const (
 // list, because it needs a label and a set of form fields for each type as well.
 var SensorTypes = []SensorType{
 	SensorHTTP, SensorTCP, SensorPing, SensorDNS, SensorTLS, SensorDocker, SensorSNMP,
-	SensorSSH, SensorSMTP, SensorIMAP, SensorUDP, SensorRedirect, SensorHop, SensorSyslog,
+	SensorSSH, SensorSMTP, SensorIMAP, SensorUDP, SensorRedirect, SensorHop, SensorSyslog, SensorDuplicati,
 }
 
 // Valid reports whether t is a known sensor type.

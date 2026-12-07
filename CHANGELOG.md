@@ -60,6 +60,14 @@ here and what the release says are the same document.
   default), or one matching a pattern such as `link down|disk failure`; it stays
   down for a hold time or until a message matches the all-clear pattern, and can
   also go down when the device has been silent too long.
+- **Duplicati sensor.** Points at a Duplicati server (port 8200 by default) and
+  goes down when a backup job has not finished within a maximum age (26 hours by
+  default), when a job never ran, or when Duplicati raises its error flag. It
+  watches one job by name or every job on the server, where the oldest decides.
+  It signs in with the web interface password or, better, with a token set via
+  `--webservice-pre-auth-tokens`; both are stored like any other credential and
+  never shown again. Pointing a Duplicati job at `<data>/backups` takes the
+  scheduled ProbeGlass backups off the machine.
 
 ### Fixed
 

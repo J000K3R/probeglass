@@ -3201,6 +3201,23 @@ const SENSOR_TYPES = [
     fields: [{ key: 'ttl', type: 'number', placeholder: '1' }],
   },
   {
+    // Asks a Duplicati server when each backup job last finished.
+    value: 'duplicati',
+    group: 'infra',
+    icon: 'builtin:server',
+    labelKey: 'type.duplicati',
+    targetLabelKey: 'type.duplicati.target',
+    placeholder: 'http://nas:8200',
+    fields: [
+      { key: 'password', type: 'password' },
+      { key: 'preauth_token', type: 'password' },
+      { key: 'job', type: 'text', placeholder: 'Photos' },
+      { key: 'max_age', type: 'number', placeholder: '26' },
+      { key: 'server_errors', type: 'bool' },
+      { key: 'insecure_skip_verify', type: 'bool' },
+    ],
+  },
+  {
     // Not a probe: the sensor judges what the device sent to the syslog receiver.
     value: 'syslog',
     group: 'infra',

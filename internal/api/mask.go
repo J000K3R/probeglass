@@ -21,6 +21,8 @@ var secretOptionKeys = map[model.SensorType][]string{
 	// travels unencrypted; a v3 passphrase is the key to an authenticated session.
 	// There is no reason for either to sit in clear text in an API response.
 	model.SensorSNMP: {"community", "auth_pass", "priv_pass"},
+	// The Duplicati password opens the whole backup server, restores included.
+	model.SensorDuplicati: {"password", "preauth_token"},
 }
 
 func sensorSecretKeys(t model.SensorType) []string { return secretOptionKeys[t] }
