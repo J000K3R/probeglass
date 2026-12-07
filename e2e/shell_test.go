@@ -890,12 +890,14 @@ func TestTopBarGivesUpWordsThenControlsBeforeItsLine(t *testing.T) {
 			capture(t, ctx, dir, fmt.Sprintf("topbar-panel-off-%d", width))
 			t.Errorf("at %d the panel runs off the window", width)
 		}
-		if opened.PanelRows < 4 {
+		if opened.PanelRows < 2 {
 			capture(t, ctx, dir, fmt.Sprintf("topbar-panel-%d", width))
-			t.Errorf("at %d the panel has %d rows; the four controls behind the ⋮ "+
+			t.Errorf("at %d the panel has %d rows; the two controls behind the ⋮ "+
 				"should be in it, as rows", width, opened.PanelRows)
 		}
-		for _, id := range []string{"layout-switcher", "widgets-tools", "new-sensor", "live-chip"} {
+		// The layout switcher and the tools pill no longer live in the bar: they sit
+		// in the dashboard's own heading row, beside the board they act on.
+		for _, id := range []string{"new-sensor", "live-chip"} {
 			if !slices.Contains(opened.PanelHas, id) {
 				capture(t, ctx, dir, fmt.Sprintf("topbar-panel-has-%d", width))
 				t.Errorf("at %d the panel holds %v, and #%s is not among them — "+
@@ -906,7 +908,7 @@ func TestTopBarGivesUpWordsThenControlsBeforeItsLine(t *testing.T) {
 		// And the words come back with them. They were dropped to buy the bar a
 		// line, and a panel has no line to buy: an icon with no word in a menu is
 		// a menu nobody can read.
-		for _, word := range []string{"layout", "sensor", "live"} {
+		for _, word := range []string{"sensor", "live"} {
 			if !slices.Contains(opened.Words, word) {
 				capture(t, ctx, dir, fmt.Sprintf("topbar-panel-words-%d", width))
 				t.Errorf("at %d the open panel shows %v, and %q is not among them — "+

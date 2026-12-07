@@ -33,6 +33,13 @@ const esc = C.esc;
  */
 const ACCENTS = ['azure', 'violet', 'emerald', 'amber', 'rose', 'slate'];
 
+/**
+ * FONTS are the faces the running text can be set in, in the order Settings offers
+ * them. The same list as model.PrefFont's whitelist in the API: a face offered here
+ * and refused there would be a choice that comes back as a failed save.
+ */
+const FONTS = ['instrument', 'geist', 'onest', 'plex', 'atkinson', 'system'];
+
 // ---------------------------------------------------------------------------
 // state
 // ---------------------------------------------------------------------------
@@ -130,7 +137,7 @@ const state = {
 // and switchable in settings, and the server is where it is stored.
 const ui = {
   theme: 'auto', accent: 'azure', density: 'comfortable', layout: 'grid',
-  language: 'en', mode: 'advanced', live: 'on',
+  language: 'en', mode: 'advanced', live: 'on', font: 'instrument',
   // The dashboard header. Defaulted here as well as on the server so that a
   // browser talking to a build that has not been rebuilt yet still shows the
   // header it has always shown instead of an empty strip.
@@ -492,6 +499,7 @@ function applyUIPreferences() {
   const root = document.documentElement;
   root.dataset.theme = ui.theme || 'auto';
   root.dataset.accent = ui.accent || 'azure';
+  root.dataset.font = ui.font || 'instrument';
   root.dataset.density = ui.density || 'comfortable';
   root.dataset.layout = ui.layout || 'grid';
   root.dataset.mode = ui.mode || 'advanced';
@@ -1835,6 +1843,13 @@ function visibleSensors() {
 }
 
 function renderDashboard() {
+  // The colour of the glow behind the page: the worst thing on the dashboard. A
+  // sensor that is down because of a maintenance window or a parent is not a new
+  // problem, so it does not turn the page red on its own.
+  const live = state.sensors.filter((x) => !x.excuse);
+  document.documentElement.dataset.mood = live.some((x) => x.status === 'down') ? 'down'
+    : live.some((x) => x.status === 'warn') ? 'warn' : 'ok';
+
   // The header first, and through the strip's own refresh rather than a rebuild:
   // this runs on every poll, and rebuilding would take the mini map's viewport
   // with it once a minute, forever.
@@ -7595,6 +7610,7 @@ async function renderSettings() {
         ${choice('mode', ui.mode, ['simple', 'advanced'])}
         ${choice('theme', ui.theme, ['auto', 'dark', 'light'])}
         ${choice('accent', ui.accent, ACCENTS, 'adv-hide')}
+        ${choice('font', ui.font, FONTS)}
         ${choice('density', ui.density, ['comfortable', 'compact'], 'adv-hide')}
         ${choice('layout', ui.layout, ['grid', 'list', 'tree', 'wall', 'map'], 'adv-hide')}
         <label class="field"><span>${esc(t('settings.language'))}</span>

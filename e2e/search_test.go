@@ -342,7 +342,11 @@ func measureSearchBar(t *testing.T, ctx context.Context, dir string, w, h int) (
 		expr := `(() => {
 		  const r = ` + readSearchBar + `;
 		  if (!r) return null;
-		  return Math.round(r.barR - r.barL) === document.documentElement.clientWidth
+		  // The bar floats inset from the window's edges, so it is the bar plus its
+		  // own two margins that has to match the width asked for.
+		  const cs = getComputedStyle(document.querySelector('.topbar'));
+		  const inset = parseFloat(cs.marginLeft) + parseFloat(cs.marginRight);
+		  return Math.round(r.barR - r.barL + inset) === document.documentElement.clientWidth
 		    ? r : null;
 		})()`
 		var err error

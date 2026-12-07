@@ -126,6 +126,21 @@ export const de = {
   // jedes einen Namen: er steht in der Auswahl und auf der Kachel, während der
   // Streifen sortiert wird.
   'widgets.status': 'Status',
+  'widgets.rack': 'Alle Sensoren auf einen Blick',
+  'verdict.allGood': 'Alles läuft.',
+  'verdict.oneDown': '{name} ist nicht erreichbar.',
+  'verdict.manyDown': '{count} Sensoren sind ausgefallen.',
+  'verdict.oneWarn': '{name} braucht einen Blick.',
+  'verdict.manyWarn': '{count} Sensoren brauchen einen Blick.',
+  'verdict.empty': 'Noch wird nichts überwacht.',
+  'verdict.upOf': '{up} von {total} Sensoren laufen.',
+  'verdict.downSince': 'Keine Antwort seit {time}.',
+  'verdict.maint': '{count} in Wartung.',
+  'verdict.paused': '{count} pausiert.',
+  'verdict.open': 'Störungen ansehen',
+  'rack.maint': 'Wartung',
+  'rack.dep': 'Hinter einem ausgefallenen Gerät',
+  'rack.ungrouped': 'Ohne Gruppe',
   'widgets.uptime': 'Verfügbarkeit 24 h',
   'widgets.latency': 'Antwortzeit',
   'widgets.probes': 'Prüfungen 24 h',
@@ -481,6 +496,7 @@ export const de = {
   // Das Dashboard ohne etwas anzuzeigen, weil das Suchfeld alles herausfiltert. Es
   // ist ein anderer Satz als „es gibt keine Sensoren", und beide waren früher
   // derselbe — was jemandem mit vier Sensoren sagte, er habe keine.
+  'dashboard.sensors': 'Sensoren',
   'dashboard.noneMatching': 'Nichts passt zu „{query}".',
 
   // Symbole: die Zeichnungen, die mit dem Programm kommen, und das Feld, das eines
@@ -720,6 +736,13 @@ export const de = {
   'settings.accent.amber': 'Bernstein',
   'settings.accent.rose': 'Rosé',
   'settings.accent.slate': 'Schiefer',
+  'settings.font': 'Schrift',
+  'settings.font.instrument': 'Instrument Sans (Standard)',
+  'settings.font.geist': 'Geist',
+  'settings.font.onest': 'Onest',
+  'settings.font.plex': 'IBM Plex Sans',
+  'settings.font.atkinson': 'Atkinson Hyperlegible (am leichtesten lesbar)',
+  'settings.font.system': 'Schrift deines Systems',
   'settings.density': 'Dichte',
   'settings.density.compact': 'Kompakt',
   'settings.density.comfortable': 'Luftig',

@@ -44,7 +44,7 @@ const readHeader = `(() => {
   if (!strip) return { ids: [], ring: 0, figures: 0 };
   return {
     ids: [...strip.querySelectorAll(':scope > [data-widget]')].map((t) => t.dataset.widget),
-    ring: strip.querySelectorAll('.widget-status .summary-ring svg').length,
+    ring: strip.querySelectorAll('.widget-status .verdict-card').length,
     figures: strip.querySelectorAll(':scope > [data-widget] .stat').length,
   };
 })()`
@@ -103,18 +103,18 @@ func TestDashboardHeaderIsTheOldHeaderByDefault(t *testing.T) {
 			"anyone who does not configure it",
 		dir, "widgets-default", 20*time.Second)
 
-	// And it is still the same header in kind, not merely the same ids: a ring
-	// with the counts, and four figures. The ids could be right with every tile
+	// And it is still the same header in kind, not merely the same ids: the
+	// verdict with the counts, and three figures. The ids could be right with every tile
 	// drawing something else.
 	shape := read[headerView](t, ctx, readHeader, "the header")
 	if shape.Ring != 1 {
 		capture(t, ctx, dir, "widgets-no-ring")
-		t.Errorf("the header draws %d status ring(s), want one", shape.Ring)
+		t.Errorf("the header draws %d verdict(s), want one", shape.Ring)
 	}
-	if shape.Figures != 4 {
+	if shape.Figures != 3 {
 		capture(t, ctx, dir, "widgets-figures")
-		t.Errorf("the header shows %d figure(s), want the four a fresh account "+
-			"starts with: uptime, latency, probes and since", shape.Figures)
+		t.Errorf("the header shows %d figure(s), want the three a fresh account "+
+			"starts with: uptime, latency and probes", shape.Figures)
 	}
 
 	// --- the picker, and the list the server keeps ---------------------------
@@ -194,8 +194,8 @@ func TestWidgetListIsArrangedAndKept(t *testing.T) {
 	// a drag, deliberately: dragging is a pointer gesture, and the arrows are the
 	// path that works from a keyboard — so this is also the check that the arrows
 	// are wired to the same list the drag is.
-	const afterAdd = "status,uptime,latency,probes,since,clock"
-	const afterMove = "status,uptime,latency,probes,clock,since"
+	const afterAdd = "status,uptime,latency,probes,rack,clock"
+	const afterMove = "status,uptime,latency,probes,clock,rack"
 
 	click := func(selector, what string) {
 		t.Helper()

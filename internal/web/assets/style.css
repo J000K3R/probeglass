@@ -17,37 +17,42 @@
 :root {
   color-scheme: dark;
 
-  --bg: #0e1116;
-  --surface: #151a21;
-  --surface-2: #1c232c;
-  --surface-3: #232c37;
-  --border: #262e3a;
-  --border-strong: #38424f;
-  --text: #e6ebf2;
-  --text-dim: #9aa7b8;
-  --text-faint: #6b7889;
-  --shadow: 0 10px 30px rgb(0 0 0 / 35%);
+  --bg: #0d1220;
+  --surface: #141c2d;
+  --surface-2: #1a2336;
+  --surface-3: #222c42;
+  --border: rgb(160 178 210 / 13%);
+  --border-strong: rgb(160 178 210 / 24%);
+  --text: #eaf0f8;
+  --text-dim: #9eabc0;
+  --text-faint: #6d7a90;
+  --shadow: 0 18px 40px rgb(2 6 18 / 45%);
+  /* Glass: the header and the floating panels are a pane over the page rather than
+     a slab on it. The fill is the surface at a little over half, and the blur behind
+     it is what keeps text on it readable whatever scrolls underneath. */
+  --glass: rgb(22 30 48 / 66%);
+  --glass-strong: rgb(24 32 52 / 86%);
 
-  --ok: #22c55e;
-  --warn: #f59e0b;
-  --bad: #fb923c;
-  --crit: #ef4444;
-  --unknown: #64748b;
+  --ok: #3ddc97;
+  --warn: #ffb547;
+  --bad: #ff8a4c;
+  --crit: #ff5c6c;
+  --unknown: #6d7a90;
   --paused: #7d8899;
   /* Maintenance: a box that is away because somebody said it would be. Violet,
      and the only colour in the ramp that is not a judgement about the probe —
      green, amber and red all answer "is it working", and this one answers "did
      you arrange it". It has to be legible against a card that may be any of the
      three, which is why it is a ring and a pill rather than a repainted status. */
-  --maint: #a78bfa;
+  --maint: #b79cff;
   /* A dependency: the box is away because something in front of it is. Sky blue
      rather than violet, because the two say different things — "I arranged this" and
      "this happened to me" — and a dashboard where they looked the same would lose
      the distinction this feature exists to draw. */
-  --dep: #38bdf8;
+  --dep: #5cc8ff;
 
-  --accent: #60a5fa;
-  --accent-ink: #0b1220;
+  --accent: #8fb4ff;
+  --accent-ink: #0b1430;
 
   /* The map's own two colours. They are not the surface ramp: the canvas behind
      them is already --surface-2, and land that is one step of that same ramp is a
@@ -122,9 +127,15 @@
   --text-4: 0.82rem;   /* the second sentence: hints, counts, timestamps */
   --text-5: 0.75rem;   /* the label above a field, a tag, a badge */
 
-  --radius: 12px;
-  --radius-sm: 8px;
-  --radius-xs: 6px;
+  /* Four radii, and which one a thing gets says what it is: a pill is something
+     pressed, a large radius a pane that holds others, the middle one a tile, the
+     small ones what sits inside a tile. One radius on everything would make a
+     button and the panel it is in look like the same kind of thing. */
+  --radius-lg: 22px;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-xs: 7px;
+  --radius-pill: 999px;
 
   /* One height for everything that is pressed or typed into, so that a button
      beside an input inside a row is the same box as the field next to it. */
@@ -136,8 +147,15 @@
   --pad: var(--sp-4);
   --pad-sm: var(--sp-3);
   --gap: var(--sp-4);
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+  /* The faces ship in the binary (see the @font-face rules below and
+     assets/fonts/), so the dashboard looks the same with no network and the CSP
+     can keep font-src at 'self'. --font is the running text and is chosen per
+     account; --display is the headline face and stays the same unless the system
+     face was chosen, which is a request for no bundled fonts at all. */
+  --system: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
+  --font: "Instrument Sans", var(--system);
+  --display: "Bricolage Grotesque", var(--font);
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
   /* The colours a group may be given. They are the six accents, written out here
@@ -147,16 +165,16 @@
      A group's colour is a name and not a hex value for this reason and no other:
      each of these has a second value for the light theme below, and a stored
      #60a5fa would be the dark theme's azure on a white page. */
-  --grp-azure: #60a5fa;
-  --grp-violet: #a78bfa;
+  --grp-azure: #8fb4ff;
+  --grp-violet: #b79cff;
   --grp-emerald: #34d399;
   --grp-amber: #fbbf24;
   --grp-rose: #fb7185;
   --grp-slate: #94a3b8;
 }
 
-[data-accent='azure'] { --accent: #60a5fa; }
-[data-accent='violet'] { --accent: #a78bfa; }
+[data-accent='azure'] { --accent: #8fb4ff; }
+[data-accent='violet'] { --accent: #b79cff; }
 [data-accent='emerald'] { --accent: #34d399; }
 [data-accent='amber'] { --accent: #fbbf24; --accent-ink: #1a1206; }
 [data-accent='rose'] { --accent: #fb7185; --accent-ink: #23060c; }
@@ -168,29 +186,31 @@
 @media (prefers-color-scheme: light) {
   :root[data-theme='auto'] {
     color-scheme: light;
-    --bg: #f5f7fb;
+    --bg: #e9eef6;
     --surface: #ffffff;
-    --surface-2: #eef2f7;
-    --surface-3: #e6ebf3;
-    --border: #dce3ec;
-    --border-strong: #c2cddb;
-    --text: #131922;
-    --text-dim: #5a6a7e;
-    --text-faint: #8296ab;
-    --shadow: 0 10px 28px rgb(15 23 42 / 10%);
+    --surface-2: #f2f5fa;
+    --surface-3: #e7ecf4;
+    --border: rgb(30 45 80 / 11%);
+    --border-strong: rgb(30 45 80 / 20%);
+    --text: #101a30;
+    --text-dim: #4d5b73;
+    --text-faint: #7c889c;
+    --shadow: 0 14px 34px rgb(16 26 48 / 10%);
+    --glass: rgb(255 255 255 / 64%);
+    --glass-strong: rgb(255 255 255 / 88%);
 
-    --ok: #16a34a;
-    --warn: #d97706;
-    --bad: #ea580c;
-    --crit: #dc2626;
-    --unknown: #94a3b8;
-    --paused: #94a3b8;
-    --maint: #7c3aed;
+    --ok: #0f9d63;
+    --warn: #c27400;
+    --bad: #d9541a;
+    --crit: #e0283c;
+    --unknown: #8a95a8;
+    --paused: #8a95a8;
+    --maint: #7a52e0;
     --dep: #0369a1;
 
-    --accent: #2563eb;
+    --accent: #2f5fe0;
     --accent-ink: #ffffff;
-    --grp-azure: #2563eb;
+    --grp-azure: #2f5fe0;
     --grp-violet: #7c3aed;
     --grp-emerald: #059669;
     --grp-amber: #b45309;
@@ -207,7 +227,7 @@
     --map-water: #b9cfe4;
   }
 
-  :root[data-theme='auto'][data-accent='azure'] { --accent: #2563eb; }
+  :root[data-theme='auto'][data-accent='azure'] { --accent: #2f5fe0; }
   :root[data-theme='auto'][data-accent='violet'] { --accent: #7c3aed; }
   :root[data-theme='auto'][data-accent='emerald'] { --accent: #059669; }
   :root[data-theme='auto'][data-accent='amber'] { --accent: #b45309; --accent-ink: #ffffff; }
@@ -217,27 +237,31 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f5f7fb;
+  --bg: #e9eef6;
   --surface: #ffffff;
-  --surface-2: #eef2f7;
-  --surface-3: #e6ebf3;
-  --border: #dce3ec;
-  --border-strong: #c2cddb;
-  --text: #131922;
-  --text-dim: #5a6a7e;
-  --text-faint: #8296ab;
-  --shadow: 0 10px 28px rgb(15 23 42 / 10%);
+  --surface-2: #f2f5fa;
+  --surface-3: #e7ecf4;
+  --border: rgb(30 45 80 / 11%);
+  --border-strong: rgb(30 45 80 / 20%);
+  --text: #101a30;
+  --text-dim: #4d5b73;
+  --text-faint: #7c889c;
+  --shadow: 0 14px 34px rgb(16 26 48 / 10%);
+  --glass: rgb(255 255 255 / 64%);
+  --glass-strong: rgb(255 255 255 / 88%);
 
-  --ok: #16a34a;
-  --warn: #d97706;
-  --bad: #ea580c;
-  --crit: #dc2626;
-  --unknown: #94a3b8;
-  --paused: #94a3b8;
+  --ok: #0f9d63;
+  --warn: #c27400;
+  --bad: #d9541a;
+  --crit: #e0283c;
+  --unknown: #8a95a8;
+  --paused: #8a95a8;
+  --maint: #7a52e0;
+  --dep: #0369a1;
 
-  --accent: #2563eb;
+  --accent: #2f5fe0;
   --accent-ink: #ffffff;
-  --grp-azure: #2563eb;
+  --grp-azure: #2f5fe0;
   --grp-violet: #7c3aed;
   --grp-emerald: #059669;
   --grp-amber: #b45309;
@@ -254,7 +278,7 @@
   --map-water: #b9cfe4;
 }
 
-:root[data-theme='light'][data-accent='azure'] { --accent: #2563eb; }
+:root[data-theme='light'][data-accent='azure'] { --accent: #2f5fe0; }
 :root[data-theme='light'][data-accent='violet'] { --accent: #7c3aed; }
 :root[data-theme='light'][data-accent='emerald'] { --accent: #059669; }
 :root[data-theme='light'][data-accent='amber'] { --accent: #b45309; --accent-ink: #ffffff; }
@@ -270,6 +294,26 @@
   --gap: var(--sp-3);
   --radius: var(--radius-sm);
 }
+
+
+/* ------------------------------------------------------------------ faces
+ *
+ * Six faces, each one variable-weight Latin woff2 of 30–45 kB, all under the SIL
+ * Open Font License (the licence sits beside each file). A browser fetches only
+ * the face the account chose plus the headline face — @font-face is lazy — so
+ * shipping six costs the image a few hundred kilobytes and a page load nothing. */
+@font-face { font-family: "Bricolage Grotesque"; src: url("/assets/fonts/bricolage-grotesque.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("/assets/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Onest"; src: url("/assets/fonts/onest.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/assets/fonts/ibm-plex-sans.woff2") format("woff2"); font-weight: 100 700; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/assets/fonts/atkinson-hyperlegible-next.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+
+:root[data-font='geist'] { --font: "Geist", var(--system); }
+:root[data-font='onest'] { --font: "Onest", var(--system); }
+:root[data-font='plex'] { --font: "IBM Plex Sans", var(--system); }
+:root[data-font='atkinson'] { --font: "Atkinson Hyperlegible Next", var(--system); }
+:root[data-font='system'] { --font: var(--system); --display: var(--system); }
 
 /* ------------------------------------------------------------------- reset */
 
@@ -293,11 +337,20 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 15px/1.5 var(--font);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
 h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.25; }
 h1 { font-size: var(--text-1); }
+/* A page's title is set in the headline face: it is the one line on a page that
+   says where you are, and it should look like it. */
+.view-head h1, #view-settings > h1 {
+  font-family: var(--display);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
 h2 { font-size: var(--text-2); }
 h3 { font-size: var(--text-2); }
 p { margin: 0; }
@@ -398,12 +451,157 @@ a { color: var(--accent); }
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  gap: var(--sp-2);
+  font-family: var(--display);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
+/* The mark is drawn inline rather than as the favicon <img>: an image follows the
+   operating system's colour scheme, and the mark has to follow the theme somebody
+   picked in Settings — and the accent they picked, which its scale is lit in. */
+.brand-mark { width: 26px; height: 26px; flex: none; }
+.brand-lg .brand-mark { width: 34px; height: 34px; }
+.brand-mark .scale { stroke: var(--accent); }
+.brand-mark .needle { stroke: var(--text); }
+.brand-mark .hub { fill: var(--ok); }
+
 .brand-lg { font-size: var(--text-1); }
+
+/* -------------------------------------------------------------------- aura */
+
+/* The one decorative thing on the page, and it is not only decoration: two soft
+   lights at the top of the window, one in the accent and one in the colour of the
+   worst state on the dashboard. Green when everything answers, amber when
+   something warns, red when something is down. It drifts very slowly and stops
+   for anybody who asked their system for less motion. */
+:root { --mood: var(--ok); }
+:root[data-mood='warn'] { --mood: var(--warn); }
+:root[data-mood='down'] { --mood: var(--crit); }
+
+.aura {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 640px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 70% at 18% 0%, color-mix(in oklab, var(--mood) 24%, transparent), transparent 70%),
+    radial-gradient(45% 60% at 85% 8%, color-mix(in oklab, var(--accent) 14%, transparent), transparent 70%);
+  filter: blur(10px);
+  animation: aura-drift 40s ease-in-out infinite alternate;
+}
+:root[data-theme='light'] .aura { opacity: .7; }
+@media (prefers-color-scheme: light) { :root[data-theme='auto'] .aura { opacity: .7; } }
+@keyframes aura-drift { to { transform: translate3d(3%, 2%, 0) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .aura { animation: none; } }
+
+/* Everything else sits above it. */
+#app > main { position: relative; z-index: 1; }
+
+/* ------------------------------------------------------------ dashboard bar */
+
+.dash-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.dash-title { font-family: var(--display); font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+.dash-tools { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- verdict */
+
+/* The headline of the dashboard: what is wrong, in a sentence, in the display face
+   and at the size of a headline — because that is what it is. It has no card
+   behind it: it is the page speaking, not one more tile on it. */
+.verdict-card {
+  display: grid;
+  align-content: end;
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-1) var(--sp-3);
+  min-height: 100%;
+}
+.verdict {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(2.1rem, 4.6vw, 4.2rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.verdict-sub { color: var(--text-dim); font-size: 1.05rem; max-width: 60ch; }
+.link-btn {
+  border: 0; padding: 0; background: none; cursor: pointer;
+  font: inherit; color: var(--text); text-decoration: underline; text-underline-offset: 3px;
+}
+.link-btn:hover { color: var(--accent); }
+
+/* The figures beside the verdict lose their box too, so the headline and its
+   numbers read as one line of facts rather than one sentence and three cards. */
+.widget:has(.verdict-card) ~ .widget-fig .stat,
+.widget-verdict ~ .widget-fig .stat {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  align-content: end;
+  padding-bottom: var(--sp-3);
+}
+
+/* ------------------------------------------------------------------- rack */
+
+.rack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-6);
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.shelf { display: grid; gap: var(--sp-2); min-width: 0; }
+.shelf-name { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: var(--text-4); }
+.shelf[data-colour] .shelf-name { color: var(--group-colour); }
+.lamps { display: flex; flex-wrap: wrap; gap: 5px; }
+.lamp {
+  width: 14px; height: 26px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+  background: var(--ok); opacity: .9;
+  transition: transform .12s ease, opacity .12s ease;
+}
+.lamp:hover, .lamp:focus-visible { opacity: 1; transform: translateY(-2px); }
+.lamp[data-lamp='warn'] { background: var(--warn); }
+.lamp[data-lamp='down'] { background: var(--crit); animation: lamp-beacon 1.8s ease-out infinite; }
+.lamp[data-lamp='unknown'] { background: var(--unknown); opacity: .55; }
+.lamp[data-lamp='dep'] { background: var(--dep); }
+.lamp[data-lamp='maint'] {
+  background: repeating-linear-gradient(135deg, var(--maint) 0 4px,
+    color-mix(in oklab, var(--maint) 40%, transparent) 4px 8px);
+}
+.lamp[data-lamp='paused'] { background: transparent; box-shadow: inset 0 0 0 2px var(--paused); }
+@keyframes lamp-beacon {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--crit) 70%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .lamp[data-lamp='down'] { animation: none; } }
+
+.rack-legend {
+  margin-left: auto; align-self: center;
+  display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4);
+  color: var(--text-dim); font-size: var(--text-4);
+}
+.rack-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lamp-key { display: inline-block; width: 8px; height: 14px; border-radius: 2px; background: var(--ok); }
+.lamp-key[data-lamp='warn'] { background: var(--warn); }
+.lamp-key[data-lamp='down'] { background: var(--crit); }
+.lamp-key[data-lamp='maint'] { background: var(--maint); }
+.lamp-key[data-lamp='paused'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--paused); }
+@media (max-width: 680px) { .rack-legend { display: none; } .rack { padding: var(--sp-4); } }
 
 /* ------------------------------------------------------------------ topbar */
 
@@ -429,26 +627,35 @@ a { color: var(--accent); }
   grid-template-columns: 1fr 240px 1fr;
   align-items: center;
   gap: var(--sp-4);
-  padding: var(--sp-3) var(--sp-5);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
+  /* A pane of glass floating over the page rather than a band across it: inset
+     from the edges, rounded, and blurred, so the glow and the cards scroll by
+     underneath it without ever making a word on it hard to read. */
+  top: var(--sp-3);
+  margin: var(--sp-3) var(--sp-4) 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);
+  background: var(--glass-strong);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 30px rgb(2 6 18 / 18%);
 }
 
 .topbar-side { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
 
-.tabs { display: flex; gap: var(--sp-1); }
+.tabs { display: flex; gap: var(--sp-0); }
 
 .tab {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
+  gap: 6px;
+  padding: var(--sp-2) 10px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--text-dim);
   font: inherit;
+  font-size: var(--text-3);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -456,8 +663,8 @@ a { color: var(--accent); }
 
 .tab svg { width: 16px; height: 16px; flex: none; }
 
-.tab:hover { background: var(--surface-2); color: var(--text); }
-.tab.active { background: var(--surface-3); color: var(--text); }
+.tab:hover { background: var(--border); color: var(--text); }
+.tab.active { background: var(--border-strong); color: var(--text); }
 
 /* `flex-wrap` is a guard rather than a design: the side columns cannot shrink past
    their content, so if the three columns together ever want more room than the bar
@@ -585,10 +792,18 @@ a { color: var(--accent); }
      does not reach. The brand word goes with them: the mark beside it says the same
      thing in one glyph, and the bar keeps that. */
   .brand-name,
-  #tabs .tab > span,
   #new-sensor > span,
   .live-word,
   .user-chip-name { display: none; }
+}
+
+/* The tabs keep their words for as long as the bar can hold them: a row of
+   symbols is a row of guesses for somebody who has not used the dashboard before,
+   and the dashboard's controls left the bar to give the words this room. Below
+   1536 the left column, which is half of what the centred search field leaves,
+   is narrower than five labelled tabs (measured: 18 pixels short at 1440). */
+@media (max-width: 1535px) {
+  #tabs .tab > span { display: none; }
 }
 
 @media (max-width: 1133px) {
@@ -786,8 +1001,7 @@ a { color: var(--accent); }
   margin: var(--sp-1) var(--sp-2) var(--sp-0);
   font-size: var(--text-5);
   font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+ 
   color: var(--text-faint);
 }
 
@@ -887,6 +1101,8 @@ main { padding: var(--sp-5); max-width: 1500px; margin: 0 auto; }
 .widget-hero { grid-column: span 4; }
 .widget-wide { grid-column: span 4; }
 .widget-fig { grid-column: span 2; }
+.widget-verdict { grid-column: span 6; }
+.widget-full { grid-column: 1 / -1; }
 
 /* A tile is as tall as its neighbours, so the row has one baseline rather than
    four. The body is what stretches; the widget inside it keeps its own padding. */
@@ -937,8 +1153,8 @@ main { padding: var(--sp-5); max-width: 1500px; margin: 0 auto; }
 .count.s-paused .count-n { color: var(--paused); }
 
 .stat { display: grid; align-content: center; gap: var(--sp-1); padding: var(--pad); }
-.stat-label { color: var(--text-dim); font-size: var(--text-4); text-transform: uppercase; letter-spacing: 0.04em; }
-.stat-value { font-size: var(--text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat-label { color: var(--text-dim); font-size: var(--text-4); }
+.stat-value { font-family: var(--display); font-size: 1.75rem; font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat-value.small { font-size: var(--text-2); font-weight: 500; }
 
 /* The two things under the number: what it usually is, and which way it has been
@@ -961,8 +1177,7 @@ main { padding: var(--sp-5); max-width: 1500px; margin: 0 auto; }
   margin: 0;
   color: var(--text-dim);
   font-size: var(--text-4);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+ 
 }
 
 .widget-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-0); }
@@ -1099,11 +1314,9 @@ button.widget-pick-label {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  color: var(--text-dim);
-  font-size: var(--text-4);
+  color: var(--text);
+  font-size: var(--text-2);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 .group-title { margin: 0; }
 .groups > .group-title { margin-top: var(--sp-4); }
@@ -1137,20 +1350,21 @@ button.widget-pick-label {
      their own border instead of the name giving way with an ellipsis. */
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
+  padding-left: calc(var(--pad) + 4px);
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s;
+  transition: border-color 0.15s, background-color 0.15s;
 }
 
-.card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.card:hover { border-color: var(--border-strong); background: color-mix(in oklab, var(--surface) 92%, var(--text)); }
 
 /* A status stripe on the leading edge: readable at a glance, and it survives
    being looked at by someone who cannot separate red from green. */
 .card::before {
   content: '';
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  border-radius: var(--radius) 0 0 var(--radius);
+  inset: var(--sp-4) auto var(--sp-4) 0;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
   background: var(--unknown);
 }
 
@@ -1166,7 +1380,10 @@ button.widget-pick-label {
 /* Which colour is which reason, set once from the class the card carries. */
 .card.in-maintenance, .tile.in-maintenance, .tree-row.in-maintenance, .site-marker.in-maintenance { --excuse: var(--maint); }
 .card.in-dependency, .tile.in-dependency, .tree-row.in-dependency, .site-marker.in-dependency { --excuse: var(--dep); }
-.card.is-down { border-color: color-mix(in srgb, var(--crit) 45%, var(--border)); }
+.card.is-down {
+  border-color: color-mix(in srgb, var(--crit) 45%, var(--border));
+  background: color-mix(in oklab, var(--crit) 7%, var(--surface));
+}
 /* Example sensors get a quieter tint than a down card: the mark says where the
    row came from, not that anything is wrong with it. */
 .card.is-example { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
@@ -1180,14 +1397,22 @@ button.widget-pick-label {
  * cut off with an ellipsis when that is not enough, and it says its whole self in
  * the tooltip. A name is the one thing on a card that is worth reading twice, so
  * it is the thing that gets the tooltip; nothing else here needs one. */
-.card-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: nowrap; }
+.card-head { display: flex; align-items: flex-start; gap: var(--sp-2); flex-wrap: nowrap; }
+/* Two lines before an ellipsis rather than one: "Example websit…" told nobody
+   which website, and a name is the one thing on a card worth reading. The grid
+   stays even because every card's head is allowed the same two lines. */
 .card-name {
   font-size: var(--text-2);
+  font-weight: 600;
+  line-height: 1.3;
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 .card-target {
   font-family: var(--mono);
@@ -1216,12 +1441,34 @@ button.widget-pick-label {
   border-top: 1px solid var(--border);
 }
 .card-meta { margin-left: auto; font-size: var(--text-4); }
-.card-stats { display: flex; gap: var(--sp-3); font-size: var(--text-4); color: var(--text-dim); }
+.card-stats { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--text-4); color: var(--text-dim); }
+.card-stats > * { white-space: nowrap; }
 .card-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
-.card-actions { display: flex; gap: var(--sp-0); opacity: 0.35; transition: opacity 0.15s; }
+/* The buttons float over the card's top corner when it is pointed at or reached
+   by keyboard, instead of taking a row of their own on every card all the time:
+   a grid of thirty cards with six buttons each is a hundred and eighty buttons,
+   and nearly all of them are for later. On a touch screen, which cannot hover,
+   they go back into the footer and stay there (see the hover: none rule). */
+.card-actions {
+  display: flex;
+  gap: var(--sp-0);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+@media (hover: hover) {
+  .card .card-actions {
+    position: absolute;
+    top: var(--sp-2);
+    right: var(--sp-2);
+    padding: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow);
+  }
+}
 .card:hover .card-actions,
 .card:focus-within .card-actions,
-.card.is-down .card-actions,
 .tile:hover .card-actions,
 .tile:focus-within .card-actions,
 .tree-row:hover .card-actions,
@@ -1243,8 +1490,7 @@ button.widget-pick-label {
 .sensors-table th, .incidents-table th, .results-table th, .certs-table th {
   text-align: left;
   font-size: var(--text-5);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+ 
   color: var(--text-dim);
   font-weight: 600;
   padding: var(--sp-2) var(--sp-3);
@@ -1312,8 +1558,7 @@ button.widget-pick-label {
   text-align: left;
   font-size: var(--text-5);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+ 
   color: var(--text-dim);
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
@@ -1647,7 +1892,7 @@ button.widget-pick-label {
 .status-group:last-child { margin-bottom: 0; }
 .status-group h4 {
   margin: var(--sp-1) 0 var(--sp-1); font-size: var(--text-5);
-  text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim);
+  color: var(--text-dim);
 }
 .status-pick { display: flex; align-items: center; gap: var(--sp-2); padding: 3px 0; cursor: pointer; }
 .status-pick .pill { margin-left: auto; }
@@ -1662,7 +1907,7 @@ button.widget-pick-label {
 .status-choice-row { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
 .status-choice { display: grid; gap: 4px; }
 .status-choice-label {
-  font-size: var(--text-5); text-transform: uppercase; letter-spacing: 0.05em;
+  font-size: var(--text-5);
   color: var(--text-dim); font-weight: 600;
 }
 .status-toggles { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
@@ -1791,8 +2036,7 @@ button.widget-pick-label {
   margin-top: var(--sp-2);
   color: var(--text-dim);
   font-size: var(--text-4);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+ 
 }
 
 .banner {
@@ -2244,7 +2488,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 
 .help-body { margin: 0; }
 .help-eg { margin: 0; display: grid; gap: var(--sp-0); }
-.help-eg span { color: var(--text-dim); font-size: var(--text-5); text-transform: uppercase; letter-spacing: 0.05em; }
+.help-eg span { color: var(--text-dim); font-size: var(--text-5); }
 .help-eg code {
   display: block;
   padding: var(--sp-1) var(--sp-2);
@@ -2396,7 +2640,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
   box-shadow: var(--shadow);
 }
 
-.tour-count { margin: 0; color: var(--text-faint); font-size: var(--text-5); text-transform: uppercase; letter-spacing: 0.06em; }
+.tour-count { margin: 0; color: var(--text-faint); font-size: var(--text-5); }
 .tour-title { margin: 0; }
 .tour-body { margin: 0; color: var(--text-dim); font-size: var(--text-3); line-height: 1.5; }
 /* The three-way offer at the end of the tour. It wraps rather than scrolls:
@@ -2457,7 +2701,6 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .recovery-codes code {
   font-family: var(--mono);
   font-size: var(--text-2);
-  letter-spacing: 0.06em;
   user-select: all;
 }
 
@@ -2544,7 +2787,6 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
   color: var(--accent-ink);
   font-size: var(--text-4);
   font-weight: 700;
-  text-transform: uppercase;
 }
 
 .user-chip-name { font-size: var(--text-3); font-weight: 550; max-width: 120px;
@@ -3082,8 +3324,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
   margin: var(--sp-3) var(--sp-0) var(--sp-2);
   color: var(--text-dim);
   font-size: var(--text-5);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+ 
 }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-1); }
 .icon-grid-uploads { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
@@ -3096,7 +3337,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
    catalogue could not be reached" is said — beside the field that asked, not in a
    toast that disappears before the sentence has been read. */
 .icon-search { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-3); }
-.icon-search-label { color: var(--text-dim); font-size: var(--text-5); text-transform: uppercase; letter-spacing: 0.04em; }
+.icon-search-label { color: var(--text-dim); font-size: var(--text-5); }
 .icon-grid-online { max-height: 176px; overflow-y: auto; }
 .icon-search-note { margin: var(--sp-1) 0 0; color: var(--text-dim); font-size: var(--text-4); line-height: 1.4; }
 .icon-search-note a, .icon-credit a { color: var(--accent); }
@@ -3185,16 +3426,14 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .type-search-label {
   color: var(--text-dim);
   font-size: var(--text-5);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+ 
 }
 .type-search-note { margin: var(--sp-1) 0 0; color: var(--text-dim); font-size: var(--text-4); line-height: 1.4; }
 .type-group-title {
   margin: var(--sp-3) var(--sp-0) var(--sp-2);
   color: var(--text-dim);
   font-size: var(--text-5);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+ 
 }
 .type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-1); }
 .type-tile {
@@ -3282,6 +3521,9 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 }
 
 @media (max-width: 680px) {
+  /* The floating bar gives its inset back on a phone: sixteen pixels a side is
+     a whole tab at this width. */
+  .topbar { top: var(--sp-2); margin: var(--sp-2) var(--sp-2) 0; padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2); }
   .cards { grid-template-columns: 1fr; }
   .wall { grid-template-columns: 1fr; }
   /* Four columns, and a tile is at least half the row: at a quarter of a phone
@@ -3289,6 +3531,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
      figure. The ring and the lists take the whole row. */
   .widgets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .widget-hero,
-  .widget-wide { grid-column: span 4; }
+  .widget-wide,
+  .widget-verdict { grid-column: span 4; }
 }
 

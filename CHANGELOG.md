@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Nothing yet |
+| [Unreleased] | — | A new look: the dashboard says what is wrong in a sentence, every sensor is a lamp in a rack, and six faces to read it in |
 | [0.3.0] | 2026-12-07 | SNMP v3, device and application templates, a network scan, a certificate inventory, a configurable public status page with uptime strips and response-time curves, and Prometheus metrics |
 | [0.2.3] | 2026-10-20 | Six more sensor types, a grouped sensor chooser with tag settings, escalation, a YAML export, Gotify as a seventh channel, and example pictures and maintenance windows on the first dashboard |
 | [0.2.2] | 2026-10-18 | A symbol on every sensor, place and group — ours, yours, or searched for online — and one set of measurements for the whole dashboard |
@@ -20,6 +20,40 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+### Changed
+
+- **A new look.** The dashboard was redrawn around one idea: it should say what is
+  wrong before anything has to be read. The header opens with the state of the
+  homelab as a sentence — "Everything is running." or "Nextcloud is down." — set
+  large in a headline face, with the three figures beside it. Under it is the rack:
+  every sensor as one lamp, on the shelf of its group, wearing the group's symbol and
+  colour; a lamp opens its sensor. Behind the page is a soft glow in the colour of
+  the worst sensor on it, so a glance at the window says green, amber or red. The
+  glow and the blinking of a down lamp stop for anybody whose system asks for less
+  motion. The header that accounts start with is now the verdict, three figures and
+  the rack; "Monitoring since" is still in the picker.
+- **The top bar keeps its words.** The bar floats over the page as a pane of glass,
+  and the tabs keep their labels down to 1536 pixels instead of turning into symbols
+  below 1730. The layout switcher and the header's arrange button moved out of the
+  bar into a row of their own above the sensors, where they belong to the dashboard
+  rather than to every page.
+- **Cards say more and show less.** A name gets two lines before it is cut off. The
+  card's buttons float over its corner when it is pointed at instead of taking a row
+  on every card; on a touch screen they stay in the footer. A card that is down is
+  tinted, not only outlined.
+- **Sentence case everywhere.** Headings, table heads and labels lost their capitals.
+- **A reworked mark.** The gauge is drawn as a scale of three lamps with a status
+  hub, in the theme's accent, and the header draws it inline so it follows the theme.
+
+### Added
+
+- **Six faces to read the dashboard in.** Settings → Look → Font: Instrument Sans
+  (the default), Geist, Onest, IBM Plex Sans, Atkinson Hyperlegible Next — the one
+  made to be easy to tell apart — or the operating system's own. The faces ship in
+  the image (variable-weight Latin woff2, 30–45 kB each, SIL Open Font License, the
+  licence beside every file), so nothing is fetched from anywhere; a browser loads
+  only the face it was asked for and the headline face, Bricolage Grotesque.
 
 ## [0.3.0] - 2026-12-07
 

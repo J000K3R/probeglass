@@ -1007,7 +1007,10 @@ const (
 	// preference rather than a setting for the same reason the theme is: two people
 	// looking at one dashboard may want it written differently, and neither of them is
 	// wrong about what time it is.
-	PrefClock       = "clock" // auto | 24 | 12
+	PrefClock = "clock" // auto | 24 | 12
+	// PrefFont is the face the dashboard's running text is set in. Every one of
+	// them ships in the binary; "system" is the one that asks for none of them.
+	PrefFont        = "font" // instrument | geist | onest | plex | atkinson | system
 	PrefTourVersion = "tour_version"
 	// PrefWidgets is the dashboard header: which widgets are shown, and in what
 	// order. Both in one value, because they are one decision — a comma-separated
@@ -1049,18 +1052,16 @@ var Layouts = []string{"grid", "list", "tree", "wall", "map"}
 // dragged it into, and it is stored per account.
 var Widgets = []string{
 	"status", "uptime", "latency", "probes", "since",
-	"clock",
+	"rack", "clock",
 	"recent", "slowest", "flakiest",
 	"mini-map", "shortcuts",
 }
 
-// DefaultWidgets is the header an account has before it chooses one: the lamp with
-// its counts, and the four figures beside it.
-//
-// It is exactly what the dashboard showed before the header was configurable, and
-// that is the point — the change adds a choice without moving anything for someone
-// who never makes one.
-const DefaultWidgets = "status,uptime,latency,probes,since"
+// DefaultWidgets is the header an account has before it chooses one: the verdict —
+// the state of the homelab as a sentence — with three figures beside it, and the
+// rack of lamps underneath. "since" left the default in 0.4 to make room for the
+// rack; it is still in the picker.
+const DefaultWidgets = "status,uptime,latency,probes,rack"
 
 // ParseWidgets reads a stored widget list. An entry the server does not know is
 // dropped rather than kept: the value is a rendering instruction, and a name no
@@ -1110,6 +1111,10 @@ func DefaultPrefs() map[string]string {
 		// the way the language it is written in does — which is right far more often
 		// than either fixed answer.
 		PrefClock: "auto",
+		// The face the dashboard was designed in. The others are offered because
+		// reading comfort is personal — Atkinson Hyperlegible exists for people who
+		// find the usual faces hard to tell apart.
+		PrefFont: "instrument",
 		// Neither interface mode is a default in the sense of being recommended —
 		// the setup screen asks. This is only what a session that has no user
 		// behind it (an API key, or nobody at all) is told.
@@ -1126,7 +1131,7 @@ func DefaultPrefs() map[string]string {
 
 // PrefKeys lists the preference keys the API will accept.
 var PrefKeys = []string{
-	PrefTheme, PrefAccent, PrefDensity, PrefLayout, PrefLanguage, PrefMode, PrefLive, PrefClock,
+	PrefTheme, PrefAccent, PrefDensity, PrefLayout, PrefLanguage, PrefMode, PrefLive, PrefClock, PrefFont,
 	PrefTourVersion, PrefWidgets, PrefTemplateOrder,
 }
 

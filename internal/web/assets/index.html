@@ -24,7 +24,7 @@
 <section id="auth" class="auth-view" hidden>
   <form id="auth-form" class="auth-card" autocomplete="on">
     <div class="brand brand-lg">
-      <img src="/assets/favicon.svg" alt="" width="34" height="34">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke-width="3.6" stroke-linecap="round"><path class="scale" d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" opacity=".35"/><path class="scale" d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" opacity=".65"/><path class="scale" d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5"/><path class="needle" d="M16 19.5 21.2 12.4" stroke-width="3"/></g><circle class="hub" cx="16" cy="19.5" r="3.1"/></svg>
       <span>ProbeGlass</span>
     </div>
     <p id="auth-hint" class="muted"></p>
@@ -89,6 +89,11 @@
 
 <!-- ------------------------------------------------------------------- app -->
 <div id="app" hidden>
+  <!-- The glow behind the page. It takes the colour of the worst sensor on the
+       dashboard (data-mood on <html>, set by renderDashboard), so the state of the
+       homelab is the first thing a glance at the window says — before a word of it
+       is read. Decoration that carries information, and nothing else does. -->
+  <div class="aura" aria-hidden="true"></div>
   <header class="topbar">
     <!-- The bar is three columns — brand and tabs, the search field, the buttons —
          so that the search field sits in the middle of the window rather than at
@@ -98,7 +103,7 @@
          given equal shares of what is left over. -->
     <div class="topbar-side">
       <div class="brand">
-        <img src="/assets/favicon.svg" alt="" width="24" height="24">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke-width="3.6" stroke-linecap="round"><path class="scale" d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" opacity=".35"/><path class="scale" d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" opacity=".65"/><path class="scale" d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5"/><path class="needle" d="M16 19.5 21.2 12.4" stroke-width="3"/></g><circle class="hub" cx="16" cy="19.5" r="3.1"/></svg>
         <span class="brand-name">ProbeGlass</span>
       </div>
 
@@ -152,22 +157,6 @@
            unchanged — and a control that is `display: none` is not in the tab order
            and not read out, which is what a folded-away button has to be. -->
       <div class="topbar-extra" id="topbar-extra">
-        <!-- The layout switcher only means anything on the dashboard, so it is only
-             on screen there. It is filled from model.Layouts' counterpart in app.js
-             and shown or hidden by the router, not by CSS — a control that is
-             merely invisible still takes focus and is still read out. -->
-        <div class="segmented" id="layout-switcher" role="group"
-             data-i18n-aria="nav.layout" aria-label="Dashboard layout" hidden></div>
-
-        <!-- Arranging the header, beside the switcher for the layout underneath it:
-             both are about how this dashboard is put together, so they live
-             together. The buttons are drawn by widgets.js; the container is empty
-             here because which of them there are depends on whether the strip is
-             being arranged. It is a sibling of the strip and not a child of it on
-             purpose: what is read back as the widget list is
-             `#summary > [data-widget]`, and a button with a place in that list
-             would be saved as a widget that does not exist. -->
-        <div class="widgets-tools" id="widgets-tools" hidden></div>
 
         <!-- The one action in the bar that makes something, so it keeps the accent
              colour at every width. Below the word-fitting ones it is the plus and a
@@ -239,6 +228,31 @@
            the tests ring it; only the class changed, from the one fixed strip to
            the grid the tiles now sit in. -->
       <div id="summary" class="widgets"></div>
+      <!-- The dashboard's own controls: how the sensors below are laid out, and the
+           button that arranges the header above. They used to sit in the top bar,
+           where they took the room the tabs need for their words, and where they
+           were controls for one page standing in the bar of all of them. -->
+      <div class="dash-bar">
+        <h2 class="dash-title" data-i18n="dashboard.sensors">Sensors</h2>
+        <div class="dash-tools">
+          <!-- The layout switcher only means anything on the dashboard, so it is only
+               on screen there. It is filled from model.Layouts' counterpart in app.js
+               and shown or hidden by the router, not by CSS — a control that is
+               merely invisible still takes focus and is still read out. -->
+          <div class="segmented" id="layout-switcher" role="group"
+               data-i18n-aria="nav.layout" aria-label="Dashboard layout" hidden></div>
+
+          <!-- Arranging the header, beside the switcher for the layout underneath it:
+               both are about how this dashboard is put together, so they live
+               together. The buttons are drawn by widgets.js; the container is empty
+               here because which of them there are depends on whether the strip is
+               being arranged. It is a sibling of the strip and not a child of it on
+               purpose: what is read back as the widget list is
+               `#summary > [data-widget]`, and a button with a place in that list
+               would be saved as a widget that does not exist. -->
+          <div class="widgets-tools" id="widgets-tools" hidden></div>
+        </div>
+      </div>
       <div id="groups" class="groups"></div>
       <div id="dashboard-empty" class="empty" hidden>
         <h2 data-i18n="empty.title">No sensors yet</h2>

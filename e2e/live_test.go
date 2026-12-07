@@ -469,8 +469,10 @@ func downCount(t *testing.T, ctx context.Context) int {
 	t.Helper()
 	return read[int](t, ctx,
 		`(() => {
-		   const n = document.querySelector('#summary .count.s-crit .count-n');
-		   return n ? Number(n.textContent.trim()) : 0;
+		   // The verdict carries the number it was written from, so the test reads
+		   // the count the sentence says rather than parsing the sentence.
+		   const n = document.querySelector('#summary .verdict-card');
+		   return n ? Number(n.dataset.down || 0) : 0;
 		 })()`,
 		"the header's count of sensors that are down")
 }

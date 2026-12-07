@@ -20,6 +20,7 @@
 import { t, locale } from './i18n.js';
 import * as C from './charts.js';
 import * as mapUI from './map.js';
+import * as iconUI from './icons.js';
 
 const esc = C.esc;
 
@@ -160,32 +161,13 @@ function row(target, id, left, right, sub) {
 const WIDGETS = [
   {
     id: 'status',
-    size: 'hero',
+    size: 'verdict',
     icon: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12Z" fill="currentColor"/></svg>',
-    build({ state }) {
-      const s = state.summary;
-      if (!s) return `<div class="summary-card"><p class="muted">${esc(t('widgets.waiting'))}</p></div>`;
-      const donut = C.donut([
-        { value: s.up, cls: 's-ok', label: t('status.up') },
-        { value: s.down, cls: 's-crit', label: t('status.down') },
-        { value: s.warn, cls: 's-warn', label: t('status.warn') },
-        { value: s.unknown, cls: 's-unknown', label: t('status.unknown') },
-        { value: s.paused, cls: 's-paused', label: t('status.paused') },
-      ], { size: 96, thickness: 12 });
-      const counts = [
-        ['status.up', s.up, 's-ok'],
-        ['status.down', s.down, 's-crit'],
-        ['status.warn', s.warn, 's-warn'],
-        ['status.unknown', s.unknown, 's-unknown'],
-        ['status.paused', s.paused, 's-paused'],
-      ].filter(([, value]) => value > 0)
-        .map(([key, value, cls]) => `<li class="count ${cls}"><span class="count-n">${value}</span> ${esc(t(key).toLowerCase())}</li>`)
-        .join('');
-      return `<div class="summary-card">
-        <div class="summary-ring">${donut}</div>
-        <ul class="summary-counts">${counts || `<li class="muted">${esc(t('common.none'))}</li>`}</ul>
-      </div>`;
-    },
+    // The state of the homelab as a sentence. It used to be a ring with counts
+    // beside it, which is a picture that has to be read; a sentence says the one
+    // thing that matters — what is broken, by name — to somebody who has never
+    // seen a dashboard before, and says it before the eye has found a number.
+    build: ({ state }) => verdict(state),
   },
   {
     id: 'uptime',
@@ -229,6 +211,15 @@ const WIDGETS = [
     build: ({ state }) => figure('summary.monitoringSince',
       state.summary && state.summary.since ? C.fmtDateTime(state.summary.since) : '—',
       { small: true }),
+  },
+  {
+    id: 'rack',
+    size: 'full',
+    icon: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="2.6" height="10" rx="1"/><rect x="6.7" y="3" width="2.6" height="10" rx="1" opacity=".6"/><rect x="11.4" y="3" width="2.6" height="10" rx="1" opacity=".3"/></svg>',
+    // Every sensor as one lamp, on the shelf of the group it belongs to. A hundred
+    // sensors are a hundred lamps in a few lines, and the red one is found without
+    // reading a word — which no list and no ring can do.
+    build: ({ state }) => rack(state),
   },
   {
     id: 'clock',
@@ -315,6 +306,120 @@ const WIDGETS = [
   },
 ];
 
+
+// ---------------------------------------------------------------------------
+// the verdict and the rack
+// ---------------------------------------------------------------------------
+
+/** lampState is the one word a lamp is coloured by. */
+function lampState(sensor) {
+  if (sensor.status === 'paused') return 'paused';
+  if (sensor.excuse === 'maintenance') return 'maint';
+  if (sensor.excuse) return 'dep';
+  if (sensor.status === 'down') return 'down';
+  if (sensor.status === 'warn') return 'warn';
+  if (sensor.status === 'up') return 'up';
+  return 'unknown';
+}
+
+const LAMP_LABEL = {
+  up: 'status.up', down: 'status.down', warn: 'status.warn', paused: 'status.paused',
+  unknown: 'status.unknown', maint: 'rack.maint', dep: 'rack.dep',
+};
+
+/**
+ * verdict writes the header sentence.
+ *
+ * It names the sensor when one thing is wrong, because "Nextcloud is down" is what
+ * a person would say across the room and "1 down" is what a machine would. Two or
+ * more are counted rather than listed: a sentence of five names is a list, and the
+ * rack and the cards right under it are the list.
+ */
+function verdict(state) {
+  const s = state.summary;
+  const sensors = state.sensors || [];
+  if (!s) return `<div class="verdict-card"><p class="verdict-sub">${esc(t('widgets.waiting'))}</p></div>`;
+  if (sensors.length === 0) {
+    return `<div class="verdict-card"><h1 class="verdict">${esc(t('verdict.empty'))}</h1></div>`;
+  }
+  const states = sensors.map((x) => [x, lampState(x)]);
+  const down = states.filter(([, k]) => k === 'down').map(([x]) => x);
+  const warn = states.filter(([, k]) => k === 'warn').map(([x]) => x);
+  const paused = states.filter(([, k]) => k === 'paused').length;
+  const maint = states.filter(([, k]) => k === 'maint' || k === 'dep').length;
+  const up = states.filter(([, k]) => k === 'up').length;
+  const watched = sensors.length - paused;
+
+  let head;
+  let tone = 'ok';
+  if (down.length === 1) {
+    head = t('verdict.oneDown', { name: down[0].name });
+    tone = 'down';
+  } else if (down.length > 1) {
+    head = t('verdict.manyDown', { count: down.length });
+    tone = 'down';
+  } else if (warn.length === 1) {
+    head = t('verdict.oneWarn', { name: warn[0].name });
+    tone = 'warn';
+  } else if (warn.length > 1) {
+    head = t('verdict.manyWarn', { count: warn.length });
+    tone = 'warn';
+  } else {
+    head = t('verdict.allGood');
+  }
+
+  const parts = [t('verdict.upOf', { up, total: watched })];
+  if (down.length === 1 && down[0].since) parts.push(t('verdict.downSince', { time: C.fmtClock(down[0].since) }));
+  if (maint) parts.push(t('verdict.maint', { count: maint }));
+  if (paused) parts.push(t('verdict.paused', { count: paused }));
+  const link = tone === 'down'
+    ? ` <button type="button" class="link-btn" data-widget-route="incidents">${esc(t('verdict.open'))}</button>`
+    : '';
+  return `<div class="verdict-card" data-tone="${tone}" data-down="${down.length}">
+    <h1 class="verdict">${esc(head)}</h1>
+    <p class="verdict-sub">${esc(parts.join(' '))}${link}</p>
+  </div>`;
+}
+
+/**
+ * rack draws the shelves: one per group, in the order the groups were arranged,
+ * with the sensors nobody put in a group on a shelf of their own at the end.
+ */
+function rack(state) {
+  const sensors = state.sensors || [];
+  if (!sensors.length) return '';
+  const shelves = new Map();
+  for (const sensor of sensors) {
+    const key = sensor.group || '';
+    if (!shelves.has(key)) shelves.set(key, []);
+    shelves.get(key).push(sensor);
+  }
+  const order = (name) => (name ? iconUI.groupOf(state.groups, name)?.sort_order ?? 0 : Number.MAX_SAFE_INTEGER);
+  const names = [...shelves.keys()].sort((a, b) => {
+    if (!a || !b) return a === b ? 0 : (a ? -1 : 1);
+    return order(a) - order(b) || a.localeCompare(b);
+  });
+  const html = names.map((name) => {
+    const group = iconUI.groupOf(state.groups, name);
+    const lamps = shelves.get(name).map((sensor) => {
+      const kind = lampState(sensor);
+      const label = `${sensor.name}: ${t(LAMP_LABEL[kind])}`;
+      return `<button type="button" class="lamp" data-lamp="${kind}" data-widget-sensor="${sensor.id}"`
+        + ` aria-label="${esc(label)}" title="${esc(label)}"></button>`;
+    }).join('');
+    return `<div class="shelf"${iconUI.colourAttr(group)}>
+      <span class="shelf-name">${iconUI.groupIcon(group, 14)}<span>${esc(name || t('rack.ungrouped'))}</span></span>
+      <div class="lamps">${lamps}</div>
+    </div>`;
+  }).join('');
+  const legend = ['up', 'warn', 'down', 'maint', 'paused']
+    .map((k) => `<span><i class="lamp-key" data-lamp="${k}"></i>${esc(t(LAMP_LABEL[k]))}</span>`).join('');
+  return `<div class="rack" role="group" aria-label="${esc(t('widgets.rack'))}">
+    ${html}
+    <div class="rack-legend" aria-hidden="true">${legend}</div>
+  </div>`;
+}
+
 const BY_ID = new Map(WIDGETS.map((w) => [w.id, w]));
 
 /** The ids, in registry order — the order the picker lists them in. */
@@ -327,7 +432,7 @@ export const WIDGET_IDS = WIDGETS.map((w) => w.id);
  * existed. It mirrors model.DefaultWidgets on the server; this copy is what a
  * browser uses when it is talking to a build that has no such setting yet.
  */
-export const DEFAULT_IDS = ['status', 'uptime', 'latency', 'probes', 'since'];
+export const DEFAULT_IDS = ['status', 'uptime', 'latency', 'probes', 'rack'];
 
 /**
  * parse reads a stored widget list.

@@ -125,6 +125,21 @@ const en = {
   // one of them needs a name: it is what the picker offers and what the tile
   // says while the strip is being arranged.
   'widgets.status': 'Status',
+  'widgets.rack': 'All sensors at a glance',
+  'verdict.allGood': 'Everything is running.',
+  'verdict.oneDown': '{name} is down.',
+  'verdict.manyDown': '{count} sensors are down.',
+  'verdict.oneWarn': '{name} needs a look.',
+  'verdict.manyWarn': '{count} sensors need a look.',
+  'verdict.empty': 'Nothing is being watched yet.',
+  'verdict.upOf': '{up} of {total} sensors are up.',
+  'verdict.downSince': 'No answer since {time}.',
+  'verdict.maint': '{count} in maintenance.',
+  'verdict.paused': '{count} paused.',
+  'verdict.open': 'See incidents',
+  'rack.maint': 'Maintenance',
+  'rack.dep': 'Behind a parent',
+  'rack.ungrouped': 'No group',
   'widgets.uptime': 'Uptime 24h',
   'widgets.latency': 'Latency',
   'widgets.probes': 'Probes 24h',
@@ -480,6 +495,7 @@ const en = {
   // everything out. It is a different sentence from "there are no sensors", and the
   // two used to be the same one — which told somebody with four sensors that they
   // had none.
+  'dashboard.sensors': 'Sensors',
   'dashboard.noneMatching': 'Nothing matches "{query}".',
 
   // Icons: the drawings that ship with the program, and the field that picks one.
@@ -723,6 +739,13 @@ const en = {
   'settings.accent.amber': 'Amber',
   'settings.accent.rose': 'Rose',
   'settings.accent.slate': 'Slate',
+  'settings.font': 'Font',
+  'settings.font.instrument': 'Instrument Sans (standard)',
+  'settings.font.geist': 'Geist',
+  'settings.font.onest': 'Onest',
+  'settings.font.plex': 'IBM Plex Sans',
+  'settings.font.atkinson': 'Atkinson Hyperlegible (easiest to read)',
+  'settings.font.system': 'Your system font',
   'settings.density': 'Density',
   'settings.density.compact': 'Compact',
   'settings.density.comfortable': 'Comfortable',

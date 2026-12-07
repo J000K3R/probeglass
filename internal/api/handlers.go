@@ -1372,6 +1372,9 @@ var allowedUIValues = map[string][]string{
 	// are the same decision written twice, and a value the server refuses would come
 	// back as a failed save.
 	model.PrefClock: {"auto", "24", "12"},
+	// The faces in assets/fonts/, plus the operating system's own. Like every list
+	// here it is written twice — the other copy is FONTS in app.js.
+	model.PrefFont: {"instrument", "geist", "onest", "plex", "atkinson", "system"},
 }
 
 // validWidgetList checks the one preference whose value is a list.
