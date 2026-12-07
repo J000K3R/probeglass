@@ -106,10 +106,15 @@ func TestSettingsShowsOneCategoryAtATime(t *testing.T) {
 			"If a category was added or renamed, this list is what has to be "+
 			"updated with it.", first.Tabs, want)
 	}
-	if !equal(first.Selected, []string{"look"}) {
-		t.Errorf("the settings page opens on %v, want [look]: a fresh visit has "+
-			"nothing remembered, and Look is the first category there is",
-			first.Selected)
+	// A fresh visit has nothing remembered and opens on the overview: no
+	// category is current, no panel is on screen, and the tiles are.
+	if len(first.Selected) != 0 || len(first.Shown) != 0 {
+		t.Errorf("the settings page opens on %v with %v on screen, want the "+
+			"overview: no category chosen and no panel shown", first.Selected, first.Shown)
+	}
+	if !read[bool](t, ctx, `(() => { const h = document.querySelector('#settings-body [data-hub]'); return !!h && !h.hidden; })()`, "the overview") {
+		capture(t, ctx, dir, "settings-no-overview")
+		t.Errorf("a fresh visit to the settings page does not show the overview")
 	}
 
 	// Each category in turn: it is the only one whose panels are on screen, and

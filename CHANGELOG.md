@@ -23,6 +23,17 @@ here and what the release says are the same document.
 
 ### Changed
 
+- **Settings, rebuilt to be found and not read.** The page opens on an overview:
+  the three switches people reach for most — theme, interface mode, language —
+  and a tile per area, each with its own icon and colour, one line on what is in
+  it and how it stands right now ("Groups: 4", "Two-factor off", the database
+  size). A sidebar with the same icons replaces the row of tabs, and under the
+  chosen area it lists that area's panels to jump to. Look is chosen by looking:
+  the theme as a small picture of the dashboard, the accent as dots, each face as
+  "Aa" set in it, the mode as two cards. The long explanations moved behind a
+  "?" beside the title or field they explain. Groups and tags are cards with
+  their colour, symbol and a lamp per sensor; users have an avatar; the public
+  status page shows a small preview of itself at the top of its panel.
 - **The sign-in screen, the windows and the public status page share the new
   look.** Sign-in is a glass card over the same glow, and no longer grades the
   password you type to sign in — the strength meter is for choosing one, so it

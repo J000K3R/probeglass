@@ -17,6 +17,7 @@ import * as userUI from './user.js';
 import * as searchUI from './search.js';
 import * as widgetsUI from './widgets.js';
 import * as iconUI from './icons.js';
+import * as settingsView from './settingsview.js';
 
 const esc = C.esc;
 
@@ -6000,6 +6001,14 @@ function sitesPanel() {
  * it, which is the same act the sensor form's picker offers; the row can then be
  * given a symbol and a colour before anything is put in it.
  */
+/** groupLamps is a group's sensors as the rack draws them: one lamp each. */
+function groupLamps(name) {
+  return (state.sensors || []).filter((x) => (x.group || '') === name).slice(0, 24).map((x) => {
+    const tone = x.excuse ? 'maint' : (x.status === 'down' ? 'down' : x.status === 'warn' ? 'warn' : x.status === 'up' ? 'up' : 'off');
+    return `<i class="is-${tone}"></i>`;
+  }).join('');
+}
+
 function groupsPanel() {
   const groups = state.groups || [];
   const admin = can('admin');
@@ -6010,10 +6019,11 @@ function groupsPanel() {
       <td><span class="group-cell">
         ${admin ? `<span class="drag-grip" aria-hidden="true" title="${esc(t('groups.dragHint'))}">⠿</span>` : ''}
         <i class="group-dot" aria-hidden="true"></i>
-        ${iconUI.groupIcon(settings)}
+        ${iconUI.groupIcon(settings) || '<span class="group-icon-blank" aria-hidden="true"></span>'}
         <b>${esc(group.name)}</b>
       </span></td>
-      <td class="num">${group.sensor_count || 0}</td>
+      <td class="group-lamps" aria-hidden="true">${groupLamps(group.name)}</td>
+      <td class="num"><span class="group-count">${group.sensor_count || 0}</span></td>
       <td class="row-actions">
         <button class="btn" data-action="group-edit" data-name="${esc(group.name)}"${denied('admin')}>${esc(t('common.edit'))}</button>
         <button class="btn btn-danger" data-action="group-forget" data-name="${esc(group.name)}"${denied('admin')}>${esc(t('groups.forget'))}</button>
@@ -6032,6 +6042,7 @@ function groupsPanel() {
         <table class="data-table groups-table">
           <thead><tr>
             <th>${esc(t('sensor.group'))}</th>
+            <th></th>
             <th class="num">${esc(t('settings.sensors'))}</th>
             <th></th>
           </tr></thead>
@@ -6150,6 +6161,41 @@ async function disableMetricsToken() {
  * itself is the form under it, and it lives in state.statusPage.config until the
  * Save button sends it.
  */
+/**
+ * statusPreview is a small drawing of the public page as it stands: its title,
+ * its verdict, and the first few sensors it publishes. It is drawn here rather
+ * than framed, so it needs nothing from the page and follows every edit in the
+ * panel the next time the panel is drawn.
+ */
+function statusPreview(page, cfg, url) {
+  const ids = (cfg.sections || []).flatMap((x) => (x.sensors || []).map((e) => e.id));
+  const published = ids.map((id) => state.sensors.find((x) => x.id === id)).filter(Boolean);
+  const downs = published.filter((x) => x.status === 'down' && !x.excuse);
+  const warns = published.filter((x) => x.status === 'warn' && !x.excuse);
+  const down = downs.length;
+  const warn = warns.length;
+  const tone = !published.length ? 'off' : down ? 'down' : warn ? 'warn' : 'up';
+  const verdict = !published.length ? t('status.previewEmpty')
+    : down === 1 ? t('verdict.oneDown', { name: downs[0].name })
+    : down ? t('verdict.manyDown', { count: down })
+    : warn === 1 ? t('verdict.oneWarn', { name: warns[0].name })
+    : warn ? t('verdict.manyWarn', { count: warn }) : t('verdict.allGood');
+  const strip = (x) => Array.from({ length: 16 }, (_, i) =>
+    `<i class="${i === 15 && x.status !== 'up' ? `is-${x.status}` : ''}"></i>`).join('');
+  const rows = published.slice(0, 4).map((x) => `
+    <div class="sp-row"><span class="sp-name">${esc(x.name)}</span><span class="sp-strip">${strip(x)}</span></div>`).join('');
+  return `
+    <div class="status-preview${page.enabled ? '' : ' is-off'}" data-tone="${tone}" aria-hidden="true">
+      <div class="sp-bar"><i></i><i></i><i></i><span>${esc(url ? url.replace(/^https?:\/\//, '').slice(0, 42) + '…' : t('status.previewOff'))}</span></div>
+      <div class="sp-body">
+        <div class="sp-title">${esc(cfg.title || t('status.title'))}</div>
+        <div class="sp-banner">${esc(verdict)}</div>
+        ${rows}
+        ${published.length > 4 ? `<div class="sp-more">+${published.length - 4}</div>` : ''}
+      </div>
+    </div>`;
+}
+
 function statusPanel() {
   if (!can('admin')) return '';
   const page = state.statusPage || { enabled: false, token: '', config: null };
@@ -6161,6 +6207,7 @@ function statusPanel() {
         <h2>${esc(t('status.title'))}</h2>
         <p class="panel-hint">${esc(t('status.hint'))}</p>
       </div>
+      ${statusPreview(page, cfg, url)}
       ${page.enabled ? `
       <label class="field"><span>${esc(t('status.link'))}</span>
         <input id="status-url" type="text" readonly value="${esc(url)}" spellcheck="false"></label>
@@ -7535,14 +7582,25 @@ const SETTINGS_ICONS = {
  */
 function settingsTabs() {
   return `
-    <nav class="settings-tabs" role="tablist" aria-label="${esc(t('settings.tabsAria'))}">
-      ${SETTINGS_GROUPS.map((group) => `
-        <button type="button" class="tab-btn" role="tab" data-category="${group.key}"
-                aria-selected="false">
-          ${SETTINGS_ICONS[group.key]}<span>${esc(t(`settings.group.${group.key}`))}</span>
-        </button>`).join('')}
-    </nav>`;
+    <aside class="settings-side">
+      <button type="button" class="side-home" data-settings-home aria-current="false">
+        ${settingsView.bubble('overview', 'home', 'sm')}<span>${esc(t('settings.overview'))}</span>
+      </button>
+      <nav class="settings-tabs" role="tablist" aria-label="${esc(t('settings.tabsAria'))}">
+        ${SETTINGS_GROUPS.map((group) => `
+          <button type="button" class="tab-btn" role="tab" data-category="${group.key}"
+                  aria-selected="false">
+            ${settingsView.bubble(CATEGORY_ICON[group.key], group.key, 'sm')}<span>${esc(t(`settings.group.${group.key}`))}</span>
+          </button>
+          <div class="side-subs" data-subs-for="${group.key}" hidden></div>`).join('')}
+      </nav>
+    </aside>`;
 }
+
+// The icon each category wears in the sidebar and on the overview.
+const CATEGORY_ICON = {
+  look: 'look', widgets: 'widgets', monitor: 'monitor', access: 'access', backup: 'backup', help: 'help',
+};
 
 /**
  * panelsOf is the panels of one category that are on screen in the current mode.
@@ -7583,7 +7641,9 @@ function showSettingsCategory(key) {
   const shown = SETTINGS_GROUPS
     .filter((group) => panelsOf(group.key).length)
     .map((group) => group.key);
-  const chosen = shown.includes(key) ? key : (shown[0] || '');
+  // No category is the overview: the page a first visit opens on, and the one
+  // the sidebar's first entry goes back to.
+  const chosen = !key ? '' : (shown.includes(key) ? key : (shown[0] || ''));
   state.settingsTab = chosen;
 
   for (const panel of $$('#settings-body [data-panel]')) {
@@ -7593,6 +7653,111 @@ function showSettingsCategory(key) {
     const active = tab.dataset.category === chosen;
     tab.hidden = !shown.includes(tab.dataset.category);
     tab.setAttribute('aria-selected', active ? 'true' : 'false');
+  }
+  const hub = $('#settings-body [data-hub]');
+  if (hub) hub.hidden = chosen !== '';
+  $('#settings-body [data-settings-home]')?.setAttribute('aria-current', chosen ? 'false' : 'page');
+  body.dataset.view = chosen || 'overview';
+
+  // Under the chosen category, one link per panel in it: a category of eight
+  // panels is a long page, and the list is its table of contents.
+  for (const subs of $$('#settings-body [data-subs-for]')) {
+    const own = subs.dataset.subsFor === chosen ? panelsOf(chosen) : [];
+    subs.hidden = own.length < 2;
+    subs.innerHTML = own.length < 2 ? '' : own.map((panel) => `
+      <button type="button" class="side-sub" data-jump="${esc(panel.dataset.panel)}">
+        ${esc(titleOf(panel))}
+      </button>`).join('');
+  }
+}
+
+/**
+ * hubTiles is what the overview says about each area, read from what the page
+ * has already loaded. A fact the page does not know is left off rather than
+ * guessed.
+ */
+function hubTiles(settings) {
+  const stats = settings.stats || {};
+  const runtime = settings.runtime || {};
+  const n = (count, key) => t(key, { n: count });
+  const lamps = (state.sensors || []).slice(0, 14).map((x) => {
+    const tone = x.excuse ? 'maint' : (x.status === 'down' ? 'down' : x.status === 'warn' ? 'warn' : x.status === 'up' ? 'up' : 'off');
+    return `<i class="is-${tone}"></i>`;
+  }).join('');
+  const me = state.session?.user;
+  const tiles = [
+    { cat: 'look', icon: 'look', category: 'look', title: t('settings.group.look'), text: t('settings.hub.look'),
+      facts: [{ text: t(`settings.theme.${ui.theme}`) }, { text: t(`settings.fontShort.${ui.font}`) }] },
+    { cat: 'widgets', icon: 'widgets', category: 'widgets', title: t('settings.group.widgets'), text: t('settings.hub.widgets'),
+      facts: [{ text: n(widgetsUI.parse(ui.widgets).length, 'settings.hub.nWidgets') }, { text: t(`settings.layout.${ui.layout}`) }] },
+    { cat: 'monitor', icon: 'monitor', category: 'monitor', title: t('settings.group.monitor'), text: t('settings.hub.monitor'),
+      lamps,
+      facts: [{ text: n((state.groups || []).length, 'settings.hub.nGroups') }, { text: n((state.sites || []).length, 'settings.hub.nSites') }] },
+    { cat: 'channels', icon: 'channels', route: 'channels', title: t('nav.channels'), text: t('settings.hub.channels'),
+      facts: [{ text: n(stats.channels ?? 0, 'settings.hub.nChannels'), tone: stats.channels ? 'ok' : 'warn' }] },
+  ];
+  if (state.statusPage) {
+    const published = (state.statusPage.config?.sections || []).reduce((sum, x) => sum + (x.sensors || []).length, 0);
+    tiles.push({ cat: 'status', icon: 'status', category: 'monitor', panel: 'status', title: t('settings.hub.statusTitle'), text: t('settings.hub.status'),
+      facts: [state.statusPage.enabled
+        ? { text: n(published, 'settings.hub.nPublished'), tone: 'ok' }
+        : { text: t('settings.hub.off') }] });
+  }
+  tiles.push({ cat: 'access', icon: 'access', category: 'access', title: t('settings.group.access'), text: t('settings.hub.access'),
+    facts: [
+      ...(can('admin') ? [{ text: n((state.users || []).length, 'settings.hub.nUsers') }] : []),
+      me ? { text: me.totp_enabled ? t('settings.hub.twoFactorOn') : t('settings.hub.twoFactorOff'), tone: me.totp_enabled ? 'ok' : 'warn' } : null,
+    ].filter(Boolean) });
+  if (can('admin')) {
+    tiles.push({ cat: 'backup', icon: 'backup', category: 'backup', title: t('settings.group.backup'), text: t('settings.hub.backup'),
+      facts: [{ text: t('settings.hub.dbSize', { size: C.fmtBytes(stats.database_bytes) }) }] });
+  }
+  tiles.push({ cat: 'help', icon: 'help', category: 'help', title: t('settings.group.help'), text: t('settings.hub.help'),
+    facts: [{ text: runtime.version || '—' }, { text: channelWord(runtime.channel) }] });
+  return tiles;
+}
+
+/**
+ * foldHints puts the long explanations of the settings behind a "?".
+ *
+ * The page used to say everything at once, and most of it is read once. A
+ * panel's own sentence moves into a "?" beside its title; a paragraph that
+ * explains the field above it moves into a "?" beside that field's name. What
+ * has an id is left alone: those are live summaries the page rewrites.
+ */
+function titleOf(panel) {
+  const h2 = panel.querySelector('h2');
+  if (!h2) return panel.dataset.panel;
+  const copy = h2.cloneNode(true);
+  copy.querySelectorAll('button').forEach((b) => b.remove());
+  return copy.textContent.trim() || panel.dataset.panel;
+}
+
+function foldHints(root) {
+  // One "?" per place: a second explanation for the same title is added to the
+  // first one's text rather than set beside it as a second button.
+  const attach = (anchor, text) => {
+    const existing = anchor.querySelector(':scope > .help-dot[data-help-literal]');
+    if (existing) existing.dataset.help = `${existing.dataset.help}\n\n${text}`;
+    else anchor.insertAdjacentHTML('beforeend', helpButtonText(text));
+  };
+  for (const head of root.querySelectorAll('.panel-head')) {
+    const hint = head.querySelector(':scope > .panel-hint');
+    const title = head.querySelector(':scope > h2');
+    if (!hint || !title || !hint.textContent.trim()) continue;
+    attach(title, hint.textContent.trim());
+    hint.hidden = true;
+  }
+  for (const para of root.querySelectorAll('.panel p.muted')) {
+    const text = para.textContent.trim();
+    if (para.id || text.length < 60 || para.closest('.sv-panel, [data-hub], .empty, .widget-picks')) continue;
+    const before = para.previousElementSibling;
+    const anchor = (before && before.matches('label.field') && before.querySelector(':scope > span'))
+      || (before && before.matches('h3, .section-title') && before)
+      || para.closest('.panel')?.querySelector('.panel-head > h2');
+    if (!anchor) continue;
+    attach(anchor, text);
+    para.hidden = true;
   }
 }
 
@@ -7605,25 +7770,13 @@ async function renderSettings() {
   $('#settings-body').innerHTML = `
     ${settingsTabs()}
 
-    <section class="panel" data-panel="appearance" data-group="look">
-      <div class="panel-head">
-        <h2>${esc(t('settings.appearance'))}</h2>
-        <p class="panel-hint">${esc(t('settings.appearanceHint'))}</p>
-      </div>
-      <div class="grid-2">
-        ${choice('mode', ui.mode, ['simple', 'advanced'])}
-        ${choice('theme', ui.theme, ['auto', 'dark', 'light'])}
-        ${choice('accent', ui.accent, ACCENTS, 'adv-hide')}
-        ${choice('font', ui.font, FONTS)}
-        ${choice('density', ui.density, ['comfortable', 'compact'], 'adv-hide')}
-        ${choice('layout', ui.layout, ['grid', 'list', 'tree', 'wall', 'map'], 'adv-hide')}
-        <label class="field"><span>${esc(t('settings.language'))}</span>
-          <select data-setting="language">
-            ${available.map((code) => `<option value="${code}"${code === ui.language ? ' selected' : ''}>${esc(nameOf(code))}</option>`).join('')}
-          </select></label>
-      </div>
-      <p class="muted small">${esc(t('settings.modeHint'))}</p>
-    </section>
+    <div class="settings-main">
+    ${settingsView.hub({ ui, tiles: hubTiles(settings), languages: available, nameOf })}
+
+    ${settingsView.appearance({
+      ui, accents: ACCENTS, fonts: FONTS, layouts: LAYOUTS, layoutIcons: LAYOUT_ICONS,
+      languages: available, nameOf, helpButton,
+    })}
 
     ${mapPanel()}
 
@@ -7745,7 +7898,9 @@ async function renderSettings() {
         <dt>${esc(t('settings.configFile'))}</dt><dd>${esc(runtime.config_file || t('settings.none'))}</dd>
         <dt>${esc(t('settings.logLevel'))}</dt><dd>${esc(runtime.log_level || '—')}</dd>
       </dl>
-    </section>`;
+    </section>
+    </div>`;
+  foldHints($('#settings-body'));
 
   // The folded panels were drawn with the markup above; the mode decides whether
   // they start open. That has to happen before the category is shown, because the
@@ -7881,6 +8036,30 @@ async function onSettingsChange(event) {
   const select = event.target.closest('[data-setting]');
   if (!select) return;
   await persistUI(select.dataset.setting, select.value, select);
+  syncSettingControls(select.dataset.setting);
+}
+
+/**
+ * syncSettingControls puts every control of one preference on the value it
+ * now has. The overview's quick switches and the Look pickers are two controls
+ * for one value, and each has to show what the other just did — or what a
+ * failed write put back.
+ */
+function syncSettingControls(key) {
+  for (const input of $$(`#settings-body [data-setting="${key}"]`)) {
+    if (input.type === 'radio') input.checked = input.value === ui[key];
+    else input.value = ui[key];
+  }
+  if (key === 'theme' || key === 'font' || key === 'mode') {
+    const hub = $('#settings-body [data-hub]');
+    // The overview's facts name the theme and the face, so it is redrawn in
+    // place — not the whole page, which would lose the reader's scroll.
+    if (hub && state.settings) {
+      const wasHidden = hub.hidden;
+      hub.outerHTML = settingsView.hub({ ui, tiles: hubTiles(state.settings), languages: available, nameOf });
+      $('#settings-body [data-hub]').hidden = wasHidden;
+    }
+  }
 }
 
 /**
@@ -8193,6 +8372,30 @@ async function onSettingsClick(event) {
   const tab = event.target.closest('[data-category]');
   if (tab) {
     showSettingsCategory(tab.dataset.category);
+    return;
+  }
+  if (event.target.closest('[data-settings-home]')) {
+    showSettingsCategory('');
+    return;
+  }
+  // The overview's tiles: a category of this page, a panel inside one, or
+  // another view altogether.
+  const tile = event.target.closest('[data-hub-category], [data-hub-route]');
+  if (tile) {
+    if (tile.dataset.hubRoute) {
+      setRoute(tile.dataset.hubRoute);
+      return;
+    }
+    showSettingsCategory(tile.dataset.hubCategory);
+    const target = tile.dataset.hubPanel
+      ? $(`#settings-body [data-panel="${tile.dataset.hubPanel}"]`)
+      : $('#view-settings');
+    target?.scrollIntoView({ block: 'start' });
+    return;
+  }
+  const jump = event.target.closest('[data-jump]');
+  if (jump) {
+    $(`#settings-body [data-panel="${jump.dataset.jump}"]`)?.scrollIntoView({ block: 'start' });
     return;
   }
 

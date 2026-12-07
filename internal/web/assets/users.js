@@ -27,6 +27,14 @@ import { esc } from './charts.js';
  * the request is made, so the rule is visible rather than discovered. The server
  * refuses either way; the dashboard should not be the thing that teaches it.
  */
+// hue gives each name a colour of its own for its avatar, the same one every
+// time: a sum of the letters, spread around the wheel.
+function hue(name) {
+  let sum = 0;
+  for (const ch of String(name || '')) sum = (sum * 31 + ch.codePointAt(0)) % 360;
+  return sum;
+}
+
 export function panel({ users, me }) {
   const rows = users.map((u) => {
     const self = me && u.id === me.id;
@@ -38,7 +46,7 @@ export function panel({ users, me }) {
     ].join('');
     return `
       <tr class="user-row${u.disabled ? ' is-disabled' : ''}" data-id="${u.id}">
-        <td class="user-name">
+        <td class="user-name" data-initial="${esc((u.username || '?').slice(0, 1).toUpperCase())}" style="--avatar-hue:${hue(u.username)}">
           ${esc(u.username)}${self ? ` <span class="muted small">(${esc(t('users.you'))})</span>` : ''}
           ${u.disabled ? `<span class="pill st-paused">${esc(t('users.disabled'))}</span>` : ''}
         </td>

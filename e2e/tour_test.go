@@ -279,13 +279,13 @@ func TestGuidedTourActuallyWalks(t *testing.T) {
 
 	// The tour has just been walked to the end, so it will not offer itself again
 	// and has to be started by hand — from Settings, which is also where the
-	// interface mode is chosen. Changing a select is setting its value and letting
-	// the change event go, which is the same path a person's click takes.
+	// interface mode is chosen: by clicking the Simple card's radio button, the
+	// same path a person's click takes.
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Evaluate[chromedp.Void](`location.hash = '#/settings'`),
 			openSettingsCategory("look"),
-			chromedp.WaitVisible(`select[data-setting="mode"]`),
+			chromedp.WaitVisible(`[data-panel="appearance"] .sv-mode`),
 			chromedp.Evaluate[chromedp.Void](simpleMode),
 			// Settings draws itself twice: once on arrival and again when the panels
 			// that need data have it. Waiting for the users list as well as for the
@@ -520,9 +520,8 @@ const ringedOnOwnCard = `(() => {
 // Settings does: set the value and let the change event out, which is the path a
 // person's click on the list takes. Nothing here pokes at the tour directly.
 const simpleMode = `(() => {
-  const select = document.querySelector('select[data-setting="mode"]');
-  select.value = 'simple';
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+  const radio = document.querySelector('[data-panel="appearance"] input[data-setting="mode"][value="simple"]');
+  radio.click();
 })()`
 
 // simpleApplied is true once the simple interface has been chosen and the

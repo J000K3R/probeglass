@@ -2297,7 +2297,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 
 /* ------------------------------------------------------------------ panels */
 
-#settings-body { display: grid; gap: var(--gap); }
+
 
 /* The settings page is divided into categories, and one of them is on screen at
    a time. The tab that is switched off in simple mode because all of its panels
@@ -2309,40 +2309,6 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 /* The tabs. A row of buttons that switch rather than scroll, so the row is the
    page's table of contents and its position marker at once. It scrolls sideways
    rather than wrapping, so that it is the same height at every width. */
-.settings-tabs {
-  display: flex;
-  gap: var(--sp-2);
-  overflow-x: auto;
-  padding: var(--sp-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.tab-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex: none;
-  padding: var(--sp-2) var(--sp-3);
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-dim);
-  font: inherit;
-  font-size: var(--text-3);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.tab-btn svg { width: 15px; height: 15px; }
-.tab-btn:hover { background: var(--surface-2); color: var(--text); }
-/* `aria-selected`, not `aria-pressed`: these are tabs, and a screen reader
-   announces that differently — "selected", in a set of five, rather than a
-   toggle that is on. The rule is written on the attribute the state is actually
-   in, so there is no second copy of it to drift. */
-.tab-btn[aria-selected='true'] { background: var(--surface-3); color: var(--text); }
-
 .panel { padding: var(--pad) calc(var(--pad) + 2px); display: grid; gap: var(--sp-4); }
 /* A panel's heading is now a title rather than a label. It used to be 0.8rem of
    uppercase grey — the same treatment .section-title gets for the headings inside
@@ -2535,7 +2501,8 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
   line-height: 1.45;
 }
 
-.help-body { margin: 0; }
+.help-body { margin: 0; white-space: pre-line; }
+.help-pop { max-width: min(380px, calc(100vw - 24px)); }
 .help-eg { margin: 0; display: grid; gap: var(--sp-0); }
 .help-eg span { color: var(--text-dim); font-size: var(--text-5); }
 .help-eg code {
@@ -3586,3 +3553,280 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 
 
 #auth-error:empty { display: none; }
+
+
+/* ================================================================ settings */
+
+/* Each area of the settings has a colour of its own, worn by its icon in the
+   sidebar and on the overview. Lighter in the dark theme, deeper in the light
+   one, so the icon keeps its contrast against either surface. */
+:root {
+  --cat-home: #8fb4ff; --cat-look: #8fb4ff; --cat-widgets: #5cc8ff; --cat-monitor: #3ddc97;
+  --cat-channels: #ffb547; --cat-status: #7ee0c8; --cat-access: #b79cff; --cat-backup: #ff9fd0; --cat-help: #9eabc0;
+}
+:root[data-theme='light'] {
+  --cat-home: #2f5fe0; --cat-look: #2f5fe0; --cat-widgets: #0a83b8; --cat-monitor: #0f8a57;
+  --cat-channels: #b7700a; --cat-status: #0f8a7a; --cat-access: #7a52e0; --cat-backup: #c2307f; --cat-help: #5a6680;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme='auto'] {
+    --cat-home: #2f5fe0; --cat-look: #2f5fe0; --cat-widgets: #0a83b8; --cat-monitor: #0f8a57;
+    --cat-channels: #b7700a; --cat-status: #0f8a7a; --cat-access: #7a52e0; --cat-backup: #c2307f; --cat-help: #5a6680;
+  }
+}
+.cat-home { --cat: var(--cat-home); } .cat-look { --cat: var(--cat-look); } .cat-widgets { --cat: var(--cat-widgets); }
+.cat-monitor { --cat: var(--cat-monitor); } .cat-channels { --cat: var(--cat-channels); } .cat-status { --cat: var(--cat-status); }
+.cat-access { --cat: var(--cat-access); } .cat-backup { --cat: var(--cat-backup); } .cat-help { --cat: var(--cat-help); }
+
+.sv-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sv-bubble {
+  display: grid; place-items: center; flex: none;
+  width: 44px; height: 44px; border-radius: 13px;
+  color: var(--cat, var(--accent));
+  background: color-mix(in srgb, var(--cat, var(--accent)) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cat, var(--accent)) 30%, transparent);
+}
+.sv-bubble-sm { width: 30px; height: 30px; border-radius: 9px; }
+.sv-bubble-sm .sv-icon { width: 17px; height: 17px; }
+
+/* The page: the sidebar on the left, the chosen area on the right. */
+#settings-body {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+.settings-main { display: grid; gap: var(--gap); min-width: 0; }
+.settings-side {
+  position: sticky;
+  top: 92px;
+  display: grid;
+  gap: 2px;
+  padding: var(--sp-2);
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+}
+.settings-tabs { display: grid; gap: 2px; }
+.side-home, .tab-btn {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 0; border-radius: 12px;
+  background: transparent; color: var(--text-dim);
+  font: inherit; font-size: var(--text-2); font-weight: 500; text-align: left;
+  cursor: pointer;
+}
+.side-home { margin-bottom: var(--sp-1); }
+.side-home:hover, .tab-btn:hover { background: var(--surface-2); color: var(--text); }
+.side-home[aria-current='page'], .tab-btn[aria-selected='true'] { background: var(--surface-3); color: var(--text); }
+.side-subs { display: grid; gap: 1px; margin: 2px 0 6px 47px; padding-left: 10px; border-left: 1px solid var(--border-strong); }
+.side-sub {
+  padding: 4px 8px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--text-dim); font: inherit; font-size: var(--text-3); text-align: left; cursor: pointer;
+}
+.side-sub:hover { color: var(--text); background: var(--surface-2); }
+
+/* The panels in the chosen area, as glass cards with a little more air. */
+.settings-main > .panel {
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  padding: var(--sp-5);
+  scroll-margin-top: 96px;
+}
+.settings-main > .panel > .panel-head h2 {
+  display: flex; align-items: center; gap: var(--sp-2);
+  font-family: var(--display); font-size: 1.3rem; font-weight: 650; letter-spacing: -0.015em;
+}
+.settings-main label.field > span, .settings-main h3 { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ------------------------------------------------------------- overview */
+.sv-hub { display: grid; gap: var(--sp-5); }
+.sv-hub-lead { margin: calc(-1 * var(--sp-2)) 0 0; color: var(--text-dim); font-size: var(--text-2); }
+.sv-quicks { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.sv-quick {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: 6px 6px 6px 16px; border-radius: 999px;
+  background: var(--glass); border: 1px solid var(--border);
+}
+.sv-quick-label { font-size: var(--text-3); color: var(--text-dim); }
+.sv-quick-seg { display: flex; padding: 3px; border-radius: 999px; background: var(--surface-2); }
+.sv-quick-btn { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: var(--text-3); color: var(--text-dim); cursor: pointer; }
+.sv-quick-btn .sv-icon { width: 15px; height: 15px; }
+.sv-quick-pick:has(input:checked) .sv-quick-btn { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
+.sv-quick-pick:has(input:focus-visible) .sv-quick-btn { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.sv-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-4); }
+.sv-tile {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2);
+  min-height: 196px; padding: var(--sp-5);
+  border-radius: var(--radius-lg); border: 1px solid var(--border);
+  background: var(--glass); color: var(--text);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.sv-tile::after {
+  content: ""; position: absolute; z-index: -1; right: -50px; top: -50px; width: 170px; height: 170px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--cat) 24%, transparent), transparent);
+}
+.sv-tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--cat) 50%, transparent); box-shadow: var(--shadow); }
+.sv-tile:focus-visible { outline: 2px solid var(--cat); outline-offset: 2px; }
+.sv-tile .sv-bubble { margin-bottom: var(--sp-2); }
+.sv-tile-title { font-family: var(--display); font-size: 1.2rem; font-weight: 650; letter-spacing: -0.015em; }
+.sv-tile-text { color: var(--text-dim); font-size: var(--text-3); line-height: 1.45; }
+.sv-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: var(--sp-2); }
+.sv-fact { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-dim); font-size: 12.5px; }
+.sv-fact i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
+.sv-fact.is-ok i { background: var(--ok); } .sv-fact.is-warn i { background: var(--warn); }
+.sv-lamps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--sp-1); }
+.sv-lamps i { width: 9px; height: 15px; border-radius: 3px; background: var(--text-faint); opacity: .55; }
+.sv-lamps i.is-up { background: var(--ok); opacity: 1; } .sv-lamps i.is-warn { background: var(--warn); opacity: 1; }
+.sv-lamps i.is-down { background: var(--crit); opacity: 1; } .sv-lamps i.is-maint { background: var(--maint); opacity: 1; }
+
+/* -------------------------------------------------------- visual pickers */
+.sv-rows { display: grid; }
+.sv-row {
+  display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: var(--sp-5); align-items: center;
+  padding: var(--sp-4) 0; border-top: 1px solid var(--border);
+}
+.sv-row:first-child { border-top: 0; padding-top: var(--sp-1); }
+.sv-label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.sv-picks { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.sv-radio { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.sv-pick { position: relative; cursor: pointer; }
+.sv-pick:has(.sv-radio:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 14px; }
+.sv-cap { display: block; font-size: var(--text-3); color: var(--text-dim); text-align: center; }
+.sv-pick:has(input:checked) .sv-cap { color: var(--text); font-weight: 600; }
+
+.sv-theme { display: grid; gap: 6px; width: 148px; padding: 6px 6px 8px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); }
+.sv-theme:has(input:checked), .sv-font:has(input:checked), .sv-mode:has(input:checked), .sv-density:has(input:checked) {
+  border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.sv-shot { display: grid; gap: 5px; align-content: start; height: 78px; padding: 9px; border-radius: 9px; overflow: hidden; }
+.sv-shot i { display: block; border-radius: 4px; }
+.sv-shot-h { height: 8px; width: 58%; }
+.sv-shot-c { height: 22px; border-radius: 6px !important; }
+.sv-shot-l { display: flex; gap: 3px; } .sv-shot-l s { width: 8px; height: 11px; border-radius: 2px; background: #3ddc97; } .sv-shot-l s.w { background: #ffb547; }
+.sv-shot-dark { background: #0d1220; } .sv-shot-dark .sv-shot-h { background: #eaf0f8; } .sv-shot-dark .sv-shot-c { background: #1a2336; }
+.sv-shot-light { background: #e9eef6; } .sv-shot-light .sv-shot-h { background: #101a30; } .sv-shot-light .sv-shot-c { background: #fff; }
+.sv-shot-auto { background: linear-gradient(110deg, #e9eef6 50%, #0d1220 50%); }
+.sv-shot-auto .sv-shot-h { background: linear-gradient(110deg, #101a30 50%, #eaf0f8 50%); }
+.sv-shot-auto .sv-shot-c { background: linear-gradient(110deg, #fff 50%, #1a2336 50%); }
+
+.sv-dots { gap: var(--sp-2); }
+.sv-swatch { display: block; width: 34px; height: 34px; border-radius: 50%; background: var(--swatch); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong); transition: transform .12s; }
+.sv-dot:hover .sv-swatch { transform: scale(1.08); }
+.sv-dot:has(input:checked) .sv-swatch { box-shadow: 0 0 0 2px var(--text); }
+
+.sv-font { display: grid; gap: 2px; width: 112px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); }
+.sv-font .sv-cap { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-aa { font-size: 1.85rem; line-height: 1.1; font-weight: 600; color: var(--text); }
+
+.sv-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); width: 100%; }
+.sv-mode { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-3); border-radius: 14px; border: 2px solid var(--border); background: var(--surface); }
+.sv-mode b { display: block; }
+.sv-sub { display: block; color: var(--text-dim); font-size: var(--text-3); }
+
+.sv-density { display: grid; gap: 6px; width: 112px; padding: 10px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); }
+.sv-bars { display: grid; height: 40px; align-content: center; }
+.sv-bars i { display: block; height: 6px; border-radius: 3px; background: var(--surface-3); }
+.sv-bars-comfortable { gap: 7px; } .sv-bars-compact { gap: 3px; }
+
+.sv-segs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
+.sv-seg { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px; color: var(--text-dim); font-size: var(--text-3); }
+.sv-seg svg { width: 15px; height: 15px; }
+.sv-seg:has(input:checked) { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
+.sv-seg:has(.sv-radio:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 9px; }
+.sv-select select { width: auto; min-width: 200px; }
+
+@media (max-width: 980px) {
+  #settings-body { grid-template-columns: 1fr; }
+  .settings-side { position: static; max-height: none; display: flex; gap: 4px; overflow-x: auto; }
+  .side-home { width: auto; flex: none; margin: 0; white-space: nowrap; }
+  .settings-tabs { display: flex; flex: none; gap: 4px; }
+  .settings-tabs .tab-btn { width: auto; flex: none; white-space: nowrap; }
+  .side-subs { display: none; }
+}
+@media (max-width: 680px) {
+  .sv-row { grid-template-columns: 1fr; gap: var(--sp-2); }
+  .sv-theme { width: calc(33% - 8px); min-width: 96px; }
+  .sv-tiles { grid-template-columns: 1fr 1fr; }
+  .sv-tile { min-height: 0; padding: var(--sp-4); }
+}
+
+/* Groups as cards: the table stays a table underneath — dragging a row is how
+   the order is changed — but each row is drawn as a card with the group's
+   colour along its top, its symbol, and a lamp per sensor. */
+.groups-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.groups-table, .groups-table tbody { display: block; }
+.groups-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
+.table-wrap:has(> .groups-table) { border: 0; background: transparent; overflow: visible; }
+.groups-table tr {
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name count" "lamps lamps" "actions actions";
+  gap: var(--sp-3); padding: var(--sp-4);
+  border-radius: 16px; background: var(--surface); border: 1px solid var(--border);
+  border-top: 3px solid var(--group-colour, var(--border-strong));
+}
+.groups-table td { display: block; padding: 0; border: 0; }
+.groups-table td:nth-child(1) { grid-area: name; }
+.groups-table td.group-lamps { grid-area: lamps; display: flex; flex-wrap: wrap; gap: 4px; min-height: 15px; }
+.groups-table td.num { grid-area: count; }
+.data-table.groups-table td.row-actions { grid-area: actions; display: flex; gap: var(--sp-2); justify-content: flex-start; width: auto; }
+.data-table.groups-table .row-actions .btn + .btn { margin-left: 0; }
+.groups-table .group-cell b { font-size: var(--text-2); }
+.groups-table .group-dot { display: none; }
+.groups-table .group-cell .icon-lead { width: 22px; height: 22px; }
+.group-count { display: inline-block; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-dim); font-size: 12.5px; }
+.group-lamps i { width: 9px; height: 15px; border-radius: 3px; background: var(--text-faint); opacity: .55; }
+.group-lamps i.is-up { background: var(--ok); opacity: 1; } .group-lamps i.is-warn { background: var(--warn); opacity: 1; }
+.group-lamps i.is-down { background: var(--crit); opacity: 1; } .group-lamps i.is-maint { background: var(--maint); opacity: 1; }
+.groups-table tr.drag-over td { box-shadow: none; }
+.groups-table tr.drag-over { box-shadow: 0 0 0 2px var(--accent); }
+
+/* Users get an avatar: the first letter on a colour of its own. Drawn by CSS so
+   the name cell's text stays the name and nothing else. */
+.users-table td.user-name { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.users-table td.user-name::before {
+  content: attr(data-initial);
+  display: grid; place-items: center; flex: none;
+  width: 34px; height: 34px; border-radius: 50%;
+  background: hsl(var(--avatar-hue, 220) 70% 72%); color: #0b1430;
+  font-weight: 700; font-size: 0.95rem;
+}
+
+/* The status page, drawn small at the top of its panel. */
+.status-preview { --tone: var(--ok); max-width: 460px; border-radius: 16px; overflow: hidden; border: 1px solid var(--border-strong); background: var(--bg); box-shadow: var(--shadow); }
+.status-preview[data-tone='warn'] { --tone: var(--warn); }
+.status-preview[data-tone='down'] { --tone: var(--crit); }
+.status-preview[data-tone='off'] { --tone: var(--text-faint); }
+.status-preview.is-off { opacity: .7; filter: saturate(.6); }
+.sp-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--surface-2); }
+.sp-bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--surface-3); }
+.sp-bar span { margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--surface); color: var(--text-faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-body { display: grid; gap: 8px; padding: 14px; background: radial-gradient(70% 90% at 10% 0%, color-mix(in oklab, var(--tone) 20%, transparent), transparent 70%); }
+.sp-title { font-family: var(--display); font-weight: 700; font-size: 1.05rem; }
+.sp-banner { padding: 10px 12px; border-radius: 12px; background: var(--surface); border-left: 4px solid var(--tone); font-weight: 650; font-size: var(--text-3); }
+.sp-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--surface); font-size: var(--text-3); }
+.sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-strip { display: flex; gap: 2px; } .sp-strip i { width: 3px; height: 14px; border-radius: 1px; background: var(--ok); }
+.sp-strip i.is-warn { background: var(--warn); } .sp-strip i.is-down { background: var(--crit); } .sp-strip i.is-paused, .sp-strip i.is-unknown { background: var(--text-faint); }
+.sp-more { color: var(--text-faint); font-size: 12px; padding-left: 4px; }
+
+/* A group without a symbol of its own still gets a mark on its card: a small
+   folder in its colour, so the cards line up and none looks unfinished. */
+.group-icon-blank {
+  width: 22px; height: 22px; flex: none;
+  background: var(--group-colour, var(--text-dim));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+a.btn { text-decoration: none; }
