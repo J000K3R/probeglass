@@ -147,11 +147,6 @@ func run(out, only, theme string) error {
 			err := s.prepare(sctx)
 			cancel()
 			if err != nil {
-				if dir := os.Getenv("SHOTS_DEBUG"); dir != "" {
-					if buf, e := chromedp.Run(ctx, chromedp.CaptureScreenshot()); e == nil {
-						_ = os.WriteFile(filepath.Join(dir, "failed-"+s.name+".png"), buf, 0o600)
-					}
-				}
 				return fmt.Errorf("%s: %w", s.name, err)
 			}
 		}
@@ -416,7 +411,11 @@ func freePort(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	addr, ok := l.Addr().(*net.TCPAddr)
+	if !ok {
+		return 0, errors.New("not a TCP address")
+	}
+	return addr.Port, nil
 }
 
 func chromePath() string {
