@@ -545,7 +545,7 @@ func classify(host *Host, gateway bool) {
 
 	// What the maker usually builds.
 	switch {
-	case has(vendor, "avm"):
+	case has(vendor, "fritz!"):
 		set(KindRouter, "FRITZ!OS", "FRITZ!")
 	case has(vendor, "synology"):
 		set(KindNAS, "Synology DSM", "Synology")

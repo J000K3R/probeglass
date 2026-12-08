@@ -180,3 +180,21 @@ func TestOneApplicationOnTwoPortsIsOneSensor(t *testing.T) {
 		t.Fatalf("ticked = %v", ticked)
 	}
 }
+
+func TestVendorTableNamesCommonMakers(t *testing.T) {
+	cases := map[string]string{
+		"BC:24:11:00:00:01": "Proxmox (VM)",
+		"B8:27:EB:00:00:01": "Raspberry Pi",
+		"00:11:32:00:00:01": "Synology",
+	}
+	for mac, want := range cases {
+		if got := vendorOf(mac); got != want {
+			t.Errorf("vendorOf(%s) = %q, want %q", mac, got, want)
+		}
+	}
+	h := Host{IP: "192.168.1.30", Vendor: "Navman New Zealand", Ports: []int{80}}
+	classify(&h, false)
+	if h.Kind == KindRouter {
+		t.Fatal("a maker whose name contains avm is not a FRITZ!Box")
+	}
+}
