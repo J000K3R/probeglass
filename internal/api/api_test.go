@@ -211,6 +211,16 @@ func (h *harness) setup() {
 	if h.cookie == nil {
 		h.t.Fatal("setup did not set a session cookie")
 	}
+	h.seedExamples()
+}
+
+// seedExamples lays out the example sensor fixture and tells the scheduler,
+// as the setup screen used to do on a fresh installation.
+func (h *harness) seedExamples() {
+	h.t.Helper()
+	if _, err := h.server.createExampleSensors(context.Background(), exampleDialAddr(h.server.cfg)); err != nil {
+		h.t.Fatalf("seeding the example sensors: %v", err)
+	}
 }
 
 // login signs in and returns the response, leaving the harness cookie alone.

@@ -32,7 +32,11 @@ func (s *Server) handleSensorUPS(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	ups, vars, err := sensor.ReadNUT(ctx, c)
+	read := s.readUPS
+	if read == nil {
+		read = sensor.ReadNUT
+	}
+	ups, vars, err := read(ctx, c)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ups": ups, "error": err.Error()})
 		return

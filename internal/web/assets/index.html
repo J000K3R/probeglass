@@ -256,8 +256,11 @@
       <div id="groups" class="groups"></div>
       <div id="dashboard-empty" class="empty" hidden>
         <h2 data-i18n="empty.title">No sensors yet</h2>
-        <p class="muted" data-i18n="empty.body">Add your first sensor to start monitoring.</p>
-        <button class="btn btn-primary" id="dashboard-new-sensor" data-action="new-sensor" data-i18n="sensor.new">New sensor</button>
+        <p class="muted" data-i18n="empty.body">Add your first sensor to start monitoring. Not sure where to begin? The live demo shows a dashboard with one sensor of every type.</p>
+        <div class="empty-actions">
+          <button class="btn btn-primary" id="dashboard-new-sensor" data-action="new-sensor" data-i18n="sensor.new">New sensor</button>
+          <a class="btn" id="dashboard-demo" href="https://j000k3r.github.io/probeglass-website/demo.html" target="_blank" rel="noopener" data-i18n="empty.demo">See the live demo</a>
+        </div>
       </div>
     </section>
 

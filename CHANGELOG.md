@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Nothing yet |
+| [Unreleased] | — | A fresh installation starts empty; the demo shows every sensor type |
 | [0.5.0] | 2026-12-08 | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
 | [0.4.0] | 2026-12-07 | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
 | [0.3.0] | 2026-12-07 | SNMP v3, device and application templates, a network scan, a certificate inventory, a configurable public status page with uptime strips and response-time curves, and Prometheus metrics |
@@ -22,6 +22,23 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+### Changed
+
+- **A fresh installation starts empty.** Setup no longer writes four example
+  sensors and their invented week: the empty dashboard offers the first sensor
+  and a link to the [live demo](https://j000k3r.github.io/probeglass-website/demo.html)
+  instead. Installations that still carry example data keep the Settings panel
+  that removes it; the panel goes away with the data.
+- **The demo data set has one sensor of every type**, plus a group of device and
+  application templates. The UPS, Duplicati and container-update sensors come
+  with their detail windows filled, so `seed --demo` and the live demo show what
+  each sensor looks like.
+
+### Removed
+
+- `POST /api/examples` and the "Load example data" button. `seed --demo` still
+  fills an installation for a look around.
 
 ## [0.5.0] - 2026-12-08
 

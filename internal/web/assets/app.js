@@ -6625,23 +6625,21 @@ async function restoreHistoryBackup(name) {
 }
 
 function examplePanel() {
+  // A fresh installation starts empty, so this panel is only for installations
+  // that still carry the sample data an older version put there, and it goes
+  // away together with that data.
   const data = state.exampleData || { sensors: 0, results: 0, incidents: 0, sites: 0 };
-  const has = data.sensors > 0;
+  if (!(data.sensors > 0)) return '';
   return `
     <section class="panel" id="examples-panel" data-panel="examples" data-group="monitor">
       <div class="panel-head">
         <h2>${esc(t('examples.title'))}</h2>
         <p class="panel-hint">${esc(t('examples.hint'))}</p>
       </div>
-      ${has ? `
       <p class="muted small">${esc(t('examples.count', { sensors: data.sensors, results: data.results, incidents: data.incidents, sites: data.sites || 0 }))}</p>
       <div class="form-actions">
         <button class="btn btn-danger" data-action="drop-examples"${denied('admin')}>${esc(t('examples.remove'))}</button>
-      </div>` : `
-      <p class="muted small">${esc(t('examples.none'))}</p>
-      <div class="form-actions">
-        <button class="btn" data-action="restore-examples"${denied('admin')}>${esc(t('examples.restore'))}</button>
-      </div>`}
+      </div>
     </section>`;
 }
 
@@ -9416,8 +9414,6 @@ async function onSettingsClick(event) {
       });
     } else if (action === 'drop-examples') {
       await removeExampleData();
-    } else if (action === 'restore-examples') {
-      await restoreExampleData();
     } else if (action === 'site-new') {
       openSiteDialog(null);
     } else if (action === 'site-edit') {
@@ -9560,26 +9556,6 @@ async function removeExampleData() {
   // sensor in another tab in between.
   toast(t('examples.removed', removed));
   state.exampleData = { sensors: 0, results: 0, incidents: 0, sites: 0 };
-  await loadExampleData(true);
-  await refresh({ background: true });
-  await renderSettings();
-}
-
-/**
- * restoreExampleData puts the example data back.
- *
- * It loads the richer demonstration set rather than the four bare sensors a fresh
- * installation starts with: somebody who has just cleared the dashboard and asked
- * for it back wants to see what it looks like with something on it — groups,
- * curves, an incident or two — and that set comes with an invented week of
- * history. The confirmation says so, so that "example data" is not mistaken for
- * "your data coming back".
- */
-async function restoreExampleData() {
-  if (!confirmDialog(t('examples.confirmLoad'))) return;
-  const data = await api('/api/examples', { method: 'POST' });
-  toast(t('examples.restored', data));
-  state.exampleData = data;
   await loadExampleData(true);
   await refresh({ background: true });
   await renderSettings();

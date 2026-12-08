@@ -41,6 +41,7 @@ type Server struct {
 	broker     *event.Broker
 	backups    *backups.Manager
 	report     *report.Manager
+	readUPS    func(context.Context, model.Sensor) (string, map[string]string, error)
 	log        *slog.Logger
 	assets     fs.FS
 	assetETags map[string]string
@@ -103,6 +104,10 @@ type Options struct {
 	// Report is the weekly report. Nil means one built from the dispatcher; main
 	// passes its own because it starts the schedule.
 	Report *report.Manager
+	// UPSReader answers a UPS sensor's window with every value its UPS reports.
+	// Nil means asking the NUT server, which is what main wants; the demo
+	// recording passes one that answers from its dataset.
+	UPSReader func(context.Context, model.Sensor) (string, map[string]string, error)
 }
 
 // New builds a Server and loads its authentication state.
@@ -125,6 +130,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		catalogue:  opts.Catalogue,
 		backups:    opts.Backups,
 		report:     opts.Report,
+		readUPS:    opts.UPSReader,
 	}
 	if s.backups == nil && s.cfg != nil {
 		s.backups = backups.New(s.store, filepath.Join(s.cfg.DataDir, "backups"), log)
@@ -321,7 +327,6 @@ func (s *Server) Handler() http.Handler {
 	adm("POST /api/invites", s.handleCreateInvite)
 	adm("DELETE /api/invites/{id}", s.handleDeleteInvite)
 	adm("DELETE /api/examples", s.handleDeleteExampleData)
-	adm("POST /api/examples", s.handleRestoreExampleData)
 	adm("POST /api/sites", s.handleCreateSite)
 	adm("PUT /api/sites/{name}", s.handleUpdateSite)
 	adm("DELETE /api/sites/{name}", s.handleDeleteSite)

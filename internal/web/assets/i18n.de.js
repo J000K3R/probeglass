@@ -168,7 +168,8 @@ export const de = {
   'widgets.reset': 'Auf den Standardkopf zurücksetzen',
 
   'empty.title': 'Noch keine Sensoren',
-  'empty.body': 'Lege deinen ersten Sensor an, um mit der Überwachung zu beginnen.',
+  'empty.body': 'Lege deinen ersten Sensor an, um mit der Überwachung zu beginnen. Unsicher, womit anfangen? Die Live-Demo zeigt ein Dashboard mit einem Sensor jedes Typs.',
+  'empty.demo': 'Live-Demo ansehen',
 
   'sensor.new': 'Neuer Sensor',
   'sensor.edit': 'Sensor bearbeiten',

@@ -679,9 +679,18 @@ func buildBinary(t *testing.T) string {
 	return out
 }
 
+// startServer starts a daemon over a fresh data directory that holds the four
+// starter sensors. A real fresh installation starts empty; most tests want a
+// small dashboard with a known past to work against, which is what these are.
+// startEmptyServer is the installation exactly as a new user gets it.
 func startServer(t *testing.T, bin string) string {
 	t.Helper()
-	return startServerIn(t, bin, t.TempDir())
+	return startServerWith(t, bin, t.TempDir(), true)
+}
+
+func startEmptyServer(t *testing.T, bin string) string {
+	t.Helper()
+	return startServerWith(t, bin, t.TempDir(), false)
 }
 
 // startServerIn is startServer over a data directory the caller chose.
@@ -691,9 +700,23 @@ func startServer(t *testing.T, bin string) string {
 // while the first one holds the file.
 func startServerIn(t *testing.T, bin, data string) string {
 	t.Helper()
+	return startServerWith(t, bin, data, false)
+}
+
+func startServerWith(t *testing.T, bin, data string, starter bool) string {
+	t.Helper()
 
 	port := freePort(t)
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+
+	if starter {
+		seed := exec.Command(bin, "seed", "--starter",
+			"--listen", fmt.Sprintf("127.0.0.1:%d", port),
+			"--data", data)
+		if out, err := seed.CombinedOutput(); err != nil {
+			t.Fatalf("seed the starter sensors: %v\n%s", err, out)
+		}
+	}
 
 	cmd := exec.Command(bin, "serve",
 		"--listen", fmt.Sprintf("127.0.0.1:%d", port),

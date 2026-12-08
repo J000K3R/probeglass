@@ -1139,9 +1139,9 @@ func startFromAnEmptyDashboard(t *testing.T, ctx context.Context, dir string, na
 			openSettingsCategory("monitor"),
 			chromedp.WaitVisible(`#examples-panel [data-action="drop-examples"]`),
 			chromedp.Click(`#examples-panel [data-action="drop-examples"]`),
-			// The panel stays and offers the data back. That is the state the
-			// removal leaves behind, and it is what says the request has returned.
-			chromedp.WaitVisible(`#examples-panel [data-action="restore-examples"]`),
+			// The panel goes together with the data. That is the state the removal
+			// leaves behind, and it is what says the request has returned.
+			chromedp.WaitNotPresent(`#examples-panel`),
 		)
 	})
 	if err != nil {

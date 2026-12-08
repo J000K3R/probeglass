@@ -9,263 +9,33 @@ import (
 	"testing"
 	"time"
 
-	"github.com/j000k3r/probeglass/internal/config"
-	"github.com/j000k3r/probeglass/internal/demo"
 	"github.com/j000k3r/probeglass/internal/doctor"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/store"
 )
 
 // ---------------------------------------------------------------------------
-// example sensors
+// a fresh installation
 // ---------------------------------------------------------------------------
 
-// A fresh dashboard must not be an empty grid: the four examples are what show a
-// first-time user what the product does, and one of them points at ProbeGlass
-// itself so that there is always something green to look at.
-func TestSetupCreatesExampleSensors(t *testing.T) {
+// A fresh installation starts empty: sample data that has to be cleared away
+// before the real work begins was more in the way than it helped, and the
+// online demo now shows what a filled dashboard looks like.
+func TestSetupLeavesTheDashboardEmpty(t *testing.T) {
 	h := newHarness(t)
-	h.setup()
-
-	sensors := h.listSensors()
-
-	if len(sensors) != 4 {
-		t.Fatalf("a fresh installation has %d sensors, want 4 examples (%v)", len(sensors), sensorNames(sensors))
-	}
-	byName := map[string]model.Sensor{}
-	for _, s := range sensors {
-		byName[s.Name] = s
-		if s.Group != "Examples" {
-			t.Errorf("sensor %q: group = %q, want Examples", s.Name, s.Group)
-		}
-		// Nobody is alerted by a default. A first run that fires a real message
-		// into a chat room before anything has been configured is not a helpful
-		// default.
-		if len(s.Channels) != 0 {
-			t.Errorf("sensor %q is attached to %d channels, want none", s.Name, len(s.Channels))
-		}
-		if !s.Enabled {
-			t.Errorf("sensor %q is disabled, want it running", s.Name)
-		}
-	}
-
-	// The four double as a tour of what can be monitored, so each type is
-	// represented.
-	for _, want := range []model.SensorType{model.SensorHTTP, model.SensorPing, model.SensorDNS} {
-		found := false
-		for _, s := range sensors {
-			if s.Type == want {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("no example sensor of type %q", want)
-		}
-	}
-
-	self, ok := byName["This dashboard (example)"]
-	if !ok {
-		t.Fatalf("the self-monitoring example is missing; got %v", sensorNames(sensors))
-	}
-	want := "http://" + config.DialAddr(h.server.cfg.Listen) + "/healthz"
-	if self.Target != want {
-		t.Errorf("the self-monitoring example points at %q, want %q", self.Target, want)
-	}
-}
-
-// TestSetupCreatesTheExamplePlaces covers the map, which was the one screen a fresh
-// installation had nothing at all to say about: the four examples stood nowhere, so
-// the world view came up empty behind the button that draws it. They stand on places
-// now, with real coordinates on both, because a pin in the Gulf of Guinea is what a
-// missing coordinate pair would look like.
-//
-// The count is the places the examples actually stand on and not everything the demo
-// data set knows about. The difference is a pin with nothing on it on the first map
-// anybody looks at, which is why the setup screen makes only the two it needs.
-func TestSetupCreatesTheExamplePlaces(t *testing.T) {
-	h := newHarness(t)
-	h.setup()
-
-	dial := config.DialAddr(h.server.cfg.Listen)
-	wantPlaces := exampleSiteNames(dial)
-
-	sites := h.listSites()
-	if len(sites) != len(wantPlaces) {
-		t.Fatalf("a fresh installation has %d place(s), want %d (%v)",
-			len(sites), len(wantPlaces), siteNames(sites))
-	}
-	byName := map[string]model.Site{}
-	for _, s := range sites {
-		byName[s.Name] = s
-		if !s.Placed() {
-			t.Errorf("place %q has no coordinates, so the map cannot draw it", s.Name)
-		}
-		if s.Origin != model.OriginExample {
-			t.Errorf("place %q: origin = %q, want the example marker, or the "+
-				"button that removes the example data would leave it behind",
-				s.Name, s.Origin)
-		}
-	}
-
-	// Every example sensor stands on one of them. A sensor with no site is the state
-	// this test exists to have left behind.
-	for _, s := range h.listSensors() {
-		if s.Site == "" {
-			t.Errorf("example sensor %q stands on no place", s.Name)
-			continue
-		}
-		if _, ok := byName[s.Site]; !ok {
-			t.Errorf("example sensor %q names the place %q, which is not one of %v",
-				s.Name, s.Site, siteNames(sites))
-		}
-	}
-
-	// The two local examples on the local place and the two remote ones on the
-	// remote one: the pins are meant to be where their sensors are.
-	for name, want := range map[string]model.SiteKind{
-		"This dashboard (example)":   model.SiteLocal,
-		"Internet gateway (example)": model.SiteLocal,
-		"Public DNS (example)":       model.SiteExternal,
-		"Example website (example)":  model.SiteExternal,
-	} {
-		found := false
-		for _, s := range h.listSensors() {
-			if s.Name != name {
-				continue
-			}
-			found = true
-			if got := byName[s.Site].Kind; got != want {
-				t.Errorf("sensor %q is on the %s place %q, want a %s one",
-					name, got, s.Site, want)
-			}
-		}
-		if !found {
-			t.Errorf("no example sensor named %q", name)
-		}
-	}
-}
-
-// siteNames is the places of a list, for a failure message.
-func siteNames(sites []model.Site) []string {
-	out := make([]string, 0, len(sites))
-	for _, s := range sites {
-		out = append(out, s.Name)
-	}
-	return out
-}
-
-// Reaching /api/setup more than once must not multiply the examples.
-func TestExampleSensorsAreCreatedOnce(t *testing.T) {
-	h := newHarness(t)
-	h.setup()
-
-	// A second setup is refused, and the examples must not be doubled by the
-	// attempt either.
 	resp := h.do(http.MethodPost, "/api/setup",
-		map[string]string{"username": "someone-else", "password": "homelab123"}, nil)
+		map[string]string{"username": testUser, "password": testPassword}, nil)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusConflict {
-		t.Fatalf("second setup: status = %d, want 409", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("setup returned %d", resp.StatusCode)
 	}
 
-	if n := len(h.listSensors()); n != 4 {
-		t.Fatalf("after a second setup there are %d sensors, want still 4", n)
-	}
-}
-
-// TestSetupLeavesAWeekOfHistoryBehind is the first-run dashboard, which is the one
-// somebody sees before they have trusted the product with anything.
-//
-// It used to be an empty grid twice over. The examples arrived with no history at
-// all, so there was no curve, no uptime column and nothing to look at; and the setup
-// screen never told the already-running scheduler that they existed, so nothing ever
-// probed them either and all four sat on "Pending" until the container was restarted.
-// Both halves are checked here, because either one on its own leaves the dashboard
-// blank.
-func TestSetupLeavesAWeekOfHistoryBehind(t *testing.T) {
-	h := newHarness(t)
-	h.setup()
-	ctx := context.Background()
-
-	// A week of probes per sensor, one fewer than the window would hold — the writer
-	// leaves the retention boundary alone. The count is derived from the constants
-	// rather than written down here, because the week and the spacing are the
-	// dataset's to choose.
-	const examples = 4
-	perSensor := int(time.Duration(exampleDays)*24*time.Hour/demo.Spacing) - 1
-	counts, err := h.store.CountExampleData(ctx)
+	list, err := h.server.store.ListSensors(context.Background())
 	if err != nil {
-		t.Fatalf("count the example data: %v", err)
+		t.Fatal(err)
 	}
-	if counts.Sensors != examples {
-		t.Fatalf("the setup screen wrote %d example sensor(s), want %d",
-			counts.Sensors, examples)
-	}
-	if want := examples * perSensor; counts.Results != want {
-		t.Errorf("the examples carry %d probe result(s), want %d — a week each",
-			counts.Results, want)
-	}
-	if counts.Incidents == 0 {
-		t.Error("no incident was invented, so the uptime bars have no outage in them " +
-			"and the incident log is empty on a dashboard that is meant to show both")
-	}
-
-	// The scheduler is the other half. A snapshot per sensor is what the sensor list
-	// reads, and the status is what a person sees.
-	snaps := h.server.sched.Snapshots()
-	want := map[string]model.Status{
-		"This dashboard (example)":   model.StatusUp,
-		"Internet gateway (example)": model.StatusWarn,
-		"Public DNS (example)":       model.StatusUp,
-		"Example website (example)":  model.StatusUp,
-	}
-	for _, c := range h.listSensors() {
-		snap, ok := snaps[c.ID]
-		if !ok {
-			t.Errorf("the scheduler knows nothing about %q, so the dashboard shows it "+
-				"as pending and nothing ever probes it", c.Name)
-			continue
-		}
-		if snap.Status != want[c.Name] {
-			t.Errorf("%q reads %q, want %q", c.Name, snap.Status, want[c.Name])
-		}
-	}
-}
-
-// An installation driven from a YAML file is a deliberate one, and rows added
-// behind its back would not be reconciled away on the next start.
-func TestExampleSensorsAreSkippedWhenTheFileDeclaresSensors(t *testing.T) {
-	h := newHarness(t)
-	h.server.cfg.Sensors = []config.SensorSpec{
-		{Name: "From YAML", Type: "http", Target: "https://example.org"},
-	}
-	h.setup()
-
-	if n := len(h.listSensors()); n != 0 {
-		t.Fatalf("a YAML-driven installation got %d example sensors, want none", n)
-	}
-}
-
-// An installation that already holds sensors keeps them: the examples are for a
-// database that has nothing in it.
-func TestExampleSensorsAreSkippedWhenSensorsExist(t *testing.T) {
-	h := newHarness(t)
-	ctx := context.Background()
-	existing := model.Sensor{
-		Name: "Already there", Type: model.SensorHTTP, Target: "https://example.org",
-		Interval: 60, Timeout: 10, Retries: 1, Enabled: true,
-	}
-	store.NormaliseSensor(&existing)
-	if err := h.store.CreateSensor(ctx, &existing); err != nil {
-		t.Fatalf("create sensor: %v", err)
-	}
-
-	h.setup()
-
-	sensors := h.listSensors()
-	if len(sensors) != 1 || sensors[0].Name != "Already there" {
-		t.Fatalf("got %v, want the pre-existing sensor alone", sensorNames(sensors))
+	if len(list) != 0 {
+		t.Errorf("setup created %d sensor(s), want none", len(list))
 	}
 }
 
@@ -651,6 +421,7 @@ func (h *harness) setupWith(body map[string]string) {
 	if h.cookie == nil {
 		h.t.Fatal("setup did not set a session cookie")
 	}
+	h.seedExamples()
 }
 
 func sensorNames(sensors []model.Sensor) []string {

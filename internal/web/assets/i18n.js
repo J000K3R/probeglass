@@ -167,7 +167,8 @@ const en = {
   'widgets.reset': 'Reset to the default header',
 
   'empty.title': 'No sensors yet',
-  'empty.body': 'Add your first sensor to start monitoring.',
+  'empty.body': 'Add your first sensor to start monitoring. Not sure where to begin? The live demo shows a dashboard with one sensor of every type.',
+  'empty.demo': 'See the live demo',
 
   'sensor.new': 'New sensor',
   'sensor.edit': 'Edit sensor',

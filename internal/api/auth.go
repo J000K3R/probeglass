@@ -839,12 +839,6 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("could not store the interface mode", "error", err)
 		}
 	}
-	if n, err := s.createExampleSensors(ctx, exampleDialAddr(s.cfg)); err != nil {
-		s.log.Error("could not create the example sensors", "error", err, "created", n)
-	} else if n > 0 {
-		s.log.Info("created example sensors", "count", n)
-	}
-
 	s.setSessionCookie(w, r, u.ID, u.TokenEpoch, time.Now().Add(sessionTTL))
 	s.log.Info("first user account created", "username", u.Username)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

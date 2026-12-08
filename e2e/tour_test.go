@@ -418,11 +418,9 @@ func TestTheTourTellsTheTruthAboutSampleData(t *testing.T) {
 			openSettingsCategory("monitor"),
 			chromedp.WaitVisible(`#examples-panel`),
 			chromedp.Click(`#examples-panel [data-action="drop-examples"]`),
-			// The panel stays after the removal now, because it is also the way
-			// back. What is waited for is the delete button going, and the button
-			// that loads the example data again taking its place.
-			chromedp.WaitVisible(`#examples-panel [data-action="restore-examples"]`),
-			chromedp.WaitNotPresent(`#examples-panel [data-action="drop-examples"]`),
+			// The panel goes together with the data, which is what says the
+			// request has returned.
+			chromedp.WaitNotPresent(`#examples-panel`),
 			// One sensor of the person's own. Created through the API because the
 			// form is a page of its own and has nothing to do with the question
 			// asked here: the tour has a card to take apart that is not an example,

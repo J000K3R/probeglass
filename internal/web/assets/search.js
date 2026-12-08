@@ -44,7 +44,6 @@ const SETTINGS_PANELS = [
   ['maintenance', 'monitor', 'windows.title'],
   ['sites', 'monitor', 'sites.title'],
   ['map', 'look', 'settings.map'],
-  ['examples', 'monitor', 'examples.title'],
   ['access', 'access', 'settings.security'],
   ['users', 'access', 'users.title'],
   ['backup', 'backup', 'settings.backup'],

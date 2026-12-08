@@ -25,6 +25,8 @@
 
   <b>Website:</b> <a href="https://j000k3r.github.io/probeglass-website/">j000k3r.github.io/probeglass-website</a> — what it does, with pictures ·
 
+  <b>Live demo:</b> <a href="https://j000k3r.github.io/probeglass-website/demo.html">j000k3r.github.io/probeglass-website/demo.html</a> — the real dashboard in your browser, with one sensor of every type ·
+
   
   <b>Documentation:</b> <a href="https://j000k3r.github.io/probeglass-docs/">j000k3r.github.io/probeglass-docs</a> — installation, configuration, the sensor and channel references, the HTTP API, and troubleshooting
 
@@ -38,8 +40,9 @@ ask during an outage: *what is down, since when, and how often has it happened?*
 
 ## What it looks like
 
-Every picture below is the real dashboard, filled with the sample data the setup
-wizard creates for you — not a mock-up.
+Every picture below is the real dashboard, filled with demo data — not a mock-up.
+To click through it yourself, open the
+[live demo](https://j000k3r.github.io/probeglass-website/demo.html).
 
 <a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" alt="The dashboard: a sentence at the top saying two sensors are down, the uptime, latency and probe figures beside it, every sensor drawn as a lamp in a rack by site, and below them the sensor cards in groups, each with its target, a sparkline and its uptime over 24 hours, 7 days and 30 days." width="100%"></a>
 
@@ -228,12 +231,10 @@ frontend pipeline to keep alive.
   need and folds the rest; it never disables anything, so a sensor keeps probing
   at the interval it had. Every field carries a `?` that opens one sentence about
   what it is for and one example, instead of a paragraph under the form.
-- **Not empty on day one** — setup creates four example sensors (this dashboard, a
-  gateway, a public resolver, a public website), attached to no channel, so there
-  is something to look at before you have configured anything: they arrive with a
-  week of history, an outage to explain, and one of them reading **Flaky**,
-  which is what the dashboard looks like once it is doing its job. They are marked
-  as examples and can be removed in one click from Settings.
+- **A clean start** — a fresh installation starts with an empty dashboard and
+  a link to the [live demo](https://j000k3r.github.io/probeglass-website/demo.html),
+  which shows one sensor of every type with a week of history. Nothing invented
+  has to be cleared away before your own sensors go in.
 - **Troubleshooting built in** — `probeglass doctor` on the command line, and
   the same checks in the dashboard under Settings → Diagnostics, with the
   `docker exec` command to run it yourself.
@@ -316,8 +317,8 @@ docker run --rm -p 8080:8080 -v probeglass-demo:/data \
   ghcr.io/j000k3r/probeglass:0.5.0 serve --listen :8080
 ```
 
-The demo set brings invented sensors of several types, a week of plausible
-history with outages in it, and **no** alert channels — a seeded install never
+The demo set brings one invented sensor of every type plus a few templates, a
+week of plausible history with outages in it, and **no** alert channels — a seeded install never
 sends you anything, which is the right default for something you are only
 looking at. Delete the volume when you are done.
 

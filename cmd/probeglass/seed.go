@@ -14,26 +14,29 @@ import (
 // seed fills the database with demo data. It exists so the dashboard can be
 // looked at without waiting a week for history to accumulate.
 //
-// The dataset and the generator live in internal/demo, because the button in
-// Settings that puts the example data back writes the same ones. This file is
-// only the shell around them: the flags, a store, and a sentence.
+// The datasets and the generator live in internal/demo, because the demo
+// generator and the tests write the same ones. This file is only the shell
+// around them: the flags, a store, and a sentence. --starter writes the four
+// small sensors the end-to-end tests start from.
 func seed(args []string) error {
 	fs := flag.NewFlagSet("seed", flag.ContinueOnError)
 	demoFlag := fs.Bool("demo", false, "create demo sensors with synthetic history")
+	starterFlag := fs.Bool("starter", false, "create the four small starter sensors (used by the tests)")
+	listen := fs.String("listen", "", "address the daemon will listen on, for the starter sensor that watches it")
 	days := fs.Int("days", 7, "how many days of history to synthesise")
 	configPath := fs.String("config", "", "path to the YAML configuration file")
 	dataDir := fs.String("data", "", "directory holding the database")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if !*demoFlag {
-		return fmt.Errorf("only \"seed --demo\" is supported: refusing to guess what to insert")
+	if *demoFlag == *starterFlag {
+		return fmt.Errorf("choose one of \"seed --demo\" or \"seed --starter\": refusing to guess what to insert")
 	}
 	if *days < 1 || *days > 365 {
 		return fmt.Errorf("days must be between 1 and 365")
 	}
 
-	cfg, err := config.Load(*configPath, config.Overrides{DataDir: *dataDir})
+	cfg, err := config.Load(*configPath, config.Overrides{DataDir: *dataDir, Listen: *listen})
 	if err != nil {
 		return err
 	}
@@ -55,6 +58,16 @@ func seed(args []string) error {
 	}
 	defer st.Close()
 	st.SetRetention(cfg.Retention.Raw.D(), cfg.Retention.Hourly.D())
+
+	if *starterFlag {
+		n, err := demo.SeedStarter(context.Background(), st, config.DialAddr(cfg.Listen), nil)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("seeded %d starter sensor(s)\n", n)
+		fmt.Printf("database: %s\n", cfg.DBPath)
+		return nil
+	}
 
 	res, err := demo.Seed(context.Background(), st, *days)
 	if err != nil {

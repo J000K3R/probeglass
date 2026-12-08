@@ -2495,6 +2495,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .empty h2 { font-size: var(--text-2); font-weight: 600; }
 .empty p { max-width: 54ch; color: var(--text-dim); font-size: var(--text-4); line-height: 1.5; }
 .empty .btn { margin-top: var(--sp-1); }
+.empty-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: center; }
 
 /* The same box inside a panel, a dialog or a grid cell: it stands among other
    panels there, so it is framed like one and does not need the room a whole page

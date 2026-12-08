@@ -57,6 +57,7 @@ import (
 	"github.com/j000k3r/probeglass/internal/demo"
 	"github.com/j000k3r/probeglass/internal/event"
 
+	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/notify"
 	"github.com/j000k3r/probeglass/internal/scheduler"
 	"github.com/j000k3r/probeglass/internal/store"
@@ -124,6 +125,26 @@ func run() error {
 	fmt.Printf("seeded %d sensor(s), %d probe(s), %d site(s)\n",
 		seeded.Sensors, seeded.Samples, seeded.Sites)
 
+	// The dataset pauses the sensors whose targets sit on somebody's own network,
+	// because `seed --demo` on a real installation would otherwise probe addresses
+	// that are not there. The recording probes nothing, so here every sensor is
+	// switched on and shows the status its invented history ends in: the demo is
+	// where people look at what each type looks like, and a wall of grey "paused"
+	// cards shows them nothing.
+	all, err := st.ListSensors(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range all {
+		if all[i].Enabled {
+			continue
+		}
+		all[i].Enabled = true
+		if err := st.UpdateSensor(ctx, &all[i]); err != nil {
+			return fmt.Errorf("switch on %q: %w", all[i].Name, err)
+		}
+	}
+
 	// The demo is a folder of static files, and an uploaded icon is drawn with
 	// <img src="/api/icons/7"> — a route only a server can answer. Recording the
 	// drawing each uploaded example stands for keeps the demo from showing broken
@@ -156,6 +177,7 @@ func run() error {
 	sched.Stop()
 
 	server, err := api.New(ctx, api.Options{
+		UPSReader:  demo.UPSVars,
 		Config:     cfg,
 		Store:      st,
 		Scheduler:  sched,
@@ -434,10 +456,21 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 	}
 	for _, s := range sensors {
 		id := fmt.Sprintf("%d", s.ID)
-		for _, raw := range []string{
+		extra := []string{}
+		switch s.Type {
+		case model.SensorDuplicati:
+			// The window asks for 60 runs, the card for 20 after a probe.
+			extra = append(extra, "/api/sensors/"+id+"/duplicati?runs=60", "/api/sensors/"+id+"/duplicati?runs=20")
+		case model.SensorNUT:
+			extra = append(extra, "/api/sensors/"+id+"/ups")
+			for _, rng := range ranges {
+				extra = append(extra, "/api/sensors/"+id+"/metrics?range="+rng)
+			}
+		}
+		for _, raw := range append([]string{
 			"/api/sensors/" + id,
 			"/api/sensors/" + id + "/results?limit=40",
-		} {
+		}, extra...) {
 			if err := r.get(ctx, raw); err != nil {
 				return err
 			}
