@@ -245,12 +245,22 @@ promises; the ordering is what the design already supports cheaply.
 - [x] **E-mail alerts and a weekly report.** SMTP as a channel, and a weekly
   summary of uptime, outages and backups to the channels you pick.
 
-## Next — 0.6.0
+## Done — 0.6.0, sensors that say what they measured
+
+- [x] **Metrics for more sensors.** SNMP and JSON values with their units, on the
+  card and as curves with their alarm limits; toner levels as a percentage.
+- [x] **APC UPS like NUT.** One check reads the PowerNet MIB and fills the UPS
+  window.
+- [x] **Which containers have an update**, with versions, in the sensor's window.
+- [x] **Messages that read**: versions and health texts from the applications,
+  no repeated latency.
+- [x] **A smarter network scan**: names, HTTPS detection, the applications' own
+  checks.
+
+## Next — 0.7.0
 
 - [ ] **A MOS sensor.** Array, disks, temperatures and SMART from the MOS API,
   with charts like the UPS.
-- [ ] **Metrics for more sensors.** SNMP values and ink levels as curves, on the
-  per-probe metrics the UPS sensor introduced.
 - [ ] **A speed test sensor.** Download, upload and ping over time.
 
 ## Later
