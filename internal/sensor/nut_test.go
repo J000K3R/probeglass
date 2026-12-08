@@ -138,3 +138,22 @@ func TestNUTValidateAndFields(t *testing.T) {
 		t.Errorf("fields = %q", got)
 	}
 }
+
+func TestNUTMetrics(t *testing.T) {
+	addr := fakeUPSD(t, map[string]string{
+		"ups.status": "OB DISCHRG", "battery.charge": "80", "battery.runtime": "1200",
+		"ups.load": "20", "ups.realpower.nominal": "1000", "input.voltage": "0",
+		"ups.temperature": "25.0",
+	}, false)
+	out := NUTProber{}.Run(context.Background(), nutSensor(addr, model.Options{"ignore_on_battery": true}))
+	m := out.Metrics
+	want := map[string]float64{"charge": 80, "runtime": 1200, "load": 20, "realpower": 200, "input_v": 0, "temp": 25, "on_battery": 1}
+	for k, v := range want {
+		if got, ok := m[k]; !ok || got != v {
+			t.Errorf("metric %s = %v (%v), want %v", k, got, ok, v)
+		}
+	}
+	if _, ok := m["output_v"]; ok {
+		t.Error("a variable the UPS does not report must not become a metric")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -306,11 +307,75 @@ func judgeNUT(ups string, v map[string]string, latency time.Duration, minCharge,
 	if hasCharge {
 		code = int(charge)
 	}
+	metrics := nutMetrics(v)
 	if len(problems) > 0 {
 		msg := fmt.Sprintf("%s: %s (%s)", name, strings.Join(problems, ", "), summary)
-		return Outcome{Success: false, Latency: latency, StatusCode: code, Message: msg, Err: errors.New(problems[0])}
+		return Outcome{Success: false, Latency: latency, StatusCode: code, Message: msg, Err: errors.New(problems[0]), Metrics: metrics}
 	}
-	return Outcome{Success: true, Latency: latency, StatusCode: code, Message: name + ": " + summary}
+	return Outcome{Success: true, Latency: latency, StatusCode: code, Message: name + ": " + summary, Metrics: metrics}
+}
+
+// nutMetricVars maps the NUT variables worth charting to the short names the
+// results store them under. Not every UPS reports every one; a missing variable
+// is simply not stored.
+var nutMetricVars = map[string]string{
+	"battery.charge":      "charge",
+	"battery.runtime":     "runtime",
+	"battery.voltage":     "battery_v",
+	"ups.load":            "load",
+	"ups.realpower":       "realpower",
+	"ups.power":           "power",
+	"ups.temperature":     "temp",
+	"input.voltage":       "input_v",
+	"input.frequency":     "input_hz",
+	"output.voltage":      "output_v",
+	"output.current":      "output_a",
+	"output.frequency":    "output_hz",
+	"battery.temperature": "battery_temp",
+}
+
+// nutMetrics picks the chartable numbers out of a UPS's variables. On mains
+// flags are stored too (1 = on battery), so a chart can shade a power cut.
+func nutMetrics(v map[string]string) map[string]float64 {
+	out := map[string]float64{}
+	for nutName, short := range nutMetricVars {
+		if f, ok := nutNum(v[nutName]); ok {
+			out[short] = f
+		}
+	}
+	// A UPS that reports only the nominal power and the load in percent still
+	// gives the watts away.
+	if _, ok := out["realpower"]; !ok {
+		if nominal, ok := nutNum(v["ups.realpower.nominal"]); ok {
+			if load, ok := out["load"]; ok {
+				out["realpower"] = math.Round(nominal * load / 100)
+			}
+		}
+	}
+	status := strings.Fields(strings.ToUpper(v["ups.status"]))
+	if len(status) > 0 {
+		out["on_battery"] = 0
+		for _, f := range status {
+			if f == "OB" {
+				out["on_battery"] = 1
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// ReadNUT reads every variable a NUT sensor's UPS reports, for the sensor's
+// detail window. It returns the UPS name it ended up asking about.
+func ReadNUT(ctx context.Context, c model.Sensor) (string, map[string]string, error) {
+	ups, addr, err := nutTarget(c)
+	if err != nil {
+		return "", nil, err
+	}
+	vars, ups, err := nutRead(ctx, addr, ups, c.Options.Str("nut_user", ""), c.Options.Str("nut_password", ""))
+	return ups, vars, err
 }
 
 func nutNum(s string) (float64, bool) {

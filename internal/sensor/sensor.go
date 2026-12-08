@@ -33,6 +33,9 @@ type Outcome struct {
 	// Duplicati is what a Duplicati sensor read about the server's backup jobs,
 	// whether or not they are all in order. Nil when the server could not be read.
 	Duplicati *DuplicatiReport
+	// Metrics are numbers the probe read besides its latency, stored with the
+	// result and charted in the sensor's window (a UPS's charge, load, voltages).
+	Metrics map[string]float64
 }
 
 // Failed reports whether the probe failed.

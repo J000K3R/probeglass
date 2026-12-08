@@ -481,6 +481,8 @@ viewer, because they are nobody else's business.
 | `GET` | `/api/sensors/{id}/uptime` | uptime and response-time statistics |
 | `GET` | `/api/sensors/{id}/incidents` | outage history for one sensor |
 | `GET` | `/api/sensors/{id}/duplicati` | a Duplicati sensor's backup jobs and their recent runs |
+| `GET` | `/api/sensors/{id}/ups` | everything a UPS (NUT) sensor's UPS reports, read live |
+| `GET` | `/api/sensors/{id}/metrics?range=24h` | the numbers a sensor stores besides latency (a UPS's charge, load, voltages), averaged into buckets |
 | `GET` | `/api/report` | the weekly report's schedule and the outcome of the last one (admin) |
 | `PUT` | `/api/report` | save the weekly report's schedule and channels (admin) |
 | `POST` | `/api/report/send` | send the weekly report now (admin) |

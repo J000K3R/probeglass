@@ -661,6 +661,10 @@ type Result struct {
 	StatusCode int       `json:"status_code,omitempty"`
 	Message    string    `json:"message,omitempty"`
 
+	// Metrics are the numbers a probe read besides its latency, by name: a UPS's
+	// battery charge, runtime and load, for one. Empty for most sensor types.
+	Metrics map[string]float64 `json:"metrics,omitempty"`
+
 	// Excused marks a probe that was somebody else's fault: it landed inside a
 	// maintenance window, or the sensor sits behind a parent that was down. It is
 	// what keeps the probe out of the uptime figure, and it is recorded rather than
@@ -875,6 +879,17 @@ type StatusView struct {
 	// BackupJobs is set for a Duplicati sensor: one line per backup job, which
 	// the card draws in place of the probe heartbeat.
 	BackupJobs []BackupJobBeat `json:"backup_jobs,omitempty"`
+
+	// Metrics are the numbers the last probe read besides its latency (see
+	// Result.Metrics). A UPS card draws its charge, runtime and load from them.
+	Metrics map[string]float64 `json:"metrics,omitempty"`
+}
+
+// MetricPoint is one bucket of a sensor's metrics over time: the average of
+// each metric across the probes that fell into the bucket.
+type MetricPoint struct {
+	TS     time.Time          `json:"ts"`
+	Values map[string]float64 `json:"values"`
 }
 
 // Summary is the aggregate header shown above the dashboard grid.

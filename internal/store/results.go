@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -68,10 +70,10 @@ func (s *Store) InsertResult(ctx context.Context, r *model.Result) error {
 // insertResult is the shared implementation behind InsertResult and Tx.
 func insertResult(ctx context.Context, ex execer, r *model.Result) error {
 	res, err := ex.ExecContext(ctx, `
-		INSERT INTO results (sensor_id, ts, ok, latency_ms, status_code, message, excused)
-		VALUES (?,?,?,?,?,?,?)`,
+		INSERT INTO results (sensor_id, ts, ok, latency_ms, status_code, message, excused, metrics)
+		VALUES (?,?,?,?,?,?,?,?)`,
 		r.SensorID, fmtTime(r.TS), boolInt(r.Success), r.LatencyMS, r.StatusCode, r.Message,
-		boolInt(r.Excused))
+		boolInt(r.Excused), encodeMetrics(r.Metrics))
 	if err != nil {
 		return err
 	}
@@ -79,7 +81,31 @@ func insertResult(ctx context.Context, ex execer, r *model.Result) error {
 	return nil
 }
 
-const resultColumns = `id, sensor_id, ts, ok, latency_ms, status_code, message, excused`
+const resultColumns = `id, sensor_id, ts, ok, latency_ms, status_code, message, excused, metrics`
+
+// encodeMetrics stores a metrics map as JSON, and no metrics as an empty string.
+func encodeMetrics(m map[string]float64) string {
+	if len(m) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// decodeMetrics is encodeMetrics backwards; a value it cannot read is no metrics.
+func decodeMetrics(raw string) map[string]float64 {
+	if raw == "" {
+		return nil
+	}
+	var m map[string]float64
+	if json.Unmarshal([]byte(raw), &m) != nil || len(m) == 0 {
+		return nil
+	}
+	return m
+}
 
 func scanResult(sc rowScanner) (model.Result, error) {
 	var (
@@ -88,14 +114,16 @@ func scanResult(sc rowScanner) (model.Result, error) {
 		ok      int
 		code    int
 		excused int
+		metrics string
 	)
-	if err := sc.Scan(&r.ID, &r.SensorID, &ts, &ok, &r.LatencyMS, &code, &r.Message, &excused); err != nil {
+	if err := sc.Scan(&r.ID, &r.SensorID, &ts, &ok, &r.LatencyMS, &code, &r.Message, &excused, &metrics); err != nil {
 		return r, err
 	}
 	r.TS = parseTime(ts)
 	r.Success = ok != 0
 	r.StatusCode = code
 	r.Excused = excused != 0
+	r.Metrics = decodeMetrics(metrics)
 	return r, nil
 }
 
@@ -733,4 +761,75 @@ func (s *Store) DataSpan(ctx context.Context) (oldest, newest time.Time, err err
 		newest = parseTime(n.String)
 	}
 	return oldest, newest, nil
+}
+
+// MetricSeries returns a sensor's metrics between from and to, averaged into at
+// most buckets points, oldest first. Only raw results carry metrics, so the
+// series reaches back no further than raw retention; buckets without a probe
+// are left out.
+func (s *Store) MetricSeries(ctx context.Context, sensorID int64, from, to time.Time, buckets int) ([]model.MetricPoint, error) {
+	if buckets <= 0 {
+		buckets = 300
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT ts, metrics FROM results
+		WHERE sensor_id = ? AND ts >= ? AND ts <= ? AND metrics != ''
+		ORDER BY ts`, sensorID, fmtTime(from), fmtTime(to))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	span := to.Sub(from)
+	if span <= 0 {
+		span = time.Hour
+	}
+	width := span / time.Duration(buckets)
+	if width < time.Second {
+		width = time.Second
+	}
+	type acc struct {
+		sum map[string]float64
+		n   map[string]int
+	}
+	byBucket := map[int64]*acc{}
+	var order []int64
+	for rows.Next() {
+		var ts, raw string
+		if err := rows.Scan(&ts, &raw); err != nil {
+			return nil, err
+		}
+		m := decodeMetrics(raw)
+		if m == nil {
+			continue
+		}
+		at := parseTime(ts)
+		key := int64(at.Sub(from) / width)
+		a := byBucket[key]
+		if a == nil {
+			a = &acc{sum: map[string]float64{}, n: map[string]int{}}
+			byBucket[key] = a
+			order = append(order, key)
+		}
+		for k, v := range m {
+			a.sum[k] += v
+			a.n[k]++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]model.MetricPoint, 0, len(order))
+	for _, key := range order {
+		a := byBucket[key]
+		vals := make(map[string]float64, len(a.sum))
+		for k, sum := range a.sum {
+			vals[k] = math.Round(sum/float64(a.n[k])*100) / 100
+		}
+		out = append(out, model.MetricPoint{
+			TS:     from.Add(time.Duration(key)*width + width/2).UTC(),
+			Values: vals,
+		})
+	}
+	return out, nil
 }

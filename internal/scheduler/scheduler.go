@@ -511,6 +511,7 @@ func (s *Scheduler) execute(ctx context.Context, c model.Sensor) {
 		LatencyMS:  round2(float64(latency.Microseconds()) / 1000),
 		StatusCode: out.StatusCode,
 		Message:    out.Message,
+		Metrics:    out.Metrics,
 	}
 	// Marked here, at the only moment that knows both the sensor and the clock, and
 	// before the row is written: the marker is what keeps this sample out of the
@@ -863,6 +864,7 @@ func (s *Scheduler) ProbeNow(ctx context.Context, sensorID int64) (model.Result,
 		LatencyMS:  round2(float64(latency.Microseconds()) / 1000),
 		StatusCode: out.StatusCode,
 		Message:    out.Message,
+		Metrics:    out.Metrics,
 	}
 	// Marked here, at the only moment that knows both the sensor and the clock, and
 	// before the row is written: the marker is what keeps this sample out of the

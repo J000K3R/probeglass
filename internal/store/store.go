@@ -902,6 +902,16 @@ ALTER TABLE duplicati_runs ADD COLUMN messages TEXT NOT NULL DEFAULT '';
 DELETE FROM duplicati_runs;
 `,
 	},
+	{
+		version: 19,
+		name:    "result-metrics",
+		sql: `
+-- The numbers a probe read besides its latency, as a JSON object: a UPS's
+-- charge, runtime, load and voltages. Raw rows only; the rollups keep latency
+-- and uptime, and a metric chart reaches back as far as the raw rows do.
+ALTER TABLE results ADD COLUMN metrics TEXT NOT NULL DEFAULT '';
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

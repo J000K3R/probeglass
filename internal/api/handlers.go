@@ -380,6 +380,7 @@ func (s *Server) statusViews(ctx context.Context, sensors []model.Sensor) ([]mod
 				v.LatencyMS = st.LastResult.LatencyMS
 				v.StatusCode = st.LastResult.StatusCode
 				v.Message = st.LastResult.Message
+				v.Metrics = st.LastResult.Metrics
 			}
 		}
 		if !c.Enabled {

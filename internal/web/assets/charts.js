@@ -374,6 +374,175 @@ export function latencyChart(points, { width = 720, height = 190, emptyText = t(
 }
 
 // ---------------------------------------------------------------------------
+// metric chart — several measured quantities over time
+// ---------------------------------------------------------------------------
+
+/**
+ * Draw one or more metrics over a window, one line each.
+ *
+ * `points` are `{ts, values}` buckets from /api/sensors/{id}/metrics; `series`
+ * names the keys to draw, each with a label and a colour class (m-1 … m-4).
+ * A gap of more than three ordinary steps between two buckets breaks the line,
+ * so a stretch with no probes is drawn as nothing rather than as a slope.
+ * `shade` names a 0/1 key whose 1s are shaded behind the lines (a UPS on
+ * battery). `min`/`max` pin the axis, otherwise it is fitted to the data.
+ */
+export function metricChart(points, series, {
+  width = 720, height = 150, min, max, fmt = (v) => String(v), emptyText = t('chart.noData'),
+  shade, shadeLabel = '', from, to,
+} = {}) {
+  const padLeft = 52;
+  const padRight = 10;
+  const padTop = 10;
+  const padBottom = 24;
+  const plotW = Math.max(10, width - padLeft - padRight);
+  const plotH = Math.max(10, height - padTop - padBottom);
+
+  const drawn = series.filter((s) => points.some((p) => Number.isFinite(p.values?.[s.key])));
+  if (!drawn.length) return `<div class="chart-empty muted">${esc(emptyText)}</div>`;
+
+  const times = points.map((p) => new Date(p.ts).getTime());
+  const t0 = from ? new Date(from).getTime() : times[0];
+  const t1 = to ? new Date(to).getTime() : times[times.length - 1];
+  const spanT = Math.max(1, t1 - t0);
+  const xOf = (ms) => padLeft + ((ms - t0) / spanT) * plotW;
+
+  const all = [];
+  for (const s of drawn) for (const p of points) {
+    const v = p.values?.[s.key];
+    if (Number.isFinite(v)) all.push(v);
+  }
+  let lo = Number.isFinite(min) ? min : Math.min(...all);
+  let hi = Number.isFinite(max) ? max : niceMax(Math.max(...all));
+  if (!Number.isFinite(min)) {
+    // A voltage that wanders between 228 and 236 is a flat line on an axis from
+    // zero; start near the data instead, on a round number.
+    const pad = Math.max((hi - lo) * 0.25, Math.abs(hi) * 0.01, 1);
+    lo = Math.max(0, Math.floor((lo - pad) / pad) * pad);
+    hi = Math.ceil((Math.max(...all) + pad) / pad) * pad;
+  }
+  if (hi <= lo) hi = lo + 1;
+  const y = (v) => padTop + plotH - ((Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * plotH;
+
+  // The ordinary distance between two buckets, to tell a gap from a step.
+  const steps = times.slice(1).map((ms, i) => ms - times[i]).sort((a, b) => a - b);
+  const step = steps.length ? steps[Math.floor(steps.length / 2)] : spanT;
+
+  let body = '';
+  if (shade) {
+    points.forEach((p, i) => {
+      if (p.values?.[shade] > 0) {
+        const x = xOf(times[i] - step / 2);
+        const w = Math.max(2, (step / spanT) * plotW);
+        body += `<rect class="shade" x="${x.toFixed(1)}" y="${padTop}" width="${w.toFixed(1)}" height="${plotH}"><title>${esc(shadeLabel)}</title></rect>`;
+      }
+    });
+  }
+  for (const frac of [1, 0.5, 0]) {
+    const gy = padTop + plotH - frac * plotH;
+    body += `<line class="grid" x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${padLeft + plotW}" y2="${gy.toFixed(1)}"/>`;
+    body += `<text class="axis" x="${padLeft - 8}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end">${esc(fmt(lo + (hi - lo) * frac))}</text>`;
+  }
+
+  drawn.forEach((s) => {
+    let seg = [];
+    const flush = () => {
+      if (seg.length > 1) body += `<polyline class="mline ${esc(s.cls)}" points="${seg.join(' ')}"/>`;
+      else if (seg.length === 1) {
+        const [cx, cy] = seg[0].split(',');
+        body += `<circle class="mdot ${esc(s.cls)}" cx="${cx}" cy="${cy}" r="2.5"/>`;
+      }
+      seg = [];
+    };
+    let prev = null;
+    points.forEach((p, i) => {
+      const v = p.values?.[s.key];
+      if (!Number.isFinite(v)) { flush(); prev = null; return; }
+      if (prev !== null && times[i] - prev > step * 3) flush();
+      seg.push(`${xOf(times[i]).toFixed(1)},${y(v).toFixed(1)}`);
+      prev = times[i];
+    });
+    flush();
+  });
+
+  // Hover: one target per bucket listing every series.
+  const hitW = Math.max(3, (step / spanT) * plotW);
+  points.forEach((p, i) => {
+    const parts = drawn
+      .filter((s) => Number.isFinite(p.values?.[s.key]))
+      .map((s) => `${s.label} ${fmt(p.values[s.key])}`);
+    if (!parts.length) return;
+    body += `<rect class="hit" x="${(xOf(times[i]) - hitW / 2).toFixed(1)}" y="${padTop}" width="${hitW.toFixed(1)}" height="${plotH}"><title>${esc(fmtDateTime(p.ts))} · ${esc(parts.join(' · '))}</title></rect>`;
+  });
+
+  for (const [ms, anchor] of [[t0, 'start'], [t0 + spanT / 2, 'middle'], [t1, 'end']]) {
+    body += `<text class="axis" x="${xOf(ms).toFixed(1)}" y="${height - 7}" text-anchor="${anchor}">${esc(fmtTick(new Date(ms).toISOString(), spanT))}</text>`;
+  }
+
+  const shaded = shade && points.some((p) => p.values?.[shade] > 0);
+  const legend = drawn.length > 1 || shaded
+    ? `<div class="mlegend">${drawn.map((s) => `<span><i class="mkey ${esc(s.cls)}"></i>${esc(s.label)}</span>`).join('')}${
+      shaded ? `<span><i class="mkey shade"></i>${esc(shadeLabel)}</span>` : ''}</div>`
+    : '';
+  return `${svg(width, height, body, 'role="img"')}${legend}`;
+}
+
+/** A UPS's runtime in seconds as "42 min" or "2 h 5 min". */
+export function fmtRuntime(sec) {
+  if (!Number.isFinite(sec)) return '—';
+  if (sec < 60) return `${Math.round(sec)} s`;
+  const m = Math.floor(sec / 60);
+  if (m < 120) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/** Colour class for a battery charge (low is bad) or a load (high is bad). */
+export function levelClass(kind, v) {
+  if (!Number.isFinite(v)) return 'g-ok';
+  if (kind === 'load') return v >= 90 ? 'g-crit' : v >= 70 ? 'g-warn' : 'g-ok';
+  return v < 30 ? 'g-crit' : v < 60 ? 'g-warn' : 'g-ok';
+}
+
+/** The one-line UPS reading for a tile: "🔋 100% · 42 min". */
+export function upsShort(m) {
+  if (!m || !Number.isFinite(m.charge)) return '';
+  const parts = [`🔋 ${Math.round(m.charge)}%`];
+  if (Number.isFinite(m.runtime)) parts.push(fmtRuntime(m.runtime));
+  return parts.join(' · ');
+}
+
+/**
+ * The UPS block on a card, in place of the latency sparkline: charge and load as
+ * bars, with runtime, watts and whether it is on mains underneath.
+ */
+export function upsGauges(m) {
+  if (!m) return '';
+  const rows = [];
+  if (Number.isFinite(m.charge)) {
+    rows.push(`<div class="ups-row"><span>${esc(t('ups.charge'))}</span>${levelBar(m.charge, levelClass('charge', m.charge))}<b>${Math.round(m.charge)}%</b></div>`);
+  }
+  if (Number.isFinite(m.load)) {
+    const watts = Number.isFinite(m.realpower) ? ` · ${Math.round(m.realpower)} W` : '';
+    rows.push(`<div class="ups-row"><span>${esc(t('ups.load'))}</span>${levelBar(m.load, levelClass('load', m.load))}<b>${Math.round(m.load)}%${watts}</b></div>`);
+  }
+  const foot = [
+    m.on_battery > 0 ? `<span class="ups-ob">⚡ ${esc(t('ups.onBattery'))}</span>` : (m.on_battery === 0 ? esc(t('ups.onMains')) : ''),
+    Number.isFinite(m.runtime) ? esc(t('ups.runtimeShort', { v: fmtRuntime(m.runtime) })) : '',
+  ].filter(Boolean).join(' · ');
+  if (!rows.length && !foot) return '';
+  return `<div class="ups-mini">${rows.join('')}${foot ? `<p class="ups-foot">${foot}</p>` : ''}</div>`;
+}
+
+/**
+ * A level as a short horizontal bar, for a UPS's charge and load: `pct` from 0
+ * to 100, `cls` one of g-ok, g-warn, g-crit. The number sits beside it.
+ */
+export function levelBar(pct, cls = 'g-ok') {
+  const v = Math.max(0, Math.min(100, Number(pct) || 0));
+  return `<span class="level ${esc(cls)}" role="img" aria-label="${esc(String(Math.round(v)))}%"><i style="width:${v.toFixed(1)}%"></i></span>`;
+}
+
+// ---------------------------------------------------------------------------
 // heartbeat — one mark per check, for the wall
 // ---------------------------------------------------------------------------
 

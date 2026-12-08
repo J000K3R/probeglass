@@ -17,7 +17,7 @@
 // what a probe is.
 
 import { t } from './i18n.js';
-import { esc, fmtPct, fmtLatency, fmtAgo, heartbeat, jobStrips } from './charts.js';
+import { esc, fmtPct, fmtLatency, fmtAgo, heartbeat, jobStrips, upsShort } from './charts.js';
 import { colourAttr, groupIcon, groupOf, iconMarkup } from './icons.js';
 
 /**
@@ -270,7 +270,7 @@ export function tile(sensor, ctx) {
           t(ok ? 'heartbeat.ok' : 'heartbeat.fail'),
       })}
       <div class="tile-meta">
-        <span>${esc(fmtLatency(sensor.latency_ms))}</span>
+        <span>${esc((sensor.type === 'nut' && upsShort(sensor.metrics)) || fmtLatency(sensor.latency_ms))}</span>
         <span>24h ${esc(fmtPct(sensor.uptime_24h))}</span>
         <span class="muted">${esc(fmtAgo(sensor.last_sensor))}</span>
       </div>

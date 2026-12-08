@@ -1370,6 +1370,7 @@ function applyResult(view, result) {
   view.latency_ms = result.latency_ms;
   view.status_code = result.status_code;
   view.message = result.message;
+  view.metrics = result.metrics;
   view.last_sensor = result.ts;
   view.sparkline = (view.sparkline || []).concat([result.success ? result.latency_ms : 0]).slice(-PROBE_WINDOW);
   view.heartbeat = (view.heartbeat || []).concat([Boolean(result.success)]).slice(-PROBE_WINDOW);
@@ -2284,8 +2285,13 @@ function cardStats(sensor) {
       <span title="${esc(t('summary.uptime'))}">${esc(t('summary.dayShort'))} <b>${esc(C.fmtPct(sensor.uptime_24h))}</b></span>
       <span>${esc(t('summary.weekShort'))} <b>${esc(C.fmtPct(sensor.uptime_7d))}</b></span>
       <span>${esc(t('summary.monthShort'))} <b>${esc(C.fmtPct(sensor.uptime_30d))}</b></span>
-      <span class="muted">${esc(t('detail.averageShort'))} ${esc(C.fmtLatency(sensor.avg_latency_ms))}</span>
+      ${isUPS(sensor) ? '' : `<span class="muted">${esc(t('detail.averageShort'))} ${esc(C.fmtLatency(sensor.avg_latency_ms))}</span>`}
     </div>`;
+}
+
+/** isUPS: a NUT sensor that has reported its numbers at least once. */
+function isUPS(sensor) {
+  return sensor?.type === 'nut' && sensor.metrics && Number.isFinite(sensor.metrics.charge);
 }
 
 /**
@@ -2309,10 +2315,13 @@ function renderCard(sensor) {
         ${acked ? `<span class="pill st-acked" title="${esc(t('ack.badge'))}">🔕 ${esc(t('ack.short'))}</span>` : ''}
       </header>
       <p class="card-target" title="${esc(sensor.target)}">${esc(sensor.target)}</p>
-      ${sensor.message && !sensor.backup_jobs?.length ? `<p class="card-message">${esc(sensor.message)}</p>` : ''}
+      ${sensor.message && !sensor.backup_jobs?.length && !(isUPS(sensor) && sensor.status === 'up')
+        ? `<p class="card-message">${esc(sensor.message)}</p>` : ''}
       ${sensor.backup_jobs?.length
         ? C.jobStrips(sensor.backup_jobs)
-        : `<div class="card-spark">${C.sparkline(sensor.sparkline || [], { width: 240, height: 34 })}</div>`}
+        : isUPS(sensor)
+          ? C.upsGauges(sensor.metrics)
+          : `<div class="card-spark">${C.sparkline(sensor.sparkline || [], { width: 240, height: 34 })}</div>`}
       <footer class="card-foot">
         ${cardStats(sensor)}
         <span class="card-meta muted">${esc(C.fmtAgo(sensor.last_sensor))}</span>
@@ -2507,14 +2516,19 @@ async function loadDetailBody(id) {
   const range = state.range;
   try {
     const sensor = state.sensors.find((c) => c.id === id);
-    const [series, uptime, results, backups] = await Promise.all([
+    const nut = sensor?.type === 'nut';
+    const [series, uptime, results, backups, ups, metrics] = await Promise.all([
       api(`/api/sensors/${id}/series?range=${range}`),
       api(`/api/sensors/${id}/uptime?range=${range}`),
       api(`/api/sensors/${id}/results?limit=40`),
       sensor?.type === 'duplicati' ? api(`/api/sensors/${id}/duplicati?runs=60`) : null,
+      // The live read can fail while the stored history is fine; the window
+      // shows what it has rather than nothing.
+      nut ? api(`/api/sensors/${id}/ups`).catch((err) => ({ error: err.message })) : null,
+      nut ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
     ]);
     if (state.detail !== id) return;
-    body.innerHTML = detailMarkup(id, series, uptime, results, backups);
+    body.innerHTML = detailMarkup(id, series, uptime, results, backups, nut ? { live: ups, points: metrics?.points || [], range } : null);
     // Everything that had accumulated is on screen now.
     detailProbes = 0;
     hideDetailNotice();
@@ -2584,7 +2598,7 @@ function hideDetailNotice() {
   if (notice) notice.hidden = true;
 }
 
-function detailMarkup(id, series, uptime, results, backups) {
+function detailMarkup(id, series, uptime, results, backups, ups) {
   const sensor = state.sensors.find((c) => c.id === id) || {};
   const stats = uptime.uptime || {};
   const summary = uptime.incidents || {};
@@ -2638,15 +2652,17 @@ function detailMarkup(id, series, uptime, results, backups) {
     <p class="muted detail-sub">${esc(sensor.type)} · ${esc(sensor.target)}${sensor.group ? ` · ${esc(sensor.group)}` : ''}</p>
     ${tagLine}
     ${relationships}
+    ${ups ? upsMarkup(sensor, ups, width) : ''}
+    ${ups ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
     <div class="detail-stats">
       <div class="stat"><span class="stat-label">${esc(t('detail.uptime'))}</span><span class="stat-value">${esc(C.fmtPct(stats.percent))}</span></div>
-      <div class="stat"><span class="stat-label">${esc(t('detail.avg'))}</span><span class="stat-value">${esc(C.fmtLatency(stats.latency_ms))}</span></div>
+      ${ups ? '' : `<div class="stat"><span class="stat-label">${esc(t('detail.avg'))}</span><span class="stat-value">${esc(C.fmtLatency(stats.latency_ms))}</span></div>`}
       <div class="stat"><span class="stat-label">${esc(t('detail.incidents'))}</span><span class="stat-value">${summary.count ?? 0}</span></div>
       <div class="stat"><span class="stat-label">${esc(t('detail.downtime'))}</span><span class="stat-value">${esc(C.fmtDuration(summary.down_ms))}</span></div>
     </div>
     ${backups ? duplicatiMarkup(backups, width) : ''}
-    <h3 class="section-title">${esc(t('field.latency'))}</h3>
-    ${C.latencyChart(series.points || [], { width, height: 190, emptyText: t('sensor.none') })}
+    ${ups ? '' : `<h3 class="section-title">${esc(t('field.latency'))}</h3>
+    ${C.latencyChart(series.points || [], { width, height: 190, emptyText: t('sensor.none') })}`}
     <h3 class="section-title">${esc(t('sensor.history'))}</h3>
     ${C.uptimeStrip(series.points || [], { width, height: 32 })}
     <h3 class="section-title">${esc(t('sensor.recent'))}</h3>
@@ -2658,6 +2674,156 @@ function detailMarkup(id, series, uptime, results, backups) {
 
 function body() {
   return $('#detail-body');
+}
+
+// ---------------------------------------------------------------------------
+// UPS overview, in a NUT sensor's detail window
+// ---------------------------------------------------------------------------
+
+// NUT's status flags, in the order they matter. Anything not listed is shown as is.
+const UPS_FLAGS = ['FSD', 'OB', 'LB', 'RB', 'OVER', 'OFF', 'BYPASS', 'ALARM', 'CAL', 'TRIM', 'BOOST', 'DISCHRG', 'CHRG', 'OL'];
+const UPS_FLAG_CLASS = {
+  FSD: 'st-down', OB: 'st-warn', LB: 'st-down', RB: 'st-warn', OVER: 'st-down', OFF: 'st-down',
+  BYPASS: 'st-warn', ALARM: 'st-warn', CAL: 'st-muted', TRIM: 'st-muted', BOOST: 'st-muted',
+  DISCHRG: 'st-warn', CHRG: 'st-muted', OL: 'st-up',
+};
+const RANGE_MS = { '1h': 3_600_000, '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000, '90d': 90 * 86_400_000 };
+
+function upsNum(v) {
+  const n = Number.parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** "235.6" → "235.6 V", nothing when the UPS does not report it. */
+function upsUnit(v, unit, digits) {
+  const n = upsNum(v);
+  if (n === null) return '';
+  const shown = digits === undefined ? String(n) : n.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  return `${shown} ${unit}`;
+}
+
+/** A NUT date ("2026-12-08" or "12/08/26") in the interface language, or as given. */
+function upsDate(v) {
+  if (!v) return '';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T12:00:00`) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(locale(), { day: '2-digit', month: 'short', year: 'numeric' }) : v;
+}
+
+function upsFacts(list) {
+  const rows = list.filter(([, v]) => v);
+  if (!rows.length) return '';
+  return `<dl class="ups-facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+}
+
+function upsMarkup(sensor, ups, width) {
+  const live = ups.live || {};
+  const v = live.vars || {};
+  // When the live read failed, the last stored probe still knows the numbers.
+  const m = sensor.metrics || {};
+  const num = (nutKey, metricKey) => upsNum(v[nutKey]) ?? (Number.isFinite(m[metricKey]) ? m[metricKey] : null);
+  const charge = num('battery.charge', 'charge');
+  const runtime = num('battery.runtime', 'runtime');
+  const load = num('ups.load', 'load');
+  const watts = num('ups.realpower', 'realpower');
+  const wattsMax = upsNum(v['ups.realpower.nominal']);
+  const flags = String(v['ups.status'] || '').toUpperCase().split(/\s+/).filter(Boolean)
+    .sort((a, b) => (UPS_FLAGS.indexOf(a) + 1 || 99) - (UPS_FLAGS.indexOf(b) + 1 || 99));
+  const pills = flags.map((f) => `<span class="pill ${UPS_FLAG_CLASS[f] || 'st-muted'}">${esc(t(`ups.flag.${f}`) === `ups.flag.${f}` ? f : t(`ups.flag.${f}`))}</span>`).join('');
+
+  const hero = `
+    <div class="ups-hero">
+      <div class="stat ups-state"><span class="stat-label">${esc(t('ups.state'))}</span>
+        <span class="ups-pills">${pills || `<span class="pill st-muted">${esc(m.on_battery > 0 ? t('ups.flag.OB') : t('ups.unknown'))}</span>`}</span></div>
+      <div class="stat"><span class="stat-label">${esc(t('ups.charge'))}</span>
+        <span class="stat-value">${charge === null ? '—' : `${Math.round(charge)}%`}</span>
+        ${charge === null ? '' : C.levelBar(charge, C.levelClass('charge', charge))}</div>
+      <div class="stat"><span class="stat-label">${esc(t('ups.runtime'))}</span>
+        <span class="stat-value">${esc(runtime === null ? '—' : C.fmtRuntime(runtime))}</span></div>
+      <div class="stat"><span class="stat-label">${esc(t('ups.load'))}</span>
+        <span class="stat-value">${load === null ? '—' : `${Math.round(load)}%`}</span>
+        ${load === null ? '' : C.levelBar(load, C.levelClass('load', load))}
+        ${watts === null ? '' : `<span class="muted small">${esc(wattsMax ? t('ups.wattsOf', { w: Math.round(watts), max: Math.round(wattsMax) }) : `${Math.round(watts)} W`)}</span>`}</div>
+    </div>`;
+
+  const power = upsFacts([
+    [t('ups.input'), [upsUnit(v['input.voltage'], 'V', 1), upsUnit(v['input.frequency'], 'Hz', 1)].filter(Boolean).join(' · ')],
+    [t('ups.output'), [upsUnit(v['output.voltage'], 'V', 1), upsUnit(v['output.current'], 'A', 2), upsUnit(v['output.frequency'], 'Hz', 1)].filter(Boolean).join(' · ')],
+    [t('ups.power'), [upsUnit(v['ups.realpower'], 'W', 0), upsUnit(v['ups.power'], 'VA', 0),
+      v['output.powerfactor'] ? `cos φ ${v['output.powerfactor']}` : ''].filter(Boolean).join(' · ')],
+    [t('ups.batteryVoltage'), [upsUnit(v['battery.voltage'], 'V', 1),
+      v['battery.voltage.nominal'] ? t('ups.nominal', { v: upsUnit(v['battery.voltage.nominal'], 'V', 0) }) : ''].filter(Boolean).join(' · ')],
+    [t('ups.temperature'), upsUnit(v['ups.temperature'] ?? v['battery.temperature'], '°C', 1)],
+    [t('ups.transfer'), v['input.transfer.low'] && v['input.transfer.high']
+      ? t('ups.transferRange', { low: upsUnit(v['input.transfer.low'], 'V', 0), high: upsUnit(v['input.transfer.high'], 'V', 0) }) : ''],
+    [t('ups.inputNominal'), upsUnit(v['input.voltage.nominal'], 'V', 0)],
+  ]);
+
+  const interval = upsNum(v['ups.test.interval']);
+  const testKey = `ups.test.${String(v['ups.test.result'] || '').toLowerCase().replace(/[^a-z]+/g, '_')}`;
+  const testResult = v['ups.test.result'] && t(testKey) !== testKey ? t(testKey) : v['ups.test.result'];
+  const testLine = [testResult, upsDate(v['ups.test.date']),
+    interval ? t('ups.testEvery', { n: Math.round(interval / 86400) }) : ''].filter(Boolean).join(' · ');
+  const device = upsFacts([
+    [t('ups.mfr'), v['device.mfr'] || v['ups.mfr']],
+    [t('ups.model'), v['device.model'] || v['ups.model']],
+    [t('ups.type'), v['device.type'] === 'ups' ? v['ups.type'] : (v['ups.type'] || v['device.type'])],
+    [t('ups.serial'), v['device.serial'] || v['ups.serial']],
+    [t('ups.firmware'), v['ups.firmware']],
+    [t('ups.nominalPower'), [upsUnit(v['ups.power.nominal'], 'VA', 0), upsUnit(v['ups.realpower.nominal'], 'W', 0)].filter(Boolean).join(' · ')],
+    [t('ups.selfTest'), testLine],
+    [t('ups.batteryDate'), upsDate(v['battery.date'] || v['battery.mfr.date'])],
+    [t('ups.batteryLow'), v['battery.charge.low'] ? `${v['battery.charge.low']}%` : ''],
+    [t('ups.beeper'), v['ups.beeper.status']],
+    [t('ups.name'), live.ups],
+    [t('ups.driver'), [v['driver.name'], v['driver.version']].filter(Boolean).join(' ')],
+  ]);
+
+  const liveError = live.error
+    ? `<p class="banner warn">${esc(t('ups.liveError', { error: live.error }))}</p>` : '';
+
+  // History: the probes store the numbers, so the charts reach back as far as
+  // raw results are kept.
+  const to = new Date();
+  const from = new Date(to.getTime() - (RANGE_MS[ups.range] || RANGE_MS['24h']));
+  const pts = ups.points || [];
+  const opts = { width, height: 150, from, to, emptyText: t('ups.noHistory'), shade: 'on_battery', shadeLabel: t('ups.flag.OB') };
+  const pct = (n) => `${Math.round(n)}%`;
+  const charts = [
+    [t('ups.chartLevels'), C.metricChart(pts, [
+      { key: 'charge', label: t('ups.charge'), cls: 'm-1' },
+      { key: 'load', label: t('ups.load'), cls: 'm-2' },
+    ], { ...opts, min: 0, max: 100, fmt: pct })],
+    [t('ups.runtime'), C.metricChart(pts, [{ key: 'runtime', label: t('ups.runtime'), cls: 'm-1' }],
+      { ...opts, min: 0, fmt: (s) => C.fmtRuntime(s) })],
+    [t('ups.power'), C.metricChart(pts, [{ key: 'realpower', label: t('ups.power'), cls: 'm-3' }],
+      { ...opts, min: 0, fmt: (w) => `${Math.round(w)} W` })],
+    [t('ups.voltage'), C.metricChart(pts, [
+      { key: 'input_v', label: t('ups.input'), cls: 'm-1' },
+      { key: 'output_v', label: t('ups.output'), cls: 'm-4' },
+    ], { ...opts, fmt: (n) => `${Math.round(n)} V` })],
+  ].filter(([, markup]) => !markup.includes('chart-empty'));
+  const noHistory = pts.length ? '' : `<p class="muted small">${esc(t('ups.noHistory'))}</p>`;
+  const rawNote = (RANGE_MS[ups.range] || 0) > 7 * 86_400_000
+    ? `<p class="muted small">${esc(t('ups.historyNote'))}</p>` : '';
+
+  const all = Object.keys(v).sort();
+  const allVars = all.length ? `
+    <details class="ups-all"><summary>${esc(t('ups.allValues', { n: all.length }))}</summary>
+      <div class="table-wrap"><table class="results-table"><tbody>${all.map((k) =>
+        `<tr><td class="muted">${esc(k)}</td><td>${esc(v[k])}</td></tr>`).join('')}</tbody></table></div>
+    </details>` : '';
+
+  return `
+    ${liveError}
+    ${hero}
+    <div class="ups-panels">
+      ${power ? `<section class="ups-panel"><h4>${esc(t('ups.powerTitle'))}</h4>${power}</section>` : ''}
+      ${device ? `<section class="ups-panel"><h4>${esc(t('ups.deviceTitle'))}</h4>${device}</section>` : ''}
+    </div>
+    ${charts.map(([title, markup]) => `<h3 class="section-title">${esc(title)}</h3><div class="ups-chart">${markup}</div>`).join('')}
+    ${noHistory}
+    ${rawNote}
+    ${allVars}`;
 }
 
 // ---------------------------------------------------------------------------

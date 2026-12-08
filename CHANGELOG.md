@@ -91,6 +91,14 @@ here and what the release says are the same document.
   runtime and load. A power cut, low battery, overload, a battery that needs
   replacing or a forced shutdown is a problem; so, optionally, is a charge or a
   runtime below a threshold. A power cut alone can be told not to count.
+  Its window is an overview of the UPS rather than a latency chart: state,
+  charge, runtime and load with watts; input, output and battery voltage,
+  frequency and temperature; model, serial, rated power and the last
+  self-test; every value the UPS reports; and charts of charge, load,
+  runtime, power and voltage with power cuts shaded. Its card shows charge
+  and load as bars.
+- **Probe metrics.** A probe can store numbers besides its latency with each
+  result (the UPS sensor does), charted from `GET /api/sensors/{id}/metrics`.
 - **Container update check.** A sensor that reports which running containers
   have a newer image under the same tag in their registry, by comparing digests
   over the Docker socket and a HEAD request to the registry; nothing is pulled or

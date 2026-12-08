@@ -4032,3 +4032,68 @@ a.btn { text-decoration: none; }
 .report-channels legend { font-weight: 600; margin-bottom: .35rem; padding: 0; }
 .report-preview { white-space: pre-wrap; margin-top: 1rem; padding: .9rem 1rem; border-radius: 10px;
   background: var(--surface-2, rgba(127,127,127,.08)); font-size: .85rem; line-height: 1.5; max-width: 72ch; }
+
+/* UPS (NUT): the overview in the sensor's window and the gauges on its card. */
+.ups-hero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--gap);
+}
+.ups-hero .stat { display: grid; gap: 6px; align-content: start; }
+.ups-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.ups-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+.ups-panel {
+  padding: var(--pad);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.ups-panel h4 { margin: 0 0 var(--sp-2); font-size: var(--text-3); font-weight: 600; }
+.ups-facts { display: grid; gap: 6px; margin: 0; }
+.ups-facts div { display: grid; grid-template-columns: minmax(120px, 42%) 1fr; gap: var(--sp-2); }
+.ups-facts dt { color: var(--text-dim); font-size: var(--text-4); }
+.ups-facts dd { margin: 0; font-size: var(--text-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ups-chart svg { display: block; max-width: 100%; }
+.ups-all { margin-top: var(--sp-3); }
+.ups-all summary { cursor: pointer; color: var(--text-dim); font-size: var(--text-4); }
+.ups-all[open] summary { margin-bottom: var(--sp-2); }
+.ups-all td { white-space: nowrap; }
+
+.level {
+  display: block;
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.level i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--ok); }
+.level.g-warn i { background: var(--warn); }
+.level.g-crit i { background: var(--crit); }
+
+.ups-mini { display: grid; gap: 6px; margin: var(--sp-0) 0; font-size: var(--text-4); }
+.ups-row { display: grid; grid-template-columns: 4.5em 1fr auto; align-items: center; gap: var(--sp-2); }
+.ups-row span { color: var(--text-dim); }
+.ups-row b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ups-foot { margin: 0; color: var(--text-dim); }
+.ups-ob { color: var(--warn); }
+
+.chart .mline { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.chart .mline.m-1, .mkey.m-1 { stroke: var(--accent); background: var(--accent); }
+.chart .mline.m-2, .mkey.m-2 { stroke: var(--warn); background: var(--warn); }
+.chart .mline.m-3, .mkey.m-3 { stroke: var(--ok); background: var(--ok); }
+.chart .mline.m-4, .mkey.m-4 { stroke: var(--text-dim); background: var(--text-dim); }
+.chart .mdot.m-1 { fill: var(--accent); }
+.chart .mdot.m-2 { fill: var(--warn); }
+.chart .mdot.m-3 { fill: var(--ok); }
+.chart .mdot.m-4 { fill: var(--text-dim); }
+.chart .shade { fill: color-mix(in srgb, var(--warn) 14%, transparent); }
+.mlegend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-top: 4px; color: var(--text-dim); font-size: var(--text-5); }
+.mlegend span { display: inline-flex; align-items: center; gap: 6px; }
+.mkey { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+.mkey.shade { height: 10px; background: color-mix(in srgb, var(--warn) 28%, transparent); }
