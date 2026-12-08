@@ -308,7 +308,7 @@ func cleanTitle(raw string) string {
 	switch strings.ToLower(t) {
 	case "", "login", "log in", "sign in", "index", "home", "welcome", "loading", "loading...",
 		"loading…", "redirect", "redirecting", "302 found", "301 moved permanently", "document",
-		"403 forbidden", "webui", "404 not found", "401 unauthorized", "400 bad request", "web ui", "untitled":
+		"403 forbidden", "webui", "404 not found", "400 bad request", "web ui", "untitled":
 		return ""
 	}
 	if len(t) > 80 {

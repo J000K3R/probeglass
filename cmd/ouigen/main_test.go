@@ -22,7 +22,7 @@ func TestShorten(t *testing.T) {
 }
 
 func TestRead(t *testing.T) {
-	table, err := read(strings.NewReader("Registry,Assignment,Organization Name,Organization Address\n" +
+	table, err := read(strings.NewReader("Registry,Assignment,Organization Name,Organization Address\n" + //nolint:misspell // the IEEE header is American
 		"MA-L,0011D8,\"Synology Incorporated\",\"Taipei TW\"\n"))
 	if err != nil || table["0011D8"] != "Synology" {
 		t.Fatalf("table=%v err=%v", table, err)
