@@ -427,7 +427,7 @@ func (rc *registryClient) anonymousToken(ctx context.Context, challenge, scope s
 		params[strings.ToLower(m[1])] = m[2]
 	}
 	realm := params["realm"]
-	if realm == "" || !(strings.HasPrefix(realm, "https://") || strings.HasPrefix(realm, "http://")) {
+	if realm == "" || !strings.HasPrefix(realm, "https://") && !strings.HasPrefix(realm, "http://") {
 		return "", errors.New("the registry's login challenge has no usable realm")
 	}
 	q := url.Values{}

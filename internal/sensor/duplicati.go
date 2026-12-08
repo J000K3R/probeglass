@@ -79,7 +79,7 @@ func (DuplicatiProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	base := strings.TrimRight(strings.TrimSpace(c.Target), "/")
 	client := &http.Client{Transport: httpTransport(c.Options.Bool("insecure_skip_verify", false))}
 
-	auth := ""
+	var auth string
 	if tok := c.Options.Str("preauth_token", ""); tok != "" {
 		auth = "PreAuth " + tok
 	} else {

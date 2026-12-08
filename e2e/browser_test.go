@@ -810,8 +810,8 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 		tiles: document.querySelectorAll('#modal-catalog [data-sensor-type]').length,
 		groups: document.querySelectorAll('#modal-catalog [data-type-group]').length,
 	}))()`, "the sensor catalogue")
-	if opened.Tiles != 13 || opened.Groups != 4 {
-		t.Errorf("the catalogue has %d tiles in %d groups, want 13 in 4",
+	if opened.Tiles != 17 || opened.Groups != 4 {
+		t.Errorf("the catalogue has %d tiles in %d groups, want 17 in 4",
 			opened.Tiles, opened.Groups)
 	}
 
@@ -862,8 +862,8 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 			.filter((tile) => !tile.hidden).map((tile) => tile.dataset.sensorType),
 		groups: [...document.querySelectorAll('#modal-catalog [data-type-group]')].filter((g) => !g.hidden).length,
 	}))()`, "the filtered type tiles")
-	if !slices.Equal(found.Visible, []string{"docker"}) || found.Groups != 1 {
-		t.Errorf("searching for dock shows %v in %d groups, want [docker] in 1",
+	if !slices.Equal(found.Visible, []string{"docker", "docker_updates"}) || found.Groups != 1 {
+		t.Errorf("searching for dock shows %v in %d groups, want [docker docker_updates] in 1",
 			found.Visible, found.Groups)
 	}
 

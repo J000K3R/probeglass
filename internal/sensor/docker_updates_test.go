@@ -66,8 +66,8 @@ func fakeRegistry(t *testing.T) string {
 func TestDockerUpdatesFindsNewerImages(t *testing.T) {
 	reg := fakeRegistry(t)
 	socket := dockerStub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/containers/json":
+		switch r.URL.Path {
+		case "/containers/json":
 			fmt.Fprintf(w, `[
 				{"Names":["/app"],"Image":"%[1]s/team/app","ImageID":"sha256:a"},
 				{"Names":["/db"],"Image":"%[1]s/team/db:16","ImageID":"sha256:b"},
@@ -75,13 +75,13 @@ func TestDockerUpdatesFindsNewerImages(t *testing.T) {
 				{"Names":["/built"],"Image":"mytool","ImageID":"sha256:d"},
 				{"Names":["/skipme"],"Image":"%[1]s/team/app","ImageID":"sha256:a"}
 			]`, reg)
-		case r.URL.Path == "/images/sha256:a/json":
+		case "/images/sha256:a/json":
 			fmt.Fprint(w, `{"RepoDigests":["x/team/app@sha256:old"]}`)
-		case r.URL.Path == "/images/sha256:b/json":
+		case "/images/sha256:b/json":
 			fmt.Fprint(w, `{"RepoDigests":["x/team/db@sha256:same"]}`)
-		case r.URL.Path == "/images/sha256:c/json":
+		case "/images/sha256:c/json":
 			fmt.Fprint(w, `{"RepoDigests":["x/team/secret@sha256:z"]}`)
-		case r.URL.Path == "/images/sha256:d/json":
+		case "/images/sha256:d/json":
 			fmt.Fprint(w, `{"RepoDigests":[]}`)
 		default:
 			http.NotFound(w, r)

@@ -95,7 +95,7 @@ func TestChannelDialogShowsTheRecipe(t *testing.T) {
 			t.Fatalf("the API describes no setup for %q, so this test has nothing to hold the dialog against", typ)
 		}
 
-		if typ != "telegram" {
+		{
 			if err := withTimeout(ctx, func(tctx context.Context) error {
 				return chromedp.Do(tctx, chromedp.Evaluate[chromedp.Void](`
 					(() => {

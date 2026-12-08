@@ -449,8 +449,9 @@ func hasLatency(t model.SensorType) bool {
 	case model.SensorHTTP, model.SensorTCP, model.SensorPing, model.SensorDNS, model.SensorTLS,
 		model.SensorSSH, model.SensorSMTP, model.SensorIMAP, model.SensorUDP:
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 func pct(p float64) string {

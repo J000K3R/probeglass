@@ -48,7 +48,7 @@ func (SyslogProber) Validate(c model.Sensor) error {
 	for _, key := range []string{"match", "recover"} {
 		if p := c.Options.Str(key, ""); p != "" {
 			if _, err := regexp.Compile("(?i)" + p); err != nil {
-				return fmt.Errorf("%s is not a valid pattern: %v", key, err)
+				return fmt.Errorf("%s is not a valid pattern: %w", key, err)
 			}
 		}
 	}

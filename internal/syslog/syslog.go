@@ -144,7 +144,10 @@ func (r *Receiver) SetLogger(log *slog.Logger) {
 func (r *Receiver) Listening() bool { return r.started.Load() }
 
 // Addr is the address listened on, empty while not listening.
-func (r *Receiver) Addr() string { return r.addr.Load().(string) }
+func (r *Receiver) Addr() string {
+	s, _ := r.addr.Load().(string)
+	return s
+}
 
 // Start listens on addr over UDP and TCP until ctx ends.
 func (r *Receiver) Start(ctx context.Context, addr string) error {
