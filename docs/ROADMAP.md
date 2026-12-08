@@ -226,24 +226,32 @@ promises; the ordering is what the design already supports cheaply.
   or Auto to follow the system, each with its own accent, density and typeface
   choices.
 
-## Next — 0.5.0
-
-What 0.5.0 is planned to hold, ordered by value per unit of work.
+## Done — 0.5.0, the homelab comes in
 
 - [x] **Read-only API keys.** Several named, revocable keys that can read but
-  never change anything, so a wall dashboard, a script or a smart home can ask
-  for status without holding an administrator's key.
-- [ ] **Home Assistant integration.** A custom integration, installable through
-  HACS, that shows every sensor as an entity with its state and response time,
-  built on a read-only key.
-- [ ] **A syslog receiver.** Switches, routers and NAS boxes send their logs to
-  ProbeGlass; a syslog sensor goes down on a matching message, or when a device
-  goes quiet for longer than it should.
-- [ ] **Scheduled backups with a history.** A nightly backup into a folder you
-  choose, the last few kept, and each one listed in Settings with a restore
-  button.
-- [ ] **Invitations and last activity.** An invitation link instead of a password
-  passed on by hand, and the time each account was last active in the user list.
+  never change anything, for a wall dashboard, a script or a smart home.
+- [x] **Home Assistant.** A custom integration, installable through HACS, that
+  shows every sensor as an entity, built on a read-only key; and Home Assistant
+  as an alert channel, through any of its notify services.
+- [x] **A syslog receiver.** Devices send their logs to ProbeGlass; a syslog
+  sensor goes down on a matching message, or when a device goes quiet.
+- [x] **Scheduled backups with a history.** A nightly backup into a folder you
+  choose, the last few kept, each listed in Settings with a restore button.
+- [x] **Invitations and last activity.** An invitation link instead of a
+  password passed on by hand, and when each account was last active.
+- [x] **Duplicati, UPS and container updates as sensors.** Every Duplicati job
+  with its runs, a UPS over NUT with its full readings and charts, and which
+  running containers have a newer image.
+- [x] **E-mail alerts and a weekly report.** SMTP as a channel, and a weekly
+  summary of uptime, outages and backups to the channels you pick.
+
+## Next — 0.6.0
+
+- [ ] **A MOS sensor.** Array, disks, temperatures and SMART from the MOS API,
+  with charts like the UPS.
+- [ ] **Metrics for more sensors.** SNMP values and ink levels as curves, on the
+  per-probe metrics the UPS sensor introduced.
+- [ ] **A speed test sensor.** Download, upload and ping over time.
 
 ## Later
 
@@ -251,8 +259,6 @@ What 0.5.0 is planned to hold, ordered by value per unit of work.
   summary, built from the daily rollups that are already kept forever.
 - [ ] **Remote probes.** A second instance reporting into the first, for
   watching the homelab from outside.
-- [ ] **Notification digest.** A daily "here is what happened" message instead
-  of only event-driven alerts.
 - [ ] **OIDC login** for homelabs that already run an identity provider.
 - [ ] **Optional Postgres backend** for instances that outgrow one SQLite file.
 

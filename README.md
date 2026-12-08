@@ -18,10 +18,10 @@
   <a href="https://mos-official.net/de/apps.html?search=probeglass"><img src="docs/images/mos-hub.svg" alt="Find ProbeGlass in the MOS Hub" height="48"></a>
 </p>
 
-> **0.4.0 is the big redesign.** A dashboard that says what is wrong in one
-> sentence, every sensor a lamp in a rack, settings with an overview and visual
-> pickers, and eight themes, from Light to true Black. Nothing you set up
-> changes; everything you look at does.
+> **0.5.0 brings the homelab in.** Duplicati backups, your UPS over NUT and
+> container updates as sensors; alerts by e-mail and through Home Assistant; a
+> weekly report; read-only keys, invitations, a syslog receiver and scheduled
+> backups of ProbeGlass itself.
 
   <b>Website:</b> <a href="https://j000k3r.github.io/probeglass-website/">j000k3r.github.io/probeglass-website</a> — what it does, with pictures ·
 
@@ -281,11 +281,11 @@ docker run -d \
   -p 8080:8080 \
   -v probeglass-data:/data \
   --cap-add NET_RAW \
-  ghcr.io/j000k3r/probeglass:0.4.0
+  ghcr.io/j000k3r/probeglass:0.5.0
 ```
 
-Every release is published under three tags: `0.4.0`, the exact version;
-`0.4`, which follows the 0.4.x patch releases; and `latest`, which follows the
+Every release is published under three tags: `0.5.0`, the exact version;
+`0.5`, which follows the 0.5.x patch releases; and `latest`, which follows the
 newest release of all. `dev` is a build of whatever is in the tree today.
 
 `NET_RAW` is only needed for ICMP ping sensors. Without it, ProbeGlass falls
@@ -311,9 +311,9 @@ make test         # runs the test suite
 
 ```bash
 docker run --rm -p 8080:8080 -v probeglass-demo:/data \
-  ghcr.io/j000k3r/probeglass:0.4.0 seed --demo --days 7
+  ghcr.io/j000k3r/probeglass:0.5.0 seed --demo --days 7
 docker run --rm -p 8080:8080 -v probeglass-demo:/data \
-  ghcr.io/j000k3r/probeglass:0.4.0 serve --listen :8080
+  ghcr.io/j000k3r/probeglass:0.5.0 serve --listen :8080
 ```
 
 The demo set brings invented sensors of several types, a week of plausible
@@ -576,7 +576,7 @@ GitHub Container Registry, `ghcr.io/j000k3r/probeglass`, by the release workflow
 
 ## Status
 
-Version 0.4.0 — the foundation is in place and works, the feature set is still
+Version 0.5.0 — the foundation is in place and works, the feature set is still
 growing. The dashboard ships in English and German, the switch is in Settings and
 in the account menu, and the UI is built on a message catalogue, so the next
 language is a dictionary file and a picker entry. The container image is the only

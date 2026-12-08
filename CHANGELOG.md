@@ -11,7 +11,8 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
+| [Unreleased] | — | Nothing yet |
+| [0.5.0] | 2026-12-08 | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
 | [0.4.0] | 2026-12-07 | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
 | [0.3.0] | 2026-12-07 | SNMP v3, device and application templates, a network scan, a certificate inventory, a configurable public status page with uptime strips and response-time curves, and Prometheus metrics |
 | [0.2.3] | 2026-10-20 | Six more sensor types, a grouped sensor chooser with tag settings, escalation, a YAML export, Gotify as a seventh channel, and example pictures and maintenance windows on the first dashboard |
@@ -21,6 +22,8 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+## [0.5.0] - 2026-12-08
 
 ### Added
 
@@ -1801,7 +1804,8 @@ it lands with, and every change made on the way to the tag.
 - The session cookie is `HttpOnly` and `SameSite=Strict` and deliberately omits
   `Secure`, because homelab installs commonly serve plain HTTP on the LAN.
 
-[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/j000k3r/probeglass/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/j000k3r/probeglass/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/j000k3r/probeglass/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/j000k3r/probeglass/compare/v0.2.2...v0.2.3
