@@ -466,6 +466,8 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 			for _, rng := range ranges {
 				extra = append(extra, "/api/sensors/"+id+"/metrics?range="+rng)
 			}
+		default:
+			// Every other type has no window of its own beyond the results.
 		}
 		for _, raw := range append([]string{
 			"/api/sensors/" + id,

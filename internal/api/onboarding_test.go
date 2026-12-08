@@ -424,14 +424,6 @@ func (h *harness) setupWith(body map[string]string) {
 	h.seedExamples()
 }
 
-func sensorNames(sensors []model.Sensor) []string {
-	out := make([]string, 0, len(sensors))
-	for _, s := range sensors {
-		out = append(out, s.Name)
-	}
-	return out
-}
-
 func errorMessage(t *testing.T, resp *http.Response) string {
 	t.Helper()
 	defer resp.Body.Close()
