@@ -30,8 +30,10 @@ here and what the release says are the same document.
   kind (router, NAS, server, printer, smart-home device, phone and more), an
   operating system and a model where it gives them away: its mDNS, NetBIOS and
   DNS names, the title of its web page, its SSH greeting, the TTL of its echo
-  reply and, with `network_mode: host`, its MAC address and the maker the IEEE
-  assigned it to (`cmd/ouigen` builds the embedded table). Hosts that answer only
+  reply and its MAC address with the maker the IEEE assigned it to
+  (`cmd/ouigen` builds the embedded table). On a Docker bridge the MAC addresses
+  come from the host's neighbour table when the compose file mounts
+  `/proc/1/net:/host/net:ro`; with `network_mode: host` they need nothing. Hosts that answer only
   to ping, or that are only in the neighbour table, are found too.
 - **It sorts out what is worth watching.** Phones, computers, speakers and TVs
   come and go; they move to a folded list of other devices with every check
@@ -44,8 +46,9 @@ here and what the release says are the same document.
   rather than a column of numbers. Error pages and web-server placeholders are
   not taken for applications.
 - **The scan comes in two steps.** The first fills in the home network itself:
-  the daemon's own network card, the address the dashboard was opened on, or the
-  DNS server Docker handed down, and never a Docker network
+  the daemon's own network card, the host's routing table when it is mounted,
+  the address the dashboard was opened on, or the DNS server Docker handed down,
+  and never a Docker network
   (`GET /api/scan/networks`). The second lists the devices with a search, filters
   for device types and kinds of check, a tick per device and a way back to the
   recommendation; what a filter hides is not created.

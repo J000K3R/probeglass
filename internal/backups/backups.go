@@ -321,6 +321,11 @@ func (m *Manager) Delete(name string) error {
 // Run writes one backup now. auto marks it as the schedule's, which makes it
 // subject to pruning.
 func (m *Manager) Run(ctx context.Context, c Config, auto bool, appVersion string) (Entry, error) {
+	// The scope becomes part of the file name; the handlers check it, and this
+	// keeps a caller that forgets from writing outside the backup folder.
+	if c.Scope != store.BackupScopeConfig && c.Scope != store.BackupScopeHistory {
+		return Entry{}, fmt.Errorf("scope must be %q or %q", store.BackupScopeConfig, store.BackupScopeHistory)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

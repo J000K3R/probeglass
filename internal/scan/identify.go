@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,17 +52,28 @@ const (
 // arpPath is where Linux keeps the neighbour table. It holds the LAN's MAC
 // addresses only when the daemon shares the host's network (network_mode:
 // host); behind a Docker bridge it lists the bridge's gateway and nothing else.
+// There the host's own table helps, when the compose file mounts it under
+// hostNetDir: the host forwarded every probe of the scan, so it resolved the
+// MAC address of every device that answered.
 var arpPath = "/proc/net/arp"
 
-// arpTable reads the neighbour table into address → MAC, keeping only the
+// arpTable reads the neighbour tables into address → MAC, keeping only the
 // entries that resolved.
 func arpTable() map[string]string {
-	f, err := os.Open(arpPath)
-	if err != nil {
-		return nil
+	out := map[string]string{}
+	for _, path := range []string{arpPath, filepath.Join(hostNetDir, "arp")} {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		for ip, mac := range parseARP(f) {
+			if out[ip] == "" {
+				out[ip] = mac
+			}
+		}
+		_ = f.Close()
 	}
-	defer f.Close()
-	return parseARP(f)
+	return out
 }
 
 func parseARP(r io.Reader) map[string]string {

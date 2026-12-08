@@ -2,8 +2,12 @@ package scan
 
 import (
 	"bufio"
+	"encoding/binary"
+	"encoding/hex"
+	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -12,8 +16,9 @@ import (
 // came from.
 type Network struct {
 	CIDR string `json:"cidr"`
-	// Source is interface, browser or dns: the daemon's own network card, the
-	// address the dashboard was opened on, or the DNS server it was handed.
+	// Source is interface, host, browser or dns: the daemon's own network card,
+	// the host's routing table (mounted into a bridged container), the address
+	// the dashboard was opened on, or the DNS server it was handed.
 	Source string `json:"source"`
 }
 
@@ -22,6 +27,10 @@ var (
 	interfaceAddrs = defaultInterfaceAddrs
 	resolvConfPath = "/etc/resolv.conf"
 	dockerEnvPath  = "/.dockerenv"
+	// hostNetDir is where a bridged container finds the host's /proc/1/net when
+	// the compose file mounts it: the host's routing and neighbour tables,
+	// read-only. Without it a Docker bridge hides both.
+	hostNetDir = "/host/net"
 )
 
 type ifaceAddr struct {
@@ -54,7 +63,7 @@ func defaultInterfaceAddrs() []ifaceAddr {
 
 // virtualInterface names the cards that belong to containers, VMs and VPNs
 // rather than to the home network.
-var virtualInterface = regexp.MustCompile(`^(docker|br-|veth|virbr|vnet|cni|flannel|cali|weave|kube|lxc|lxd|podman|tailscale|zt|wg|tun|tap|utun|awdl|llw|bridge|vmnet|vboxnet|incus)`)
+var virtualInterface = regexp.MustCompile(`^(docker|br-|veth|virbr|vnet|cni|flannel|cali|weave|kube|lxc|lxd|podman|tailscale|zt|wg|tun|tap|utun|awdl|llw|bridge|vmnet|vboxnet|incus|shim)`)
 
 // HomeNetworks guesses the home network's /24 for the scan dialog. It never
 // offers a Docker network: inside a container on a bridge every interface is
@@ -66,7 +75,7 @@ func HomeNetworks(requestHost string) []Network {
 	seen := map[string]bool{}
 	add := func(ip net.IP, source string) {
 		ip = ip.To4()
-		if ip == nil || !ip.IsPrivate() || (source != "interface" && dockerDefault(ip)) {
+		if ip == nil || !ip.IsPrivate() || (source != "interface" && source != "host" && dockerDefault(ip)) {
 			return
 		}
 		cidr := (&net.IPNet{IP: ip.Mask(net.CIDRMask(24, 32)), Mask: net.CIDRMask(24, 32)}).String()
@@ -87,6 +96,11 @@ func HomeNetworks(requestHost string) []Network {
 				bridged = false
 			}
 		}
+	}
+	// The host's own routing table, when it is mounted, is the best guess a
+	// bridged container can make: it names the host's real network.
+	for _, ip := range hostRoutes() {
+		add(ip, "host")
 	}
 	if !bridged {
 		for _, a := range addrs {
@@ -109,6 +123,62 @@ func HomeNetworks(requestHost string) []Network {
 		}
 	}
 	return out
+}
+
+// hostRoutes reads the host's routing table from hostNetDir and returns an
+// address inside each network the host reaches directly: the default
+// gateway first, then every directly attached range on a real network card.
+// Routes on Docker bridges, VPNs and VM networks are left out.
+func hostRoutes() []net.IP {
+	f, err := os.Open(filepath.Join(hostNetDir, "route"))
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	return parseRoutes(f)
+}
+
+func parseRoutes(r io.Reader) []net.IP {
+	var gateways, links []net.IP
+	sc := bufio.NewScanner(r)
+	first := true
+	for sc.Scan() {
+		if first {
+			first = false
+			continue
+		}
+		// Iface Destination Gateway Flags RefCnt Use Metric Mask ...
+		f := strings.Fields(sc.Text())
+		if len(f) < 8 || virtualInterface.MatchString(f[0]) {
+			continue
+		}
+		dest, gw, mask := routeIP(f[1]), routeIP(f[2]), routeIP(f[7])
+		if dest == nil || gw == nil || mask == nil {
+			continue
+		}
+		switch {
+		case dest.IsUnspecified() && !gw.IsUnspecified():
+			gateways = append(gateways, gw)
+		case gw.IsUnspecified() && !dest.IsUnspecified():
+			// A range wider than /24 is narrowed to its first /24 by the caller;
+			// the gateway, when it lies inside, already named the right one.
+			links = append(links, dest)
+		}
+	}
+	return append(gateways, links...)
+}
+
+// routeIP decodes an address from /proc/net/route, which writes it as eight
+// hex digits in the host's byte order (little-endian on every platform the
+// image ships for).
+func routeIP(h string) net.IP {
+	b, err := hex.DecodeString(h)
+	if err != nil || len(b) != 4 {
+		return nil
+	}
+	ip := make(net.IP, 4)
+	binary.BigEndian.PutUint32(ip, binary.LittleEndian.Uint32(b))
+	return ip
 }
 
 // dockerDefault is Docker's default address pool, 172.17.0.0/16 to

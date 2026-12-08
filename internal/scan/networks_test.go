@@ -4,14 +4,18 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func fakeHost(t *testing.T, addrs []ifaceAddr, resolv string, docker bool) {
 	t.Helper()
 	dir := t.TempDir()
-	oldAddrs, oldResolv, oldDocker := interfaceAddrs, resolvConfPath, dockerEnvPath
-	t.Cleanup(func() { interfaceAddrs, resolvConfPath, dockerEnvPath = oldAddrs, oldResolv, oldDocker })
+	oldAddrs, oldResolv, oldDocker, oldHost := interfaceAddrs, resolvConfPath, dockerEnvPath, hostNetDir
+	t.Cleanup(func() {
+		interfaceAddrs, resolvConfPath, dockerEnvPath, hostNetDir = oldAddrs, oldResolv, oldDocker, oldHost
+	})
+	hostNetDir = filepath.Join(dir, "host-net")
 	interfaceAddrs = func() []ifaceAddr { return addrs }
 	resolvConfPath = filepath.Join(dir, "resolv.conf")
 	if err := os.WriteFile(resolvConfPath, []byte(resolv), 0o600); err != nil {
@@ -55,6 +59,60 @@ func TestHomeNetworksWithHostNetworkingUsesTheRealCard(t *testing.T) {
 	}, "nameserver 10.0.5.1\n", true)
 	got := cidrs(HomeNetworks("probeglass.lan"))
 	if len(got) != 1 || got[0] != "10.0.5.0/24/interface" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// hostRouteTable is /proc/1/net/route of a MOS host: the LAN on br0, Docker
+// networks and a macvlan shim beside it.
+const hostRouteTable = `Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+br0	00000000	010BA8C0	0003	0	0	0	00000000	0	0	0
+br0	000BA8C0	00000000	0001	0	0	0	00FFFFFF	0	0	0
+docker0	000011AC	00000000	0001	0	0	0	0000FFFF	0	0	0
+br-4f1c	000012AC	00000000	0001	0	0	0	0000FFFF	0	0	0
+shim-br0	000BA8C0	00000000	0001	0	0	0	00FFFFFF	0	0	1
+wg0	000A0A0A	00000000	0001	0	0	0	00FFFFFF	0	0	0
+`
+
+func TestParseRoutesKeepsTheRealNetworks(t *testing.T) {
+	got := parseRoutes(strings.NewReader(hostRouteTable))
+	if len(got) != 2 || got[0].String() != "192.168.11.1" || got[1].String() != "192.168.11.0" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestHomeNetworksOnABridgeReadsTheMountedHostRoutes(t *testing.T) {
+	fakeHost(t, []ifaceAddr{{"eth0", net.IPv4(172, 18, 0, 5)}}, "nameserver 127.0.0.11\n", true)
+	if err := os.MkdirAll(hostNetDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hostNetDir, "route"), []byte(hostRouteTable), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := cidrs(HomeNetworks("probeglass.lan"))
+	if len(got) != 1 || got[0] != "192.168.11.0/24/host" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestARPTableMergesTheMountedHostTable(t *testing.T) {
+	fakeHost(t, nil, "", true)
+	dir := t.TempDir()
+	old := arpPath
+	t.Cleanup(func() { arpPath = old })
+	arpPath = filepath.Join(dir, "arp")
+	head := "IP address       HW type     Flags       HW address            Mask     Device\n"
+	if err := os.WriteFile(arpPath, []byte(head+"172.18.0.1       0x1         0x2         02:42:ac:12:00:01     *        eth0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(hostNetDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hostNetDir, "arp"), []byte(head+"192.168.11.20    0x1         0x2         00:11:32:aa:bb:cc     *        br0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := arpTable()
+	if len(got) != 2 || got["192.168.11.20"] != "00:11:32:AA:BB:CC" {
 		t.Fatalf("got %v", got)
 	}
 }
