@@ -241,7 +241,7 @@ func TestTLSRunReportsTheRemainingDays(t *testing.T) {
 	if !out.Success {
 		t.Fatalf("a certificate with 60 days left failed: %s", out.Message)
 	}
-	if !strings.Contains(out.Message, "certificate valid for 60 day(s)") {
+	if !strings.Contains(out.Message, "certificate valid for 60 days, until ") {
 		t.Errorf("message %q does not report the remaining days", out.Message)
 	}
 	if !strings.Contains(out.Message, "not verified") {
@@ -265,7 +265,7 @@ func TestTLSRunFailsInsideTheWarningWindow(t *testing.T) {
 	if out.Success {
 		t.Fatalf("a certificate with 5 days left passed with the default 14-day window: %s", out.Message)
 	}
-	if !strings.Contains(out.Message, "expires in 5 day(s)") {
+	if !strings.Contains(out.Message, "expires in 5 days") {
 		t.Errorf("message %q does not report the remaining days", out.Message)
 	}
 
@@ -461,10 +461,10 @@ func TestCertInfoDescriptions(t *testing.T) {
 		wantWarn    bool
 		wantMessage string
 	}{
-		{"comfortable", certInfo{NotAfter: time.Now().Add(90 * 24 * time.Hour), Days: 90}, 14, false, "TLS certificate expires in 90 day(s)"},
-		{"inside the window", certInfo{NotAfter: time.Now().Add(3 * 24 * time.Hour), Days: 3}, 14, true, "TLS certificate expires in 3 day(s)"},
-		{"on the boundary", certInfo{NotAfter: time.Now().Add(14 * 24 * time.Hour), Days: 14}, 14, true, "TLS certificate expires in 14 day(s)"},
-		{"window switched off", certInfo{NotAfter: time.Now().Add(3 * 24 * time.Hour), Days: 3}, 0, false, "TLS certificate expires in 3 day(s)"},
+		{"comfortable", certInfo{NotAfter: time.Now().Add(90 * 24 * time.Hour), Days: 90}, 14, false, "TLS certificate expires in 90 days"},
+		{"inside the window", certInfo{NotAfter: time.Now().Add(3 * 24 * time.Hour), Days: 3}, 14, true, "TLS certificate expires in 3 days"},
+		{"on the boundary", certInfo{NotAfter: time.Now().Add(14 * 24 * time.Hour), Days: 14}, 14, true, "TLS certificate expires in 14 days"},
+		{"window switched off", certInfo{NotAfter: time.Now().Add(3 * 24 * time.Hour), Days: 3}, 0, false, "TLS certificate expires in 3 days"},
 		{"expired, window off", certInfo{NotAfter: runOut, Days: -1}, 0, true, "TLS certificate expired on 2026-09-01"},
 		{"expired, window on", certInfo{NotAfter: runOut, Days: -40}, 14, true, "TLS certificate expired on 2026-09-01"},
 	}
@@ -480,7 +480,7 @@ func TestCertInfoDescriptions(t *testing.T) {
 	if got := (certInfo{NotAfter: runOut, Days: 0}).describeValid(); got != "certificate expires today" {
 		t.Errorf("the last day is described as %q", got)
 	}
-	if got := (certInfo{Days: 82}).describeValid(); got != "certificate valid for 82 day(s)" {
+	if got := (certInfo{NotAfter: runOut, Days: 82}).describeValid(); got != "certificate valid for 82 days, until 2026-09-01" {
 		t.Errorf("a comfortable certificate is described as %q", got)
 	}
 	if got := (certInfo{Days: 82}).note(); got != " · cert 82d" {

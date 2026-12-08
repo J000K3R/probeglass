@@ -128,9 +128,8 @@ func (DNSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	return Outcome{
 		Success: true,
 		Latency: latency,
-		Message: fmt.Sprintf("%s %s · %s · %.0fms",
-			rt, name, truncate(strings.Join(answers, ", "), 110),
-			float64(latency.Microseconds())/1000),
+		Message: fmt.Sprintf("%s %s → %s",
+			rt, name, truncate(strings.Join(answers, ", "), 110)),
 	}
 }
 

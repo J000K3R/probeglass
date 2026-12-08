@@ -196,7 +196,6 @@ func (DockerProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		parts = append(parts, health)
 	}
 	parts = append(parts, restarts)
-	parts = append(parts, fmt.Sprintf("%.0fms", float64(latency.Microseconds())/1000))
 	return Outcome{
 		Success: true,
 		Latency: latency,

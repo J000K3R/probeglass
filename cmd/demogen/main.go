@@ -60,6 +60,7 @@ import (
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/notify"
 	"github.com/j000k3r/probeglass/internal/scheduler"
+	"github.com/j000k3r/probeglass/internal/sensor"
 	"github.com/j000k3r/probeglass/internal/store"
 	"github.com/j000k3r/probeglass/internal/web"
 )
@@ -461,11 +462,17 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 		case model.SensorDuplicati:
 			// The window asks for 60 runs, the card for 20 after a probe.
 			extra = append(extra, "/api/sensors/"+id+"/duplicati?runs=60", "/api/sensors/"+id+"/duplicati?runs=20")
-		case model.SensorNUT:
-			extra = append(extra, "/api/sensors/"+id+"/ups")
-			for _, rng := range ranges {
-				extra = append(extra, "/api/sensors/"+id+"/metrics?range="+rng)
+		case model.SensorNUT, model.SensorSNMP:
+			if sensor.IsUPS(s) {
+				extra = append(extra, "/api/sensors/"+id+"/ups")
 			}
+			if sensor.IsUPS(s) || sensor.SNMPUnit(s) != "" {
+				for _, rng := range ranges {
+					extra = append(extra, "/api/sensors/"+id+"/metrics?range="+rng)
+				}
+			}
+		case model.SensorDockerUpdates:
+			extra = append(extra, "/api/sensors/"+id+"/containers")
 		default:
 			// Every other type has no window of its own beyond the results.
 		}

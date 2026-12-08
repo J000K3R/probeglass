@@ -547,6 +547,11 @@ func (s *Scheduler) probe(ctx, probeCtx context.Context, c model.Sensor) sensor.
 			s.log.Error("store duplicati jobs", "sensor", c.Name, "error", err)
 		}
 	}
+	if out.Containers != nil {
+		if err := s.store.SaveContainerReport(ctx, c.ID, *out.Containers); err != nil {
+			s.log.Error("store container report", "sensor", c.Name, "error", err)
+		}
+	}
 	return out
 }
 

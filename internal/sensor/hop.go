@@ -161,22 +161,20 @@ func (HopProber) Run(ctx context.Context, c model.Sensor) Outcome {
 				if body.ID != id || body.Seq != seq {
 					continue
 				}
-				ms := float64(time.Since(sentAt).Microseconds()) / 1000
 				return Outcome{
 					Success: true,
 					Latency: time.Since(sentAt),
-					Message: fmt.Sprintf("hop %d · reached %s · %.0fms", ttl, from, ms),
+					Message: fmt.Sprintf("hop %d is the target itself, %s", ttl, from),
 				}
 			}
 		case *icmp.TimeExceeded:
 			if !embeddedEchoMatches(body.Data, v6, id, seq) {
 				continue
 			}
-			ms := float64(time.Since(sentAt).Microseconds()) / 1000
 			return Outcome{
 				Success: true,
 				Latency: time.Since(sentAt),
-				Message: fmt.Sprintf("hop %d · %s · time exceeded · %.0fms", ttl, from, ms),
+				Message: fmt.Sprintf("hop %d is %s", ttl, from),
 			}
 		}
 	}

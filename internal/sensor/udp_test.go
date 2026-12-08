@@ -66,8 +66,8 @@ func TestUDPProberAcceptsASentDatagramWithoutExpect(t *testing.T) {
 	if !got.Success {
 		t.Fatalf("sending failed: %s", got.Message)
 	}
-	if !strings.Contains(got.Message, "5 bytes") {
-		t.Errorf("message %q does not say how much was sent", got.Message)
+	if !strings.Contains(got.Message, "datagram sent to") {
+		t.Errorf("message %q does not say the datagram went out", got.Message)
 	}
 }
 

@@ -4098,3 +4098,14 @@ a.btn { text-decoration: none; }
 .mlegend span { display: inline-flex; align-items: center; gap: 6px; }
 .mkey { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
 .mkey.shade { height: 10px; background: color-mix(in srgb, var(--warn) 28%, transparent); }
+
+/* A sensor whose number is the point: the value, large, where the sparkline was. */
+.card-reading { margin: var(--sp-1) 0; font-size: var(--text-2); font-weight: 650; font-variant-numeric: tabular-nums; }
+.updates-hero, .value-hero { display: grid; gap: 4px; margin: var(--sp-2) 0 var(--sp-3); }
+.updates-big { font-size: var(--text-1); font-weight: 700; color: var(--ok); }
+.updates-big.has-updates { color: var(--warn); }
+.value-big { font-size: var(--text-1); font-weight: 700; font-variant-numeric: tabular-nums; }
+.st-text-down { color: var(--crit); }
+.containers-table td { vertical-align: middle; }
+.containers-table .mono { font-family: var(--mono); }
+.results-table tr.row-warn { background: color-mix(in srgb, var(--warn) 7%, transparent); }

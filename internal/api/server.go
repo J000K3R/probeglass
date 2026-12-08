@@ -234,6 +234,7 @@ func (s *Server) Handler() http.Handler {
 	view("GET /api/sensors/{id}/uptime", s.handleSensorUptime)
 	view("GET /api/sensors/{id}/incidents", s.handleSensorIncidents)
 	view("GET /api/sensors/{id}/duplicati", s.handleSensorDuplicati)
+	view("GET /api/sensors/{id}/containers", s.handleSensorContainers)
 	view("GET /api/sensors/{id}/ups", s.handleSensorUPS)
 	view("GET /api/sensors/{id}/metrics", s.handleSensorMetrics)
 	view("GET /api/incidents", s.handleIncidents)

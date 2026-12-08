@@ -77,12 +77,11 @@ func (UDPProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	}
 
 	expect := c.Options.Str("expect", "")
-	ms := float64(time.Since(start).Microseconds()) / 1000
 	if expect == "" {
 		return Outcome{
 			Success: true,
 			Latency: time.Since(start),
-			Message: fmt.Sprintf("UDP datagram sent to %s · %d bytes · %.0fms", target, len(payload), ms),
+			Message: fmt.Sprintf("datagram sent to %s, no error came back (set expect to check for a reply)", target),
 		}
 	}
 
@@ -95,8 +94,7 @@ func (UDPProber) Run(ctx context.Context, c model.Sensor) Outcome {
 				return Outcome{
 					Success: true,
 					Latency: time.Since(start),
-					Message: fmt.Sprintf("UDP reply from %s · %q · %.0fms",
-						target, truncate(reply, 80), float64(time.Since(start).Microseconds())/1000),
+					Message: fmt.Sprintf("reply from %s: %q", target, truncate(reply, 80)),
 				}
 			}
 		}

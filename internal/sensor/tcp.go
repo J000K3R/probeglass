@@ -135,8 +135,7 @@ func (TCPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 					return Outcome{
 						Success: true,
 						Latency: time.Since(start),
-						Message: fmt.Sprintf("TCP connect %s · replied in %.0fms%s",
-							target, float64(time.Since(start).Microseconds())/1000, note),
+						Message: fmt.Sprintf("%s open, replied%s", target, note),
 					}
 				}
 			}
@@ -168,11 +167,10 @@ func (TCPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 		}
 	}
 
-	ms := float64(time.Since(start).Microseconds()) / 1000
 	return Outcome{
 		Success: true,
 		Latency: time.Since(start),
-		Message: fmt.Sprintf("TCP connect %s · %.0fms%s", target, ms, note),
+		Message: fmt.Sprintf("%s open%s", target, note),
 	}
 }
 

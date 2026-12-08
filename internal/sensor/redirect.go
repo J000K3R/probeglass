@@ -166,11 +166,10 @@ func (RedirectProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		}
 	}
 
-	ms := float64(time.Since(start).Microseconds()) / 1000
 	return Outcome{
 		Success:    true,
 		Latency:    time.Since(start),
 		StatusCode: finalCode,
-		Message:    fmt.Sprintf("%s · final %s · %.0fms", chain, truncate(final, 100), ms),
+		Message:    fmt.Sprintf("%s · ends at %s", chain, truncate(final, 100)),
 	}
 }

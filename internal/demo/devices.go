@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"strconv"
 	"time"
 
 	"github.com/j000k3r/probeglass/internal/model"
+	probe "github.com/j000k3r/probeglass/internal/sensor"
 	"github.com/j000k3r/probeglass/internal/store"
 )
 
@@ -68,6 +70,9 @@ func upsMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
 // the live read a real NUT sensor makes, answered from here so that a recording
 // of the dashboard shows the overview rather than an error.
 func UPSVars(ctx context.Context, c model.Sensor) (string, map[string]string, error) {
+	if c.Type == model.SensorSNMP && probe.IsUPS(c) {
+		return apcVars()
+	}
 	if c.Type != model.SensorNUT {
 		return "", nil, fmt.Errorf("%q is not a UPS sensor", c.Name)
 	}
@@ -191,4 +196,122 @@ func seedDuplicati(ctx context.Context, st *store.Store, sensor model.Sensor, no
 		}
 	}
 	return st.SaveDuplicati(ctx, sensor.ID, jobs, runs)
+}
+
+// apcVars is the demo APC UPS as the SNMP profile reads it, under NUT's names.
+func apcVars() (string, map[string]string, error) {
+	test := time.Now().UTC().AddDate(0, 0, -9).Format("01/02/2006")
+	return "Smart-UPS 1500", map[string]string{
+		"ups.mfr":                 "APC",
+		"ups.model":               "Smart-UPS 1500",
+		"ups.id":                  "rack-ups",
+		"ups.firmware":            "UPS 15.5 (ID18)",
+		"ups.mfr.date":            "03/14/2022",
+		"ups.serial":              "AS2211123456",
+		"ups.status":              "OL",
+		"ups.load":                "23",
+		"ups.realpower":           "207",
+		"ups.test.result":         "Done and passed",
+		"ups.test.date":           test,
+		"battery.charge":          "100",
+		"battery.runtime":         "3240",
+		"battery.temperature":     "27",
+		"battery.voltage":         "27.3",
+		"battery.voltage.nominal": "24",
+		"battery.date":            "03/14/2022",
+		"input.voltage":           "232",
+		"input.frequency":         "50",
+		"input.transfer.reason":   "small momentary sag",
+		"output.voltage":          "230",
+		"output.frequency":        "50",
+		"output.current":          "1.1",
+	}, nil
+}
+
+// apcMetrics is the demo APC UPS: a bigger box with a heavier, steadier load
+// than the NUT one, and no power cut of its own.
+func apcMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
+	hour := float64(time.Now().Add(-age).Hour())
+	load := 22 + 3*math.Sin((hour-14)/24*2*math.Pi) + rng.Float64()*1.5
+	input := 232 + rng.NormFloat64()*0.8
+	return map[string]float64{
+		"charge":     100,
+		"runtime":    math.Round(3240*(23/load)/10) * 10,
+		"load":       math.Round(load),
+		"realpower":  math.Round(load * 9),
+		"input_v":    math.Round(input*10) / 10,
+		"input_hz":   50,
+		"output_v":   230,
+		"output_hz":  50,
+		"battery_v":  27.3,
+		"temp":       math.Round((26+rng.Float64()*1.5)*10) / 10,
+		"on_battery": 0,
+	}
+}
+
+// valueMetrics is one measured value that follows the day: base, swinging by
+// amp with its peak at peakHour, and noise on top.
+func valueMetrics(base, amp, noise float64, peakHour int) func(time.Duration, *rand.Rand) map[string]float64 {
+	return func(age time.Duration, rng *rand.Rand) map[string]float64 {
+		hour := float64(time.Now().Add(-age).Hour())
+		v := base + amp*math.Cos((hour-float64(peakHour))/24*2*math.Pi) + rng.NormFloat64()*noise
+		return map[string]float64{"value": math.Max(0, math.Round(v))}
+	}
+}
+
+// tonerMetrics is a toner cartridge going down by a few percent a week.
+func tonerMetrics(age time.Duration, _ *rand.Rand) map[string]float64 {
+	return map[string]float64{"value": math.Round(42 + age.Hours()/24*0.9)}
+}
+
+// unitMessage writes a value the way the SNMP sensor does.
+func unitMessage(unit string) func(map[string]float64) string {
+	return func(m map[string]float64) string {
+		n := strconv.FormatFloat(m["value"], 'f', -1, 64)
+		if unit == "%" {
+			return n + "%"
+		}
+		return n + " " + unit
+	}
+}
+
+// upsMessage writes a UPS's summary the way the NUT sensor does.
+func upsMessage(name string) func(map[string]float64) string {
+	return func(m map[string]float64) string {
+		state := "on mains"
+		if m["on_battery"] > 0 {
+			state = "on battery"
+		}
+		return fmt.Sprintf("%s: %s · battery %.0f%% · runtime %.0f min · load %.0f%%",
+			name, state, m["charge"], math.Round(m["runtime"]/60), m["load"])
+	}
+}
+
+// containerReport is what the demo container-update sensor found: two images
+// with a newer build, one built locally, the rest current.
+func containerReport(now time.Time) model.ContainerReport {
+	return model.ContainerReport{
+		Checked: now.Add(-47 * time.Minute),
+		Containers: []model.ContainerImage{
+			{Name: "immich-server", Image: "ghcr.io/immich-app/immich-server:release", Status: model.ContainerUpdate,
+				Current: "v2.3.1", Available: "v2.4.0",
+				CurrentDigest:   "sha256:6f1c0a4e93b2d8c57e0a1f4b9d3c2e7a8b6f5d4c3b2a1908f7e6d5c4b3a29180",
+				AvailableDigest: "sha256:b83e2d17a9c4f6e05d1b8a3c7e9f2d4b6a8c0e1f3d5b7a9c2e4f6a8b0d1c3e5f"},
+			{Name: "jellyfin", Image: "jellyfin/jellyfin:latest", Status: model.ContainerUpdate,
+				Current: "10.11.3", Available: "10.11.4",
+				CurrentDigest:   "sha256:2a9d4c6e8f0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f",
+				AvailableDigest: "sha256:7c1e3a5d9b2f4e6a8c0d2f4b6e8a0c2e4f6b8d0a2c4e6f8b0d2a4c6e8f0b2d4a"},
+			{Name: "mytool", Image: "mytool:latest", Status: model.ContainerSkipped, Note: "built locally, never pulled"},
+			{Name: "homeassistant", Image: "ghcr.io/home-assistant/home-assistant:stable", Status: model.ContainerCurrent,
+				Current: "2026.12.1", CurrentDigest: "sha256:4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f"},
+			{Name: "nextcloud", Image: "lscr.io/linuxserver/nextcloud:latest", Status: model.ContainerCurrent,
+				Current: "32.0.2-ls401", CurrentDigest: "sha256:9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b"},
+			{Name: "pihole", Image: "pihole/pihole:latest", Status: model.ContainerCurrent,
+				Current: "2025.11.1", CurrentDigest: "sha256:1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a"},
+			{Name: "redis", Image: "redis:7-alpine", Status: model.ContainerCurrent,
+				CurrentDigest: "sha256:c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7"},
+			{Name: "traefik", Image: "traefik:v3.6", Status: model.ContainerCurrent,
+				Current: "v3.6.2", CurrentDigest: "sha256:e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1"},
+		},
+	}
 }

@@ -461,7 +461,7 @@ func TestTCPRunAgainstLocalListener(t *testing.T) {
 		if !out.Success {
 			t.Fatalf("connect failed: %s", out.Message)
 		}
-		if !strings.Contains(out.Message, "TCP connect") {
+		if !strings.HasSuffix(out.Message, " open") {
 			t.Errorf("message %q does not describe the connect", out.Message)
 		}
 	})
@@ -473,7 +473,7 @@ func TestTCPRunAgainstLocalListener(t *testing.T) {
 		if !out.Success {
 			t.Fatalf("banner probe failed: %s", out.Message)
 		}
-		if !strings.Contains(out.Message, "replied in") {
+		if !strings.Contains(out.Message, "open, replied") {
 			t.Errorf("message %q does not mention the reply", out.Message)
 		}
 	})
@@ -686,5 +686,45 @@ func TestTestNeverPanics(t *testing.T) {
 		if strings.TrimSpace(out.Message) == "" {
 			t.Errorf("%s %q failed without a message", c.Type, c.Target)
 		}
+	}
+}
+
+func TestHTTPShowsWhatTheApplicationSays(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/status.php":
+			_, _ = w.Write([]byte(`{"installed":true,"maintenance":false,"versionstring":"32.0.2"}`))
+		case "/health":
+			_, _ = w.Write([]byte("Healthy\n"))
+		case "/load":
+			_, _ = w.Write([]byte(`{"cpu":{"load":12.5}}`))
+		}
+	}))
+	defer srv.Close()
+
+	cases := []struct {
+		path    string
+		options model.Options
+		want    string
+	}{
+		{"/status.php", model.Options{"json_path": "maintenance", "json_expect": "false", "show": "versionstring", "show_label": "Nextcloud"},
+			"HTTP 200 OK · Nextcloud 32.0.2"},
+		{"/health", model.Options{"show_text": true}, "HTTP 200 OK · Healthy"},
+		{"/load", model.Options{"json_path": "cpu.load", "json_max": 95, "unit": "%"}, "HTTP 200 OK · 12.5%"},
+	}
+	for _, tc := range cases {
+		c := validSensor(model.Sensor{Name: "app", Type: model.SensorHTTP, Target: srv.URL + tc.path, Options: tc.options})
+		out := Test(context.Background(), c)
+		if !out.Success || out.Message != tc.want {
+			t.Errorf("%s: got %v %q, want %q", tc.path, out.Success, out.Message, tc.want)
+		}
+	}
+	c := validSensor(model.Sensor{Name: "load", Type: model.SensorHTTP, Target: srv.URL + "/load",
+		Options: model.Options{"json_path": "cpu.load", "json_max": 95, "unit": "%"}})
+	if out := Test(context.Background(), c); out.Metrics["value"] != 12.5 {
+		t.Errorf("metrics = %v, want value 12.5", out.Metrics)
+	}
+	if SNMPUnit(c) != "%" {
+		t.Errorf("unit = %q", SNMPUnit(c))
 	}
 }

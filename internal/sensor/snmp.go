@@ -43,6 +43,11 @@ import (
 //	oid              the object to ask for, dotted, required
 //	expect           substring the value must contain
 //	min, max         bounds the value must lie within, for a numeric object
+//	unit             how the value is shown: "°C", "%", "W"; known objects have one
+//	percent_of       an OID holding the maximum: the value is read as a share of it
+//	profile          "apc-ups": read a whole APC UPS instead of one oid, and
+//	                 judge it like the NUT sensor (min_charge, min_runtime,
+//	                 ignore_on_battery)
 type SNMPProber struct{}
 
 // Type implements Prober.
@@ -56,7 +61,13 @@ func (SNMPProber) Validate(c model.Sensor) error {
 	if _, _, err := snmpTarget(c.Target); err != nil {
 		return err
 	}
-	if oid, ok := c.Options["oid"]; !ok {
+	apc := strings.EqualFold(strings.TrimSpace(c.Options.Str("profile", "")), snmpProfileAPC)
+	if p := strings.TrimSpace(c.Options.Str("profile", "")); p != "" && !apc {
+		return fmt.Errorf("profile must be %q or empty, got %q", snmpProfileAPC, p)
+	}
+	if apc {
+		// The profile asks its own objects and judges them as a UPS.
+	} else if oid, ok := c.Options["oid"]; !ok {
 		return errors.New("oid is required: the object to ask for, for example 1.3.6.1.2.1.1.3.0")
 	} else if oid == nil {
 		return errors.New("oid must not be empty")
@@ -97,6 +108,13 @@ func (SNMPProber) Validate(c model.Sensor) error {
 		return fmt.Errorf("version must be 2c, 1 or 3, got %q", v)
 	}
 
+	if apc {
+		return nil
+	}
+	if of := strings.TrimSpace(c.Options.Str("percent_of", "")); of != "" && !validOID(of) {
+		return fmt.Errorf("percent_of must be a dotted number, got %q", of)
+	}
+
 	// At least one assertion, because "the agent answered something" is what a
 	// ping already tells you. The value has to be judged against something the
 	// operator wrote down, or the sensor is a liveness check wearing a number.
@@ -121,67 +139,27 @@ func (SNMPProber) Validate(c model.Sensor) error {
 // Run implements Prober.
 func (SNMPProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	o := c.Options
-	host, port, err := snmpTarget(c.Target)
-	if err != nil {
-		return Errf(0, "%v", err)
+	if strings.EqualFold(strings.TrimSpace(o.Str("profile", "")), snmpProfileAPC) {
+		return runAPCUPS(ctx, c)
 	}
 	oid := normaliseOID(o.Str("oid", ""))
-	version := gosnmp.Version2c
-	versionText := "2c"
-	switch strings.ToLower(o.Str("version", "2c")) {
-	case "1":
-		version = gosnmp.Version1
-		versionText = "1"
-	case "3":
-		version = gosnmp.Version3
-		versionText = "3"
+	// The maximum a percentage is read against, when the object is a level
+	// such as a printer's toner.
+	ofOID := normaliseOID(o.Str("percent_of", ""))
+	oids := []string{oid}
+	if ofOID != "" {
+		oids = append(oids, ofOID)
 	}
-
-	// The probe's own timeout is the shorter of the sensor's and what is left of
-	// the context, so a cancelled probe does not sit in a UDP read until the
-	// sensor's full timeout has passed.
-	timeout := 10 * time.Second
-	if dl, ok := ctx.Deadline(); ok {
-		if left := time.Until(dl); left > 0 && left < timeout {
-			timeout = left
-		}
-	}
-
-	// gosnmp resolves the target inside Connect, which cannot be cancelled.
-	// Resolve it here, through the context, so a .local name that never answers
-	// does not outlive the probe that asked for it.
-	resolved, err := resolveSNMPHost(ctx, host)
-	if err != nil {
-		return Errf(0, "resolve %s: %s", host, describeRequestError(err))
-	}
-
-	client := &gosnmp.GoSNMP{
-		Target:    resolved.IP.String(),
-		Port:      port,
-		Version:   version,
-		Transport: "udp",
-		Timeout:   timeout,
-		// One attempt. The scheduler's retries are the retry policy, and a second
-		// packet sent by the library would be invisible to it.
-		Retries: 0,
-		// One OID per probe, and the library refuses a request for more OIDs than
-		// this. It also defaults the value during Connect, but saying it here
-		// means the number the request is built from is the one written down.
-		MaxOids: 1,
-		Context: ctx,
-	}
-	applySNMPSecurity(client, o, version)
-
-	start := time.Now()
-	if err := client.Connect(); err != nil {
-		return Errf(time.Since(start), "%s", describeSNMPError(err, c.Target, timeout))
+	client, _, start, fail := openSNMP(ctx, c, len(oids))
+	if fail != nil {
+		return *fail
 	}
 	defer func() { _ = client.Conn.Close() }()
 
-	packet, err := client.Get([]string{oid})
+	packet, err := client.Get(oids)
 	latency := time.Since(start)
 	if err != nil {
-		return Errf(latency, "%s", describeSNMPError(err, c.Target, timeout))
+		return Errf(latency, "%s", describeSNMPError(err, c.Target, client.Timeout))
 	}
 	if packet.Error != gosnmp.NoError {
 		return Errf(latency, "the agent refused the request: %s", packet.Error)
@@ -203,9 +181,28 @@ func (SNMPProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	}
 
 	text, number, numeric := snmpValue(value)
+	if ofOID != "" && numeric {
+		if len(packet.Variables) < 2 {
+			return Errf(latency, "the agent answered %s but not %s", oid, ofOID)
+		}
+		full, capacity, fullNumeric := snmpValue(packet.Variables[1])
+		switch {
+		case number == -3:
+			// The Printer MIB's "some remaining": a supply that cannot measure itself.
+			return Outcome{Success: true, Latency: latency, Message: "some remaining"}
+		case number < 0 || !fullNumeric || capacity <= 0:
+			return Errf(latency, "%s is %s of %s, which is not a level that can be read", oid, text, full)
+		}
+		number = number / capacity * 100
+		numeric = true
+		text = strconv.FormatFloat(math.Round(number), 'f', -1, 64)
+	}
+	unit := SNMPUnit(c)
+	ticks := value.Type == gosnmp.TimeTicks
+	shown := snmpDisplay(text, number, numeric, ticks, unit, oid)
 
 	if want := o.Str("expect", ""); want != "" && !strings.Contains(text, want) {
-		return Errf(latency, "%s is %q, expected it to contain %q", oid, text, want)
+		return Errf(latency, "%s, expected %q", shown, want)
 	}
 	min, hasMin, err := optionFloat(o, "min")
 	if err != nil {
@@ -220,19 +217,18 @@ func (SNMPProber) Run(ctx context.Context, c model.Sensor) Outcome {
 			return Errf(latency, "%s is %q, which is not a number, so min/max cannot judge it", oid, text)
 		}
 		if hasMin && number < min {
-			return Errf(latency, "%s is %s, below the minimum of %g", oid, text, min)
+			return Errf(latency, "%s, below the minimum of %s", shown, snmpDisplay(fmtNum(min), min, true, ticks, unit, oid))
 		}
 		if hasMax && number > max {
-			return Errf(latency, "%s is %s, above the maximum of %g", oid, text, max)
+			return Errf(latency, "%s, above the maximum of %s", shown, snmpDisplay(fmtNum(max), max, true, ticks, unit, oid))
 		}
 	}
 
-	return Outcome{
-		Success: true,
-		Latency: latency,
-		Message: fmt.Sprintf("SNMP v%s · %s = %s · %.0fms",
-			versionText, oid, text, float64(latency.Microseconds())/1000),
+	out := Outcome{Success: true, Latency: latency, Message: shown}
+	if numeric && !ticks {
+		out.Metrics = map[string]float64{"value": number}
 	}
+	return out
 }
 
 // applySNMPSecurity puts the community or the v3 user on a client. It is shared
@@ -572,4 +568,68 @@ func describeSNMPError(err error, target string, timeout time.Duration) string {
 		return fmt.Sprintf("nothing answered SNMP at %s — is SNMP enabled, and is the port right?", target)
 	}
 	return describeRequestError(err)
+}
+
+// openSNMP resolves the target and connects a client for up to maxOids objects
+// per request. A failure comes back as the outcome to report.
+func openSNMP(ctx context.Context, c model.Sensor, maxOids int) (*gosnmp.GoSNMP, string, time.Time, *Outcome) {
+	o := c.Options
+	host, port, err := snmpTarget(c.Target)
+	if err != nil {
+		out := Errf(0, "%v", err)
+		return nil, "", time.Time{}, &out
+	}
+	version := gosnmp.Version2c
+	versionText := "2c"
+	switch strings.ToLower(o.Str("version", "2c")) {
+	case "1":
+		version = gosnmp.Version1
+		versionText = "1"
+	case "3":
+		version = gosnmp.Version3
+		versionText = "3"
+	}
+
+	// The probe's own timeout is the shorter of the sensor's and what is left of
+	// the context, so a cancelled probe does not sit in a UDP read until the
+	// sensor's full timeout has passed.
+	timeout := 10 * time.Second
+	if dl, ok := ctx.Deadline(); ok {
+		if left := time.Until(dl); left > 0 && left < timeout {
+			timeout = left
+		}
+	}
+
+	// gosnmp resolves the target inside Connect, which cannot be cancelled.
+	// Resolve it here, through the context, so a .local name that never answers
+	// does not outlive the probe that asked for it.
+	resolved, err := resolveSNMPHost(ctx, host)
+	if err != nil {
+		out := Errf(0, "resolve %s: %s", host, describeRequestError(err))
+		return nil, "", time.Time{}, &out
+	}
+
+	client := &gosnmp.GoSNMP{
+		Target:    resolved.IP.String(),
+		Port:      port,
+		Version:   version,
+		Transport: "udp",
+		Timeout:   timeout,
+		// One attempt. The scheduler's retries are the retry policy, and a second
+		// packet sent by the library would be invisible to it.
+		Retries: 0,
+		// The library refuses a request for more OIDs than this. It also defaults
+		// the value during Connect, but saying it here means the number the
+		// request is built from is the one written down.
+		MaxOids: maxOids,
+		Context: ctx,
+	}
+	applySNMPSecurity(client, o, version)
+
+	start := time.Now()
+	if err := client.Connect(); err != nil {
+		out := Errf(time.Since(start), "%s", describeSNMPError(err, c.Target, timeout))
+		return nil, "", time.Time{}, &out
+	}
+	return client, versionText, start, nil
 }

@@ -83,10 +83,9 @@ func (SSHProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		}
 	}
 
-	ms := float64(time.Since(start).Microseconds()) / 1000
 	return Outcome{
 		Success: true,
 		Latency: time.Since(start),
-		Message: fmt.Sprintf("%s · %.0fms", truncate(banner, 120), ms),
+		Message: sshSoftware(banner),
 	}
 }

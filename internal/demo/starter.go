@@ -124,7 +124,7 @@ func exampleSensors(dialAddr string) []exampleSensor {
 			Site:   here, Icon: icon.BuiltinRef("router"),
 			History: History{
 				Window: window, BaseMS: 2, JitterMS: 1,
-				SuccessMsg: "3/3 replies, 0% loss", FailMsg: "100% packet loss",
+				SuccessMsg: "ping 192.168.1.1 · avg 2.1ms · min 1.6ms · max 2.7ms · 3/3 replies", FailMsg: "no ICMP reply from 192.168.1.1 (3/3 lost)",
 				Blips: []time.Duration{last},
 			},
 		},
@@ -134,7 +134,7 @@ func exampleSensors(dialAddr string) []exampleSensor {
 			Site:   other, Icon: icon.BuiltinRef("globe"), Logo: "cloudflare",
 			History: History{
 				Window: window, BaseMS: 24, JitterMS: 11,
-				SuccessMsg: "1 A record", FailMsg: "no such host",
+				SuccessMsg: "A one.one.one.one → 1.0.0.1, 1.1.1.1", FailMsg: "lookup one.one.one.one: no such host",
 			},
 		},
 		{

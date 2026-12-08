@@ -6,6 +6,7 @@ import (
 
 	"github.com/j000k3r/probeglass/internal/icon"
 	"github.com/j000k3r/probeglass/internal/model"
+	"github.com/j000k3r/probeglass/internal/sensor"
 )
 
 // TestTemplatesAreUsable catches the mistakes a hand-written catalogue makes:
@@ -43,6 +44,13 @@ func TestTemplatesAreUsable(t *testing.T) {
 			}
 			switch check.Type {
 			case model.SensorSNMP:
+				if check.Options["profile"] != nil {
+					// A profile asks its own objects and judges them itself.
+					if err := (sensor.SNMPProber{}).Validate(model.Sensor{Type: model.SensorSNMP, Target: "192.0.2.1", Options: check.Options}); err != nil {
+						t.Errorf("%s/%s: %v", template.ID, check.Key, err)
+					}
+					continue
+				}
 				oid, ok := check.Options["oid"].(string)
 				if !ok || !strings.HasPrefix(oid, "1.3.6.1.") {
 					t.Errorf("%s/%s: SNMP check without a dotted oid: %v", template.ID, check.Key, check.Options)

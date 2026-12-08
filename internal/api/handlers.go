@@ -383,6 +383,7 @@ func (s *Server) statusViews(ctx context.Context, sensors []model.Sensor) ([]mod
 				v.Metrics = st.LastResult.Metrics
 			}
 		}
+		v.Unit = sensor.SNMPUnit(c)
 		if !c.Enabled {
 			v.Status = model.StatusPaused
 		}

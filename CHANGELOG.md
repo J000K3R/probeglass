@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | A fresh installation starts empty; the demo shows every sensor type |
+| [Unreleased] | — | A fresh installation starts empty; sensors say what they measured; a list of container updates; APC UPS like NUT; a smarter network scan |
 | [0.5.0] | 2026-12-08 | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
 | [0.4.0] | 2026-12-07 | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
 | [0.3.0] | 2026-12-07 | SNMP v3, device and application templates, a network scan, a certificate inventory, a configurable public status page with uptime strips and response-time curves, and Prometheus metrics |
@@ -22,6 +22,30 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+### Added
+
+- **The container-update sensor lists its containers.** Its detail window shows
+  which containers have an update, the running and the available version when
+  the image labels carry one, and which containers could not be checked. The
+  card says "2 updates" or "Up to date" instead of "Up".
+  `GET /api/sensors/{id}/containers` returns the same list.
+- **APC UPS over SNMP reads like a NUT UPS.** The APC template's single "UPS"
+  check (`profile: apc-ups`) reads the PowerNet MIB and fills the same UPS window:
+  status, battery, runtime, load, voltages, the last switch to battery and why.
+- **SNMP values carry their unit.** Known objects (temperatures, loads, levels)
+  are shown as "41 °C" or "87%" on the card, in the message and in a value chart
+  with the alarm limits; `unit` sets one for any OID, and `percent_of` turns a
+  level into a share of its maximum. The printer template's toner check uses it.
+- **HTTP checks can show what the application says**: `show` (with `show_label`)
+  puts a JSON value such as the version into the message, `show_text` the first
+  line of the body, and `unit` with `json_path` records a numeric value.
+  Nextcloud, the *arr apps, Jellyfin, InfluxDB, Grafana and others use it.
+- **The network scan** names hosts by reverse DNS, asks each web port whether it
+  speaks HTTPS, offers a recognised application's own checks instead of a bare
+  status check, adds SSH, SMTP, DNS, SMB, IPP and MQTT ports, and ticks only the
+  usual checks. Scanned sensors are named after the product or host instead of
+  the address.
 
 ### Changed
 
@@ -34,6 +58,15 @@ here and what the release says are the same document.
   application templates. The UPS, Duplicati and container-update sensors come
   with their detail windows filled, so `seed --demo` and the live demo show what
   each sensor looks like.
+- **Messages say what was measured, not how long it took**: latency already
+  has its own place. "OpenSSH 9.6p1 · SSH 2.0" instead of the raw banner,
+  "certificate valid for 82 days, until 2027-03-01", "1.1.1.1:53 open",
+  "hop 2 is 100.64.0.1". Value sensors no longer show a response time at all.
+
+### Fixed
+
+- The Immich template checks `/api/server/ping`; the old endpoint is gone in
+  current Immich releases.
 
 ### Removed
 

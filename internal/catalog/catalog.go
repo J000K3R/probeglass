@@ -217,12 +217,10 @@ func Templates() []Template {
 			Icon:    "brand:apc",
 			NameKey: "catalog.template.apc.name", DescriptionKey: "catalog.template.apc.description",
 			Checks: []Check{
-				{Key: "battery_charge", LabelKey: "catalog.template.apc.battery_charge", Type: model.SensorSNMP,
-					Interval: 60, Options: model.Options{"oid": "1.3.6.1.4.1.318.1.1.1.2.2.1.0", "min": 50}},
-				{Key: "battery_temp", LabelKey: "catalog.template.apc.battery_temp", Type: model.SensorSNMP,
-					Interval: 60, Options: model.Options{"oid": "1.3.6.1.4.1.318.1.1.1.2.2.2.0", "max": 40}},
-				{Key: "output_load", LabelKey: "catalog.template.apc.output_load", Type: model.SensorSNMP,
-					Interval: 60, Options: model.Options{"oid": "1.3.6.1.4.1.318.1.1.1.4.2.3.0", "max": 80}},
+				// The whole UPS in one sensor, read and judged like a NUT UPS: on
+				// battery, battery low or due for replacement, charge and runtime.
+				{Key: "ups", LabelKey: "catalog.template.apc.ups", Type: model.SensorSNMP,
+					Interval: 60, Options: model.Options{"profile": "apc-ups", "min_charge": 50}},
 				{Key: "uptime", LabelKey: "catalog.template.apc.uptime", Type: model.SensorSNMP,
 					Interval: 300, Options: model.Options{"oid": uptimeOID, "min": 1}},
 			},
@@ -292,6 +290,10 @@ func Templates() []Template {
 			Icon:    "builtin:printer",
 			NameKey: "catalog.template.printer.name", DescriptionKey: "catalog.template.printer.description",
 			Checks: []Check{
+				// The first supply's level against its capacity: toner or ink, in percent.
+				{Key: "toner_level", LabelKey: "catalog.template.printer.toner_level", Type: model.SensorSNMP,
+					Interval: 300, Options: model.Options{"oid": "1.3.6.1.2.1.43.11.1.1.9.1.1",
+						"percent_of": "1.3.6.1.2.1.43.11.1.1.8.1.1", "min": 10}},
 				{Key: "page_count", LabelKey: "catalog.template.printer.page_count", Type: model.SensorSNMP,
 					Interval: 300, Options: model.Options{"oid": "1.3.6.1.2.1.43.10.2.1.4.1.1", "min": 1}},
 				{Key: "uptime", LabelKey: "catalog.template.printer.uptime", Type: model.SensorSNMP,
@@ -314,13 +316,13 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "cpu_load", LabelKey: "catalog.template.mos.cpu_load", Type: model.SensorHTTP,
 					Target: "http://{address}/api/v1/system/load", Interval: 60, Icon: "builtin:cpu",
-					Options: model.Options{"expected_status": "200", "json_path": "cpu.load", "json_max": 95}},
+					Options: model.Options{"expected_status": "200", "json_path": "cpu.load", "json_max": 95, "unit": "%"}},
 				{Key: "cpu_temp", LabelKey: "catalog.template.mos.cpu_temp", Type: model.SensorHTTP,
 					Target: "http://{address}/api/v1/system/load", Interval: 60, Icon: "builtin:thermometer",
-					Options: model.Options{"expected_status": "200", "json_path": "temperature.main", "json_max": 85}},
+					Options: model.Options{"expected_status": "200", "json_path": "temperature.main", "json_max": 85, "unit": "°C"}},
 				{Key: "memory", LabelKey: "catalog.template.mos.memory", Type: model.SensorHTTP,
 					Target: "http://{address}/api/v1/system/memory", Interval: 60, Icon: "builtin:cpu",
-					Options: model.Options{"expected_status": "200", "json_path": "memory.percentage.used", "json_max": 90}},
+					Options: model.Options{"expected_status": "200", "json_path": "memory.percentage.used", "json_max": 90, "unit": "%"}},
 				{Key: "reachable", LabelKey: "catalog.template.mos.reachable", Type: model.SensorPing,
 					Target: "{host}", Interval: 60, Icon: "builtin:wifi"},
 			},
@@ -372,7 +374,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "health", LabelKey: "catalog.check.health", Type: model.SensorHTTP,
 					Target: "http://{address}:3000/api/health", Interval: 60,
-					Options: model.Options{"expected_status": "200"}},
+					Options: model.Options{"expected_status": "200", "json_path": "database", "json_expect": "ok", "show": "version", "show_label": "Grafana"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing,
 					Target: "{host}", Interval: 60},
 			},
@@ -398,7 +400,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "health", LabelKey: "catalog.check.health", Type: model.SensorHTTP,
 					Target: "http://{address}:8096/health", Interval: 60,
-					Options: model.Options{"expected_status": "200"}},
+					Options: model.Options{"expected_status": "200", "show_text": true}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing,
 					Target: "{host}", Interval: 60},
 			},
@@ -463,7 +465,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "api", LabelKey: "catalog.check.api", Type: model.SensorHTTP,
 					Target: "http://{address}:8989/api/v3/system/status", Interval: 60,
-					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Sonarr", "api_key_header": "X-Api-Key"}},
+					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Sonarr", "show": "version", "show_label": "Sonarr", "api_key_header": "X-Api-Key"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -476,7 +478,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "api", LabelKey: "catalog.check.api", Type: model.SensorHTTP,
 					Target: "http://{address}:7878/api/v3/system/status", Interval: 60,
-					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Radarr", "api_key_header": "X-Api-Key"}},
+					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Radarr", "show": "version", "show_label": "Radarr", "api_key_header": "X-Api-Key"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -489,7 +491,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "api", LabelKey: "catalog.check.api", Type: model.SensorHTTP,
 					Target: "http://{address}:8686/api/v1/system/status", Interval: 60,
-					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Lidarr", "api_key_header": "X-Api-Key"}},
+					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Lidarr", "show": "version", "show_label": "Lidarr", "api_key_header": "X-Api-Key"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -502,7 +504,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "api", LabelKey: "catalog.check.api", Type: model.SensorHTTP,
 					Target: "http://{address}:9696/api/v1/system/status", Interval: 60,
-					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Prowlarr", "api_key_header": "X-Api-Key"}},
+					Options: model.Options{"expected_status": "200", "json_path": "appName", "json_expect": "Prowlarr", "show": "version", "show_label": "Prowlarr", "api_key_header": "X-Api-Key"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -515,7 +517,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "api", LabelKey: "catalog.check.api", Type: model.SensorHTTP,
 					Target: "http://{address}:6767/api/system/status", Interval: 60,
-					Options: model.Options{"expected_status": "200", "api_key_header": "X-API-KEY"}},
+					Options: model.Options{"expected_status": "200", "show": "data.bazarr_version", "show_label": "Bazarr", "api_key_header": "X-API-KEY"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -528,7 +530,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "api", LabelKey: "catalog.check.api", Type: model.SensorHTTP,
 					Target: "http://{address}:5055/api/v1/status", Interval: 60,
-					Options: model.Options{"expected_status": "200", "api_key_header": "X-Api-Key"}},
+					Options: model.Options{"expected_status": "200", "show": "version", "show_label": "Seerr", "api_key_header": "X-Api-Key"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -541,7 +543,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "api", LabelKey: "catalog.check.api", Type: model.SensorHTTP,
 					Target: "http://{address}:9000/api/system/status", Interval: 60,
-					Options: model.Options{"expected_status": "200", "api_key_header": "X-API-Key"}},
+					Options: model.Options{"expected_status": "200", "show": "Version", "show_label": "Portainer", "api_key_header": "X-API-Key"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -716,7 +718,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "web", LabelKey: "catalog.check.health", Type: model.SensorHTTP,
 					Target: "http://{address}/status.php", Interval: 60,
-					Options: model.Options{"expected_status": "200"}},
+					Options: model.Options{"expected_status": "200", "json_path": "maintenance", "json_expect": "false", "show": "versionstring", "show_label": "Nextcloud"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -727,8 +729,8 @@ func Templates() []Template {
 			NameKey: "catalog.template.immich.name", DescriptionKey: "catalog.template.immich.description",
 			Checks: []Check{
 				{Key: "web", LabelKey: "catalog.check.health", Type: model.SensorHTTP,
-					Target: "http://{address}:2283/api/server-info/ping", Interval: 60,
-					Options: model.Options{"expected_status": "200"}},
+					Target: "http://{address}:2283/api/server/ping", Interval: 60,
+					Options: model.Options{"expected_status": "200", "json_path": "res", "json_expect": "pong"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -776,7 +778,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "web", LabelKey: "catalog.check.health", Type: model.SensorHTTP,
 					Target: "http://{address}:19999/api/v1/info", Interval: 60,
-					Options: model.Options{"expected_status": "200"}},
+					Options: model.Options{"expected_status": "200", "show": "version", "show_label": "Netdata"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -788,7 +790,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "web", LabelKey: "catalog.check.health", Type: model.SensorHTTP,
 					Target: "http://{address}:9090/-/healthy", Interval: 60,
-					Options: model.Options{"expected_status": "200"}},
+					Options: model.Options{"expected_status": "200", "show_text": true}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},
@@ -800,7 +802,7 @@ func Templates() []Template {
 			Checks: []Check{
 				{Key: "web", LabelKey: "catalog.check.health", Type: model.SensorHTTP,
 					Target: "http://{address}:8086/health", Interval: 60,
-					Options: model.Options{"expected_status": "200"}},
+					Options: model.Options{"expected_status": "200", "json_path": "status", "json_expect": "pass", "show": "version", "show_label": "InfluxDB"}},
 				{Key: "reachable", LabelKey: "catalog.check.reachable", Type: model.SensorPing, Target: "{host}", Interval: 60},
 			},
 		},

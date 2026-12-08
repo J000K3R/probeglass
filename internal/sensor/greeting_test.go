@@ -52,7 +52,7 @@ func TestSSHProberReadsTheBanner(t *testing.T) {
 	if !got.Success {
 		t.Fatalf("the banner was rejected: %s", got.Message)
 	}
-	if !strings.Contains(got.Message, "SSH-2.0-TestServer_1.0") {
+	if !strings.Contains(got.Message, "TestServer 1.0 · SSH 2.0") {
 		t.Errorf("message %q does not name the banner", got.Message)
 	}
 }
@@ -92,7 +92,7 @@ func TestSMTPProberReadsTheGreeting(t *testing.T) {
 	if !got.Success {
 		t.Fatalf("the greeting was rejected: %s", got.Message)
 	}
-	if !strings.Contains(got.Message, "220 mail.test ESMTP Postfix") {
+	if !strings.Contains(got.Message, "SMTP · mail.test ESMTP Postfix") {
 		t.Errorf("message %q does not carry the greeting", got.Message)
 	}
 }

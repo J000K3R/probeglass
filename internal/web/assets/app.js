@@ -2205,6 +2205,18 @@ function tagChip(name) {
   return `<span class="tag-chip"${attr}>${icon}${esc(name)}</span>`;
 }
 
+/**
+ * pillLook is the class and the word of a sensor's status pill. A container-update
+ * sensor is about how many updates wait, not about being up.
+ */
+function pillLook(s) {
+  const updates = s.type === 'docker_updates' && s.status === 'up' && s.last_sensor;
+  return {
+    cls: updates && s.status_code > 0 ? 'warn' : s.status,
+    word: updates ? C.updatesText(s.status_code || 0) : statusWord(s.status),
+  };
+}
+
 function statusPill(sensor) {
   const s = sensor || {};
   // The pill and its badge are one box, and that is not tidiness: the tree draws a
@@ -2213,8 +2225,9 @@ function statusPill(sensor) {
   // the wrong column and wrapped the last one onto a second line. A sensor that was
   // excused was therefore the one row in the tree that came apart, which is exactly
   // the row somebody is looking at when something is wrong.
+  const { cls, word } = pillLook(s);
   return `<span class="pill-group">` +
-    `<span class="pill st-${esc(s.status)}"><i class="dot"></i>${esc(statusWord(s.status))}</span>` +
+    `<span class="pill st-${esc(cls)}"><i class="dot"></i>${esc(word)}</span>` +
     excuseBadge(s) + `</span>`;
 }
 
@@ -2285,13 +2298,18 @@ function cardStats(sensor) {
       <span title="${esc(t('summary.uptime'))}">${esc(t('summary.dayShort'))} <b>${esc(C.fmtPct(sensor.uptime_24h))}</b></span>
       <span>${esc(t('summary.weekShort'))} <b>${esc(C.fmtPct(sensor.uptime_7d))}</b></span>
       <span>${esc(t('summary.monthShort'))} <b>${esc(C.fmtPct(sensor.uptime_30d))}</b></span>
-      ${isUPS(sensor) ? '' : `<span class="muted">${esc(t('detail.averageShort'))} ${esc(C.fmtLatency(sensor.avg_latency_ms))}</span>`}
+      ${isUPS(sensor) || reading(sensor) || sensor.type === 'docker_updates' ? '' : `<span class="muted">${esc(t('detail.averageShort'))} ${esc(C.fmtLatency(sensor.avg_latency_ms))}</span>`}
     </div>`;
 }
 
 /** isUPS: a NUT sensor that has reported its numbers at least once. */
 function isUPS(sensor) {
-  return sensor?.type === 'nut' && sensor.metrics && Number.isFinite(sensor.metrics.charge);
+  return C.isUPSSensor(sensor) && sensor.metrics && Number.isFinite(sensor.metrics.charge);
+}
+
+/** reading: what a card shows instead of a latency curve, '' when latency is the point. */
+function reading(sensor) {
+  return isUPS(sensor) ? '' : C.sensorReading(sensor);
 }
 
 /**
@@ -2316,12 +2334,19 @@ function renderCard(sensor) {
       </header>
       <p class="card-target" title="${esc(sensor.target)}">${esc(sensor.target)}</p>
       ${sensor.message && !sensor.backup_jobs?.length && !(isUPS(sensor) && sensor.status === 'up')
+        && !(reading(sensor) && sensor.status === 'up' && sensor.type !== 'docker_updates')
         ? `<p class="card-message">${esc(sensor.message)}</p>` : ''}
       ${sensor.backup_jobs?.length
         ? C.jobStrips(sensor.backup_jobs)
         : isUPS(sensor)
           ? C.upsGauges(sensor.metrics)
-          : `<div class="card-spark">${C.sparkline(sensor.sparkline || [], { width: 240, height: 34 })}</div>`}
+          : sensor.type === 'docker_updates'
+            // The pill already says "2 updates" and the message names them; a
+            // latency curve of registry lookups would say nothing.
+            ? ''
+            : reading(sensor)
+              ? `<p class="card-reading">${esc(reading(sensor))}</p>`
+              : `<div class="card-spark">${C.sparkline(sensor.sparkline || [], { width: 240, height: 34 })}</div>`}
       <footer class="card-foot">
         ${cardStats(sensor)}
         <span class="card-meta muted">${esc(C.fmtAgo(sensor.last_sensor))}</span>
@@ -2516,8 +2541,9 @@ async function loadDetailBody(id) {
   const range = state.range;
   try {
     const sensor = state.sensors.find((c) => c.id === id);
-    const nut = sensor?.type === 'nut';
-    const [series, uptime, results, backups, ups, metrics] = await Promise.all([
+    const nut = C.isUPSSensor(sensor);
+    const value = C.isValueSensor(sensor) && sensor.unit !== 'duration';
+    const [series, uptime, results, backups, ups, metrics, containers] = await Promise.all([
       api(`/api/sensors/${id}/series?range=${range}`),
       api(`/api/sensors/${id}/uptime?range=${range}`),
       api(`/api/sensors/${id}/results?limit=40`),
@@ -2525,10 +2551,13 @@ async function loadDetailBody(id) {
       // The live read can fail while the stored history is fine; the window
       // shows what it has rather than nothing.
       nut ? api(`/api/sensors/${id}/ups`).catch((err) => ({ error: err.message })) : null,
-      nut ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
+      nut || value ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
+      sensor?.type === 'docker_updates' ? api(`/api/sensors/${id}/containers`) : null,
     ]);
     if (state.detail !== id) return;
-    body.innerHTML = detailMarkup(id, series, uptime, results, backups, nut ? { live: ups, points: metrics?.points || [], range } : null);
+    body.innerHTML = detailMarkup(id, series, uptime, results, backups,
+      nut ? { live: ups, points: metrics?.points || [], range } : null,
+      { containers, values: value ? { points: metrics?.points || [], range } : null });
     // Everything that had accumulated is on screen now.
     detailProbes = 0;
     hideDetailNotice();
@@ -2554,8 +2583,9 @@ function syncDetailStatus(sensor) {
   const el = $('#detail-status');
   if (!el) return;
   const c = sensor || {};
-  el.className = `pill st-${esc(c.status)}`;
-  el.innerHTML = `<i class="dot"></i>${esc(statusWord(c.status))}`;
+  const look = pillLook(c);
+  el.className = `pill st-${esc(look.cls)}`;
+  el.innerHTML = `<i class="dot"></i>${esc(look.word)}`;
   const heading = $('#detail-title');
   if (!heading || !heading.parentElement) return;
   // The maintenance pill lives beside the status pill in the header, built the same
@@ -2598,7 +2628,7 @@ function hideDetailNotice() {
   if (notice) notice.hidden = true;
 }
 
-function detailMarkup(id, series, uptime, results, backups, ups) {
+function detailMarkup(id, series, uptime, results, backups, ups, extra = {}) {
   const sensor = state.sensors.find((c) => c.id === id) || {};
   const stats = uptime.uptime || {};
   const summary = uptime.incidents || {};
@@ -2639,11 +2669,19 @@ function detailMarkup(id, series, uptime, results, backups, ups) {
   const tags = (sensor.tags || []).map(tagChip).join('');
   const tagLine = tags ? `<p class="detail-tags">${tags}</p>` : '';
 
+  // Latency is the point of a reachability check, and beside it for a sensor
+  // that reads a value, a whole UPS or a list of containers.
+  const updates = sensor.type === 'docker_updates';
+  const valued = !!extra.values;
+  const noLatency = !!ups || updates || valued || C.isValueSensor(sensor);
+  const resultWord = (r) => (updates && r.success
+    ? C.updatesText(r.status_code || 0)
+    : r.success ? t('status.up') : t('status.down'));
   const rows = (results || []).map((r) => `
-    <tr class="${r.success ? '' : 'row-crit'}">
+    <tr class="${r.success ? (updates && r.status_code > 0 ? 'row-warn' : '') : 'row-crit'}">
       <td class="muted">${esc(C.fmtDateTime(r.ts))}</td>
-      <td>${r.success ? esc(t('status.up')) : esc(t('status.down'))}</td>
-      <td class="num">${esc(C.fmtLatency(r.latency_ms))}</td>
+      <td>${esc(resultWord(r))}</td>
+      ${noLatency ? '' : `<td class="num">${esc(C.fmtLatency(r.latency_ms))}</td>`}
       <td class="muted">${esc(r.message)}</td>
     </tr>`).join('');
 
@@ -2653,27 +2691,111 @@ function detailMarkup(id, series, uptime, results, backups, ups) {
     ${tagLine}
     ${relationships}
     ${ups ? upsMarkup(sensor, ups, width) : ''}
-    ${ups ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
-    <div class="detail-stats">
+    ${updates ? containersMarkup(sensor, extra.containers) : ''}
+    ${valued ? valueMarkup(sensor, extra.values, width) : ''}
+    ${ups || valued ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
+    ${updates ? '' : `<div class="detail-stats">
       <div class="stat"><span class="stat-label">${esc(t('detail.uptime'))}</span><span class="stat-value">${esc(C.fmtPct(stats.percent))}</span></div>
-      ${ups ? '' : `<div class="stat"><span class="stat-label">${esc(t('detail.avg'))}</span><span class="stat-value">${esc(C.fmtLatency(stats.latency_ms))}</span></div>`}
+      ${noLatency ? '' : `<div class="stat"><span class="stat-label">${esc(t('detail.avg'))}</span><span class="stat-value">${esc(C.fmtLatency(stats.latency_ms))}</span></div>`}
       <div class="stat"><span class="stat-label">${esc(t('detail.incidents'))}</span><span class="stat-value">${summary.count ?? 0}</span></div>
       <div class="stat"><span class="stat-label">${esc(t('detail.downtime'))}</span><span class="stat-value">${esc(C.fmtDuration(summary.down_ms))}</span></div>
-    </div>
+    </div>`}
     ${backups ? duplicatiMarkup(backups, width) : ''}
-    ${ups ? '' : `<h3 class="section-title">${esc(t('field.latency'))}</h3>
+    ${noLatency ? '' : `<h3 class="section-title">${esc(t('field.latency'))}</h3>
     ${C.latencyChart(series.points || [], { width, height: 190, emptyText: t('sensor.none') })}`}
-    <h3 class="section-title">${esc(t('sensor.history'))}</h3>
-    ${C.uptimeStrip(series.points || [], { width, height: 32 })}
-    <h3 class="section-title">${esc(t('sensor.recent'))}</h3>
+    ${updates ? '' : `<h3 class="section-title">${esc(t('sensor.history'))}</h3>
+    ${C.uptimeStrip(series.points || [], { width, height: 32 })}`}
+    <h3 class="section-title">${esc(t(updates ? 'updates.recent' : 'sensor.recent'))}</h3>
     <div class="table-wrap"><table class="results-table">
-      <thead><tr><th>${esc(t('field.time'))}</th><th>${esc(t('field.result'))}</th><th class="num">${esc(t('field.latency'))}</th><th>${esc(t('field.message'))}</th></tr></thead>
+      <thead><tr><th>${esc(t('field.time'))}</th><th>${esc(t('field.result'))}</th>${noLatency ? '' : `<th class="num">${esc(t('field.latency'))}</th>`}<th>${esc(t('field.message'))}</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="4" class="muted">${esc(t('sensor.none'))}</td></tr>`}</tbody>
     </table></div>`;
 }
 
 function body() {
   return $('#detail-body');
+}
+
+// ---------------------------------------------------------------------------
+// container updates, in a container-update sensor's window
+// ---------------------------------------------------------------------------
+
+/** "sha256:4f3c…" → "4f3c2a1b9e0d", for a version an image does not name. */
+function shortDigest(d) {
+  return String(d || '').replace(/^sha256:/, '').slice(0, 12);
+}
+
+function containersMarkup(sensor, report) {
+  const list = report?.containers || [];
+  if (!list.length) {
+    return `<p class="muted">${esc(t(sensor.last_sensor ? 'updates.nothing' : 'updates.notYet'))}</p>`;
+  }
+  const count = (st) => list.filter((c) => c.status === st).length;
+  const pending = count('update');
+  const head = `
+    <div class="updates-hero">
+      <p class="updates-big${pending ? ' has-updates' : ''}">${esc(C.updatesText(pending))}</p>
+      <p class="muted small">${esc(t('updates.summary', { total: list.length, current: count('current'), skipped: count('skipped') }))}
+        ${report.checked ? ` · ${esc(t('updates.checked', { ago: C.fmtAgo(report.checked) }))}` : ''}</p>
+    </div>`;
+  const version = (v, d) => (v
+    ? `<b>${esc(v)}</b>${d ? ` <span class="muted mono" title="${esc(d)}">${esc(shortDigest(d))}</span>` : ''}`
+    : d ? `<span class="mono" title="${esc(d)}">${esc(shortDigest(d))}</span>` : '<span class="muted">—</span>');
+  const rows = list.map((c) => {
+    const state = c.status === 'update'
+      ? `<span class="pill st-warn">${esc(t('updates.status.update'))}</span>`
+      : c.status === 'skipped'
+        ? `<span class="pill st-paused" title="${esc(c.note || '')}">${esc(t('updates.status.skipped'))}</span>`
+        : `<span class="pill st-up">${esc(t('updates.status.current'))}</span>`;
+    const available = c.status === 'update'
+      ? version(c.available, c.available_digest)
+      : c.status === 'skipped' ? `<span class="muted small">${esc(c.note || '')}</span>` : '<span class="muted">—</span>';
+    return `
+      <tr class="${c.status === 'update' ? 'row-warn' : ''}">
+        <td><b>${esc(c.name)}</b></td>
+        <td class="muted mono small">${esc(c.image)}</td>
+        <td>${version(c.current, c.current_digest)}</td>
+        <td>${available}</td>
+        <td>${state}</td>
+      </tr>`;
+  }).join('');
+  return `${head}
+    <h3 class="section-title">${esc(t('updates.containers'))}</h3>
+    <div class="table-wrap"><table class="results-table containers-table">
+      <thead><tr><th>${esc(t('updates.col.container'))}</th><th>${esc(t('updates.col.image'))}</th><th>${esc(t('updates.col.running'))}</th><th>${esc(t('updates.col.available'))}</th><th>${esc(t('updates.col.state'))}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <p class="muted small">${esc(t('updates.howTo'))}</p>`;
+}
+
+// ---------------------------------------------------------------------------
+// a measured value, in an SNMP sensor's window
+// ---------------------------------------------------------------------------
+
+function valueMarkup(sensor, values, width) {
+  const unit = sensor.unit;
+  const o = sensor.options || {};
+  const min = Number.parseFloat(o.min);
+  const max = Number.parseFloat(o.max);
+  const limits = [
+    Number.isFinite(min) ? t('value.below', { v: C.fmtUnit(min, unit) }) : '',
+    Number.isFinite(max) ? t('value.above', { v: C.fmtUnit(max, unit) }) : '',
+  ].filter(Boolean).join(' · ');
+  const now = Number.isFinite(sensor.metrics?.value) ? C.fmtUnit(sensor.metrics.value, unit) : (sensor.message || '—');
+  const to = new Date();
+  const from = new Date(to.getTime() - (RANGE_MS[values.range] || RANGE_MS['24h']));
+  const pts = values.points || [];
+  const chartMin = unit === '%' ? 0 : undefined;
+  const chartMax = unit === '%' ? 100 : undefined;
+  const chart = C.metricChart(pts, [{ key: 'value', label: sensor.name, cls: 'm-1' }],
+    { width, height: 170, from, to, min: chartMin, max: chartMax, emptyText: t('value.noHistory'), fmt: (n) => C.fmtUnit(n, unit) });
+  return `
+    <div class="value-hero">
+      <div class="stat"><span class="stat-label">${esc(t('value.now'))}</span><span class="stat-value value-big st-text-${esc(sensor.status)}">${esc(now)}</span></div>
+      ${limits ? `<p class="muted small">${esc(t('value.alarm'))}: ${esc(limits)}</p>` : ''}
+    </div>
+    <h3 class="section-title">${esc(t('value.history'))}</h3>
+    ${chart}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2756,6 +2878,11 @@ function upsMarkup(sensor, ups, width) {
     [t('ups.transfer'), v['input.transfer.low'] && v['input.transfer.high']
       ? t('ups.transferRange', { low: upsUnit(v['input.transfer.low'], 'V', 0), high: upsUnit(v['input.transfer.high'], 'V', 0) }) : ''],
     [t('ups.inputNominal'), upsUnit(v['input.voltage.nominal'], 'V', 0)],
+    [t('ups.lastTransfer'), (() => {
+      const r = v['input.transfer.reason'];
+      const key = `ups.reason.${String(r || '').toLowerCase().replace(/[^a-z]+/g, '_')}`;
+      return r && t(key) !== key ? t(key) : r;
+    })()],
   ]);
 
   const interval = upsNum(v['ups.test.interval']);
@@ -2774,7 +2901,7 @@ function upsMarkup(sensor, ups, width) {
     [t('ups.batteryDate'), upsDate(v['battery.date'] || v['battery.mfr.date'])],
     [t('ups.batteryLow'), v['battery.charge.low'] ? `${v['battery.charge.low']}%` : ''],
     [t('ups.beeper'), v['ups.beeper.status']],
-    [t('ups.name'), live.ups],
+    [t(sensor.type === 'nut' ? 'ups.name' : 'ups.agentName'), sensor.type === 'nut' ? live.ups : v['ups.id']],
     [t('ups.driver'), [v['driver.name'], v['driver.version']].filter(Boolean).join(' ')],
   ]);
 
@@ -5130,31 +5257,40 @@ async function runScan() {
   }
 }
 
+/** scanLabel is a suggestion's label in the reader's language. */
+function scanLabel(s) {
+  return s.label || t(s.label_key, s.label_args || {});
+}
+
+/** scanHostName is what a found host is called: its DNS name, else its address. */
+function scanHostName(host) {
+  return host.name ? host.name.split('.')[0] : host.ip;
+}
+
 /** renderScanResults draws a card per host with a tick per suggestion. */
 function renderScanResults() {
   const box = $('#scan-results');
   if (!box) return;
   box.innerHTML = scanHosts.map((host, hi) => {
-    const ports = (host.ports || []).join(', ');
-    const templates = (host.template_ids || []).join(', ');
-    const suggestions = (host.suggestions || []).map((s, si) => {
-      const label = s.label || t(s.label_key);
-      return `<label class="catalog-check">
-        <input type="checkbox" data-scan-host="${hi}" data-scan-suggestion="${si}" checked>
-        <span>${esc(label)}</span>
+    const ports = (host.ports || []).map((p) => (host.tls?.[p] ? `${p} (${t('scan.https')})` : String(p))).join(', ');
+    const products = [...new Set((host.suggestions || []).map((s) => s.template).filter(Boolean))]
+      .map((key) => t(key)).join(', ');
+    const suggestions = (host.suggestions || []).map((s, si) => `<label class="catalog-check">
+        <input type="checkbox" data-scan-host="${hi}" data-scan-suggestion="${si}"${s.off ? '' : ' checked'}>
+        <span>${esc(scanLabel(s))}${s.template ? ` <span class="muted">· ${esc(t(s.template))}</span>` : ''}</span>
         <small class="muted">${esc(t(`type.${s.type}`))}</small>
-      </label>`;
-    }).join('');
+      </label>`).join('');
     return `<article class="scan-host">
       <div class="scan-host-head">
-        <b>${esc(host.ip)}</b>
+        <b>${esc(host.name || host.ip)}</b>
+        ${host.name ? `<span class="muted small">${esc(host.ip)}</span>` : ''}
         ${host.sys_descr ? `<span class="muted small">${esc(host.sys_descr)}</span>` : ''}
+        ${products ? `<span class="pill">${esc(products)}</span>` : ''}
         ${ports ? `<span class="pill">${esc(t('scan.ports'))}: ${esc(ports)}</span>` : ''}
-        ${templates ? `<span class="pill">${esc(templates)}</span>` : ''}
       </div>
       <div class="scan-suggestions">${suggestions}</div>
     </article>`;
-  }).join('');
+  }).join('') + (scanHosts.length ? `<p class="muted small">${esc(t('scan.hint'))}</p>` : '');
   updateScanAdd();
 }
 
@@ -5174,9 +5310,12 @@ async function applyScan() {
     const host = scanHosts[Number(input.dataset.scanHost)];
     const suggestion = host?.suggestions?.[Number(input.dataset.scanSuggestion)];
     if (!suggestion) continue;
-    const label = suggestion.label || t(suggestion.label_key);
+    // A sensor is named after what it watches: the product a template
+    // recognised, else the host's name, so a list of them reads without a
+    // table of addresses at hand.
+    const owner = suggestion.template ? t(suggestion.template) : scanHostName(host);
     sensors.push({
-      name: `${host.ip} · ${label}`,
+      name: `${owner} · ${scanLabel(suggestion)}`,
       type: suggestion.type,
       target: suggestion.target,
       interval: suggestion.interval || 60,

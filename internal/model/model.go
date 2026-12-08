@@ -883,6 +883,10 @@ type StatusView struct {
 	// Metrics are the numbers the last probe read besides its latency (see
 	// Result.Metrics). A UPS card draws its charge, runtime and load from them.
 	Metrics map[string]float64 `json:"metrics,omitempty"`
+
+	// Unit is how an SNMP sensor's value is shown ("°C", "%", "pages"), "ups"
+	// for one that reads a whole UPS, "duration" for an uptime.
+	Unit string `json:"unit,omitempty"`
 }
 
 // MetricPoint is one bucket of a sensor's metrics over time: the average of

@@ -912,6 +912,19 @@ DELETE FROM duplicati_runs;
 ALTER TABLE results ADD COLUMN metrics TEXT NOT NULL DEFAULT '';
 `,
 	},
+	{
+		version: 20,
+		name:    "container-reports",
+		sql: `
+-- What a container-update sensor found on its last check: every container,
+-- its image, the version it runs and the one the registry has. JSON, read
+-- back whole, replaced on every check.
+CREATE TABLE IF NOT EXISTS container_reports (
+    sensor_id INTEGER PRIMARY KEY REFERENCES sensors(id) ON DELETE CASCADE,
+    data      TEXT    NOT NULL
+);
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

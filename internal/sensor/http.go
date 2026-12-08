@@ -292,7 +292,6 @@ func (HTTPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 	// Drain a little more so the connection can be reused.
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
 
-	ms := float64(latency.Microseconds()) / 1000
 	code := resp.StatusCode
 
 	// Certificate expiry is checked before the status so that an expiring
@@ -362,6 +361,7 @@ func (HTTPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 		}
 	}
 	jsonNote := ""
+	var jsonValueMetric map[string]float64
 	if path := strings.TrimSpace(o.Str("json_path", "")); path != "" {
 		value, err := jsonValue(data, o.Str("json_match_key", ""), o.Str("json_match_value", ""), path)
 		if err != nil {
@@ -424,9 +424,18 @@ func (HTTPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 				}
 			}
 		}
-		if o.Bool("json_present", false) {
+		unit := strings.TrimSpace(o.Str("unit", ""))
+		n, numeric := jsonNumber(value)
+		switch {
+		case unit != "" && numeric:
+			// A measured value: shown with its unit and kept for the chart.
+			jsonValueMetric = map[string]float64{"value": n}
+			jsonNote = " · " + snmpDisplay(shown, n, true, false, unit, "")
+		case o.Bool("json_present", false):
 			jsonNote = " · " + path + " present"
-		} else {
+		case o.Str("json_expect", "") != "" && strings.EqualFold(shown, o.Str("json_expect", "")):
+			// The value is exactly what was asked for; the status says so already.
+		default:
 			jsonNote = " · " + path + "=" + shown
 		}
 	}
@@ -460,7 +469,8 @@ func (HTTPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 		Success:    true,
 		Latency:    latency,
 		StatusCode: code,
-		Message:    fmt.Sprintf("HTTP %d%s · %.0fms%s%s", code, note, ms, certNote, jsonNote),
+		Message:    fmt.Sprintf("HTTP %d%s%s%s%s", code, note, certNote, jsonNote, httpShow(o, data)),
+		Metrics:    jsonValueMetric,
 	}
 }
 
@@ -592,4 +602,32 @@ func describeRequestError(err error) string {
 		return "request failed"
 	}
 	return msg
+}
+
+// httpShow is what the "show" options read out of a healthy answer for the
+// message, without judging it: an application's version, a health word.
+//
+//	show        a JSON path ("versionstring", "version") whose value is shown
+//	show_label  the word before it ("Nextcloud")
+//	show_text   true: the first line of a plain-text body ("Healthy")
+func httpShow(o model.Options, data []byte) string {
+	label := strings.TrimSpace(o.Str("show_label", ""))
+	if label != "" {
+		label += " "
+	}
+	if path := strings.TrimSpace(o.Str("show", "")); path != "" {
+		if v, err := jsonValue(data, "", "", path); err == nil && v != nil {
+			if text := strings.TrimSpace(jsonText(v)); text != "" {
+				return " · " + label + truncate(text, 60)
+			}
+		}
+		return ""
+	}
+	if o.Bool("show_text", false) {
+		line, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "<") {
+			return " · " + label + truncate(line, 60)
+		}
+	}
+	return ""
 }

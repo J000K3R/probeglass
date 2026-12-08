@@ -51,6 +51,13 @@ func fakeRegistry(t *testing.T) string {
 			w.WriteHeader(401)
 		case r.URL.Path == "/v2/team/app/manifests/latest":
 			w.Header().Set("Docker-Content-Digest", "sha256:new")
+		case r.URL.Path == "/v2/team/app/manifests/sha256:new":
+			fmt.Fprint(w, `{"manifests":[{"digest":"sha256:arm","platform":{"os":"linux","architecture":"arm64"}},
+				{"digest":"sha256:amd","platform":{"os":"linux","architecture":"amd64"}}]}`)
+		case r.URL.Path == "/v2/team/app/manifests/sha256:amd":
+			fmt.Fprint(w, `{"config":{"digest":"sha256:cfg"}}`)
+		case r.URL.Path == "/v2/team/app/blobs/sha256:cfg":
+			fmt.Fprint(w, `{"config":{"Labels":{"org.opencontainers.image.version":"2.0.0"}}}`)
 		case r.URL.Path == "/v2/team/db/manifests/16":
 			w.Header().Set("Docker-Content-Digest", "sha256:same")
 		case r.URL.Path == "/v2/team/secret/manifests/latest":
@@ -76,7 +83,8 @@ func TestDockerUpdatesFindsNewerImages(t *testing.T) {
 				{"Names":["/skipme"],"Image":"%[1]s/team/app","ImageID":"sha256:a"}
 			]`, reg)
 		case "/images/sha256:a/json":
-			fmt.Fprint(w, `{"RepoDigests":["x/team/app@sha256:old"]}`)
+			fmt.Fprint(w, `{"RepoDigests":["x/team/app@sha256:old"],"Os":"linux","Architecture":"amd64",
+				"Config":{"Labels":{"org.opencontainers.image.version":"1.9.0"}}}`)
 		case "/images/sha256:b/json":
 			fmt.Fprint(w, `{"RepoDigests":["x/team/db@sha256:same"]}`)
 		case "/images/sha256:c/json":
@@ -108,6 +116,18 @@ func TestDockerUpdatesFindsNewerImages(t *testing.T) {
 		}
 	}
 
+	if out.Containers == nil || len(out.Containers.Containers) != 4 {
+		t.Fatalf("report = %+v", out.Containers)
+	}
+	app := out.Containers.Containers[0]
+	if app.Name != "app" || app.Status != model.ContainerUpdate || app.Current != "1.9.0" ||
+		app.Available != "2.0.0" || app.CurrentDigest != "sha256:old" || app.AvailableDigest != "sha256:new" {
+		t.Errorf("app = %+v", app)
+	}
+	if last := out.Containers.Containers[3]; last.Name != "db" || last.Status != model.ContainerCurrent {
+		t.Errorf("the up-to-date container is not last: %+v", last)
+	}
+
 	c.Options["alert"] = true
 	if out := (DockerUpdatesProber{}).Run(context.Background(), c); out.Success {
 		t.Errorf("alert mode still succeeded: %q", out.Message)
@@ -120,6 +140,19 @@ func TestDockerUpdatesFindsNewerImages(t *testing.T) {
 	c.Target = "gone"
 	if out := (DockerUpdatesProber{}).Run(context.Background(), c); out.Success {
 		t.Error("a missing container passed")
+	}
+}
+
+func TestImageVersion(t *testing.T) {
+	for labels, want := range map[string]string{
+		"build_version=Linuxserver.io version:- 31.0.2-ls12 Build-date:- 2026-12-01": "31.0.2-ls12",
+		"org.opencontainers.image.version=1.4.2":                                     "1.4.2",
+		"maintainer=someone":                                                         "",
+	} {
+		k, v, _ := strings.Cut(labels, "=")
+		if got := imageVersion(map[string]string{k: v}); got != want {
+			t.Errorf("%s: got %q, want %q", labels, got, want)
+		}
 	}
 }
 

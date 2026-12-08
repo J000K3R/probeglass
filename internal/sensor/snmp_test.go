@@ -172,7 +172,7 @@ func TestSNMPRunReadsATimeTicksValue(t *testing.T) {
 	if !out.Success {
 		t.Fatalf("a good answer was reported as a failure: %s", out.Message)
 	}
-	for _, want := range []string{"SNMP v2c", uptimeOID, "429500", "1h 11m"} {
+	for _, want := range []string{"up 1h 11m"} {
 		if !strings.Contains(out.Message, want) {
 			t.Errorf("message %q does not contain %q", out.Message, want)
 		}
@@ -426,8 +426,10 @@ func TestSNMPRunSpeaksV1WhenAsked(t *testing.T) {
 	if !out.Success {
 		t.Fatalf("unexpected failure: %s", out.Message)
 	}
-	if !strings.Contains(out.Message, "SNMP v1") {
-		t.Errorf("message %q should say which version answered", out.Message)
+	// The agent answers in the version it was asked in, so an answer at all
+	// is the proof that the request was v1.
+	if out.Message != "1" {
+		t.Errorf("message %q, want the value", out.Message)
 	}
 }
 
@@ -653,5 +655,76 @@ func TestDiscoverSNMPReadsTheDeviceIdentity(t *testing.T) {
 	}
 	if got.SysObjectID != "1.3.6.1.4.1.24681" {
 		t.Errorf("sysObjectID = %q", got.SysObjectID)
+	}
+}
+
+func TestSNMPShowsAKnownObjectWithItsUnit(t *testing.T) {
+	const temp = "1.3.6.1.4.1.6574.1.2.0"
+	_, addr := newSNMPAgent(t, gosnmp.SnmpPDU{Name: temp, Type: gosnmp.Integer, Value: 41})
+	out := runSNMP(t, 5*time.Second, snmpSensor(addr, model.Options{"oid": temp, "max": 65}))
+	if !out.Success || out.Message != "41 °C" {
+		t.Fatalf("got %v %q, want 41 °C", out.Success, out.Message)
+	}
+	if out.Metrics["value"] != 41 {
+		t.Errorf("metrics = %v, want value 41", out.Metrics)
+	}
+	out = runSNMP(t, 5*time.Second, snmpSensor(addr, model.Options{"oid": temp, "max": 40}))
+	if out.Success || out.Message != "41 °C, above the maximum of 40 °C" {
+		t.Errorf("got %v %q", out.Success, out.Message)
+	}
+}
+
+func TestSNMPReadsALevelAsAShareOfItsMaximum(t *testing.T) {
+	const level, capacity = "1.3.6.1.2.1.43.11.1.1.9.1.1", "1.3.6.1.2.1.43.11.1.1.8.1.1"
+	agent, addr := newSNMPAgent(t,
+		gosnmp.SnmpPDU{Name: level, Type: gosnmp.Integer, Value: 300},
+		gosnmp.SnmpPDU{Name: capacity, Type: gosnmp.Integer, Value: 1200})
+	out := runSNMP(t, 5*time.Second, snmpSensor(addr, model.Options{"oid": level, "percent_of": capacity, "min": 10}))
+	if !out.Success || out.Message != "25%" || out.Metrics["value"] != 25 {
+		t.Fatalf("got %v %q %v, want 25%%", out.Success, out.Message, out.Metrics)
+	}
+	if oids, _ := agent.seen(); len(oids) != 2 {
+		t.Errorf("asked %v, want both objects in one request", oids)
+	}
+}
+
+func TestSNMPReadsAnAPCUPS(t *testing.T) {
+	values := map[string]gosnmp.SnmpPDU{
+		"1.1.1.0": {Type: gosnmp.OctetString, Value: []byte("Smart-UPS 1500")},
+		"2.2.1.0": {Type: gosnmp.Gauge32, Value: uint(87)},
+		"2.2.3.0": {Type: gosnmp.TimeTicks, Value: uint32(180000)},
+		"2.2.4.0": {Type: gosnmp.Integer, Value: 1},
+		"4.1.1.0": {Type: gosnmp.Integer, Value: 2},
+		"4.2.3.0": {Type: gosnmp.Gauge32, Value: uint(23)},
+		"3.2.1.0": {Type: gosnmp.Gauge32, Value: uint(231)},
+		"7.2.3.0": {Type: gosnmp.Integer, Value: 1},
+	}
+	pdus := make([]gosnmp.SnmpPDU, len(apcVars))
+	for i, a := range apcVars {
+		p, ok := values[a.oid]
+		if !ok {
+			p = gosnmp.SnmpPDU{Type: gosnmp.NoSuchObject}
+		}
+		p.Name = apcBase + a.oid
+		pdus[i] = p
+	}
+	_, addr := newSNMPAgent(t, pdus...)
+	c := snmpSensor(addr, model.Options{"profile": "apc-ups"})
+	delete(c.Options, "oid")
+	if err := (SNMPProber{}).Validate(c); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	out := runSNMP(t, 5*time.Second, c)
+	if !out.Success {
+		t.Fatalf("failed: %s", out.Message)
+	}
+	if !strings.Contains(out.Message, "Smart-UPS 1500: on mains · battery 87% · runtime 30 min · load 23%") {
+		t.Errorf("message %q", out.Message)
+	}
+	if out.Metrics["charge"] != 87 || out.Metrics["runtime"] != 1800 || out.Metrics["input_v"] != 231 {
+		t.Errorf("metrics = %v", out.Metrics)
+	}
+	if SNMPUnit(c) != "ups" || !IsUPS(c) {
+		t.Error("the APC profile is not a UPS")
 	}
 }

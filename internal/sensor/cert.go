@@ -127,7 +127,7 @@ func (ci certInfo) describe() string {
 	if ci.Days < 0 {
 		return expiredSentence(ci.NotAfter)
 	}
-	return fmt.Sprintf("TLS certificate expires in %d day(s)", ci.Days)
+	return fmt.Sprintf("TLS certificate expires in %s", daysText(ci.Days))
 }
 
 // expiredSentence names the day the certificate ran out.
@@ -143,7 +143,15 @@ func (ci certInfo) describeValid() string {
 	if ci.Days <= 0 {
 		return "certificate expires today"
 	}
-	return fmt.Sprintf("certificate valid for %d day(s)", ci.Days)
+	return fmt.Sprintf("certificate valid for %s, until %s", daysText(ci.Days), ci.NotAfter.UTC().Format(time.DateOnly))
+}
+
+// daysText is "1 day" or "61 days".
+func daysText(n int) string {
+	if n == 1 || n == -1 {
+		return fmt.Sprintf("%d day", n)
+	}
+	return fmt.Sprintf("%d days", n)
 }
 
 // describeCertError names which of the three things went wrong when a handshake

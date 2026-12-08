@@ -9,7 +9,8 @@ import (
 	"github.com/j000k3r/probeglass/internal/sensor"
 )
 
-// handleSensorUPS reads everything a NUT sensor's UPS reports, live, for the
+// handleSensorUPS reads everything a UPS sensor (NUT, or SNMP with the APC
+// profile) reports, live, for the
 // overview in the sensor's window: the probe stores only the numbers worth
 // charting, and the window also wants the model, serial and self-test.
 func (s *Server) handleSensorUPS(w http.ResponseWriter, r *http.Request) {
@@ -26,7 +27,7 @@ func (s *Server) handleSensorUPS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, http.StatusInternalServerError, "could not load the sensor")
 		return
 	}
-	if c.Type != model.SensorNUT {
+	if !sensor.IsUPS(c) {
 		writeError(w, http.StatusBadRequest, "not a UPS sensor")
 		return
 	}
@@ -34,7 +35,7 @@ func (s *Server) handleSensorUPS(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	read := s.readUPS
 	if read == nil {
-		read = sensor.ReadNUT
+		read = sensor.ReadUPS
 	}
 	ups, vars, err := read(ctx, c)
 	if err != nil {

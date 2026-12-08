@@ -34,3 +34,25 @@ func (s *Server) handleSensorDuplicati(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs, "runs": byJob})
 }
+
+// handleSensorContainers answers GET /api/sensors/{id}/containers: what a
+// container-update sensor found on its last check.
+func (s *Server) handleSensorContainers(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	if !s.requireSensor(w, r, id) {
+		return
+	}
+	report, ok, err := s.store.ContainerReport(r.Context(), id)
+	if err != nil {
+		s.fail(w, err, http.StatusInternalServerError, "could not load the container report")
+		return
+	}
+	if !ok || report.Containers == nil {
+		report.Containers = []model.ContainerImage{}
+	}
+	writeJSON(w, http.StatusOK, report)
+}

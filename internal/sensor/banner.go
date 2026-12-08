@@ -97,3 +97,47 @@ func readGreetingLine(r *bufio.Reader) (string, error) {
 	}
 	return strings.TrimRight(line, "\r\n"), nil
 }
+
+// greetingText is a server's greeting as a person reads it: the status word
+// and any bracketed capability list taken off ("* OK [CAPABILITY …] Dovecot
+// ready." → "Dovecot ready.").
+func greetingText(line, status string) string {
+	s := strings.TrimSpace(line)
+	s = strings.TrimPrefix(s, status)
+	s = strings.TrimLeft(s, "- ")
+	for {
+		open := strings.IndexByte(s, '[')
+		if open < 0 {
+			break
+		}
+		end := strings.IndexByte(s[open:], ']')
+		if end < 0 {
+			break
+		}
+		s = strings.TrimSpace(s[:open] + s[open+end+1:])
+	}
+	if s == "" {
+		return "ready"
+	}
+	return truncate(s, 120)
+}
+
+// sshSoftware turns an identification line into what runs there:
+// "SSH-2.0-OpenSSH_9.6p1 Debian-3" → "OpenSSH 9.6p1 Debian-3 · SSH 2.0".
+func sshSoftware(banner string) string {
+	b := strings.TrimSpace(banner)
+	rest, ok := strings.CutPrefix(b, "SSH-")
+	if !ok {
+		return truncate(b, 120)
+	}
+	proto, soft, ok := strings.Cut(rest, "-")
+	if !ok || soft == "" {
+		return truncate(b, 120)
+	}
+	name, comment, _ := strings.Cut(soft, " ")
+	name = strings.Replace(name, "_", " ", 1)
+	if comment != "" {
+		name += " " + comment
+	}
+	return truncate(name, 110) + " · SSH " + proto
+}

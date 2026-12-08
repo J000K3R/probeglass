@@ -403,7 +403,10 @@ function rack(state) {
     const group = iconUI.groupOf(state.groups, name);
     const lamps = shelves.get(name).map((sensor) => {
       const kind = lampState(sensor);
-      const label = `${sensor.name}: ${t(LAMP_LABEL[kind])}`;
+      // An up lamp that measures something says what it read: "43 °C",
+      // "2 updates" — "Up" is what the colour already says.
+      const reading = kind === 'up' ? C.sensorReading(sensor) : '';
+      const label = `${sensor.name}: ${reading || t(LAMP_LABEL[kind])}`;
       return `<button type="button" class="lamp" data-lamp="${kind}" data-widget-sensor="${sensor.id}"`
         + ` aria-label="${esc(label)}" title="${esc(label)}"></button>`;
     }).join('');

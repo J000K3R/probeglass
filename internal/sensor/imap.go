@@ -82,10 +82,9 @@ func (IMAPProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	if tlsNote != "" {
 		note = " · " + tlsNote
 	}
-	ms := float64(time.Since(start).Microseconds()) / 1000
 	return Outcome{
 		Success: true,
 		Latency: time.Since(start),
-		Message: fmt.Sprintf("%s · %.0fms%s", truncate(line, 120), ms, note),
+		Message: fmt.Sprintf("IMAP · %s%s", greetingText(line, "* OK"), note),
 	}
 }

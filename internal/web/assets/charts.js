@@ -503,6 +503,50 @@ export function levelClass(kind, v) {
   return v < 30 ? 'g-crit' : v < 60 ? 'g-warn' : 'g-ok';
 }
 
+/** "41" with its unit: "41 °C", "87%", "1,234 pages". */
+export function fmtUnit(v, unit) {
+  if (!Number.isFinite(v)) return '—';
+  const n = Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
+  const text = n.toLocaleString(locale());
+  if (!unit) return text;
+  return unit === '%' ? `${text}%` : `${text} ${unit}`;
+}
+
+/** isUPSSensor: a sensor that reads a whole UPS, over NUT or over SNMP. */
+export function isUPSSensor(sensor) {
+  return sensor?.type === 'nut' || sensor?.unit === 'ups';
+}
+
+/** isValueSensor: a sensor whose number is the point (SNMP, or JSON read over HTTP), with a unit to show it in. */
+export function isValueSensor(sensor) {
+  return !!sensor?.unit && sensor.unit !== 'ups';
+}
+
+/** updatesText: "2 updates" or "Up to date" for a container-update sensor. */
+export function updatesText(n) {
+  if (!Number.isFinite(n)) return '';
+  if (n === 0) return t('updates.none');
+  return n === 1 ? t('updates.one') : t('updates.many', { n });
+}
+
+/**
+ * sensorReading is the one thing a card or tile shows for a sensor in place of
+ * its latency, when latency is not what the sensor is about; '' otherwise.
+ */
+export function sensorReading(sensor) {
+  if (!sensor || !sensor.last_sensor) return '';
+  if (isUPSSensor(sensor)) return upsShort(sensor.metrics);
+  if (sensor.type === 'docker_updates') {
+    return sensor.status === 'down' && !sensor.status_code ? '' : updatesText(sensor.status_code || 0);
+  }
+  if (isValueSensor(sensor)) {
+    if (sensor.unit === 'duration') return sensor.status === 'up' ? sensor.message || '' : '';
+    if (Number.isFinite(sensor.metrics?.value)) return fmtUnit(sensor.metrics.value, sensor.unit);
+    return sensor.status === 'up' ? sensor.message || '' : '';
+  }
+  return '';
+}
+
 /** The one-line UPS reading for a tile: "🔋 100% · 42 min". */
 export function upsShort(m) {
   if (!m || !Number.isFinite(m.charge)) return '';

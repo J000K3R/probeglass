@@ -36,6 +36,9 @@ type Outcome struct {
 	// Metrics are numbers the probe read besides its latency, stored with the
 	// result and charted in the sensor's window (a UPS's charge, load, voltages).
 	Metrics map[string]float64
+	// Containers is what a container-update sensor found, container by
+	// container. Nil when the Docker socket could not be read.
+	Containers *model.ContainerReport
 }
 
 // Failed reports whether the probe failed.

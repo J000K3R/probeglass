@@ -67,6 +67,9 @@ type dockerUpdate struct {
 	image   string
 	update  bool
 	skipped string // why it could not be checked; empty when it was
+	// The versions read from the image labels, and the digests compared.
+	current, available             string
+	currentDigest, availableDigest string
 }
 
 // Run implements Prober.
@@ -149,15 +152,31 @@ func (DockerUpdatesProber) Run(ctx context.Context, c model.Sensor) Outcome {
 				return
 			}
 			var img struct {
-				RepoDigests []string `json:"RepoDigests"`
+				RepoDigests  []string `json:"RepoDigests"`
+				Os           string   `json:"Os"`
+				Architecture string   `json:"Architecture"`
+				Config       struct {
+					Labels map[string]string `json:"Labels"`
+				} `json:"Config"`
 			}
 			if err := dockerGetJSON(ctx, docker, "/images/"+url.PathEscape(j.imageID)+"/json", &img); err != nil {
 				r.skipped = "image not readable: " + truncate(err.Error(), 80)
 				return
 			}
+			r.current = imageVersion(img.Config.Labels)
 			if len(img.RepoDigests) == 0 {
 				r.skipped = "built locally, never pulled"
 				return
+			}
+			for _, d := range img.RepoDigests {
+				if repo, dig, ok := strings.Cut(d, "@"); ok && sameRepo(repo, ref) {
+					r.currentDigest = dig
+				}
+			}
+			if r.currentDigest == "" {
+				if _, dig, ok := strings.Cut(img.RepoDigests[0], "@"); ok {
+					r.currentDigest = dig
+				}
 			}
 
 			key := ref.String()
@@ -174,10 +193,18 @@ func (DockerUpdatesProber) Run(ctx context.Context, c model.Sensor) Outcome {
 				return
 			}
 			r.update = true
+			r.availableDigest = rd.digest
 			for _, d := range img.RepoDigests {
 				if _, dig, ok := strings.Cut(d, "@"); ok && dig == rd.digest {
 					r.update = false
+					r.currentDigest = dig
 				}
+			}
+			if r.update {
+				// Only for an update: the version lives in the image's config,
+				// and reading it costs a manifest request, which Docker Hub
+				// counts. It is cached by digest, so each release is read once.
+				r.available = reg.version(ctx, ref, rd.digest, img.Os, img.Architecture)
 			}
 		}(i, j)
 	}
@@ -226,13 +253,177 @@ func judgeDockerUpdates(results []dockerUpdate, latency time.Duration, alert boo
 		msg += fmt.Sprintf("; %d not checked: %s", len(skipped), strings.Join(skipped, ", "))
 	}
 	msg = truncate(msg, 900)
+	report := containerReport(results)
 	if checked == 0 && len(skipped) > 0 {
-		return Outcome{Success: false, Latency: latency, Message: msg, Err: errors.New("no container could be checked")}
+		return Outcome{Success: false, Latency: latency, Message: msg, Err: errors.New("no container could be checked"), Containers: report}
 	}
 	if alert && len(updates) > 0 {
-		return Outcome{Success: false, Latency: latency, StatusCode: len(updates), Message: msg, Err: errors.New("updates available")}
+		return Outcome{Success: false, Latency: latency, StatusCode: len(updates), Message: msg, Err: errors.New("updates available"), Containers: report}
 	}
-	return Outcome{Success: true, Latency: latency, StatusCode: len(updates), Message: msg}
+	return Outcome{Success: true, Latency: latency, StatusCode: len(updates), Message: msg, Containers: report}
+}
+
+// containerReport is the check container by container, for the sensor's
+// window: updates first, then the ones that could not be checked, then the
+// rest, each by name.
+func containerReport(results []dockerUpdate) *model.ContainerReport {
+	out := make([]model.ContainerImage, 0, len(results))
+	for _, r := range results {
+		c := model.ContainerImage{
+			Name: r.name, Image: r.image,
+			Current: r.current, Available: r.available,
+			CurrentDigest: r.currentDigest, AvailableDigest: r.availableDigest,
+		}
+		switch {
+		case r.skipped != "":
+			c.Status, c.Note = model.ContainerSkipped, r.skipped
+		case r.update:
+			c.Status = model.ContainerUpdate
+		default:
+			c.Status = model.ContainerCurrent
+			c.Available, c.AvailableDigest = "", ""
+		}
+		out = append(out, c)
+	}
+	rank := map[string]int{model.ContainerUpdate: 0, model.ContainerSkipped: 1, model.ContainerCurrent: 2}
+	sort.SliceStable(out, func(i, j int) bool {
+		if rank[out[i].Status] != rank[out[j].Status] {
+			return rank[out[i].Status] < rank[out[j].Status]
+		}
+		return out[i].Name < out[j].Name
+	})
+	return &model.ContainerReport{Checked: time.Now().UTC(), Containers: out}
+}
+
+// imageVersion reads the version an image says it is from its labels. The
+// linuxserver.io build label is asked first, because those images also carry
+// the version of their base image under the OCI key.
+func imageVersion(labels map[string]string) string {
+	if v := labels["build_version"]; v != "" {
+		// "Linuxserver.io version:- 31.0.2-ls12 Build-date:- 2026-12-01T..."
+		if _, rest, ok := strings.Cut(v, "version:-"); ok {
+			if f := strings.Fields(rest); len(f) > 0 {
+				return truncate(f[0], 60)
+			}
+		}
+	}
+	for _, key := range []string{"org.opencontainers.image.version", "org.label-schema.version", "version"} {
+		if v := strings.TrimSpace(labels[key]); v != "" {
+			return truncate(v, 60)
+		}
+	}
+	return ""
+}
+
+// sameRepo says whether a RepoDigests entry ("nginx" or
+// "ghcr.io/owner/app") names the repository of a reference.
+func sameRepo(repo string, ref imageRef) bool {
+	r, ok := parseImageRef(repo)
+	return ok && r.registry == ref.registry && r.repo == ref.repo
+}
+
+// remoteVersions caches the version label of a registry digest: a digest
+// never changes, so each release is read from the registry once.
+var remoteVersions sync.Map
+
+// version reads the version label of the image a registry digest names, for
+// the container's platform. It returns "" when the image carries none or the
+// registry cannot be read; the digest is shown instead.
+func (rc *registryClient) version(ctx context.Context, ref imageRef, digest, osName, arch string) string {
+	if v, ok := remoteVersions.Load(digest); ok {
+		return v.(string)
+	}
+	v, err := rc.readVersion(ctx, ref, digest, osName, arch)
+	if err != nil {
+		return ""
+	}
+	remoteVersions.Store(digest, v)
+	return v
+}
+
+func (rc *registryClient) readVersion(ctx context.Context, ref imageRef, digest, osName, arch string) (string, error) {
+	var m struct {
+		Manifests []struct {
+			Digest   string `json:"digest"`
+			Platform struct {
+				OS           string `json:"os"`
+				Architecture string `json:"architecture"`
+			} `json:"platform"`
+		} `json:"manifests"`
+		Config struct {
+			Digest string `json:"digest"`
+		} `json:"config"`
+	}
+	if err := rc.getJSON(ctx, ref, "manifests/"+digest, manifestAccept, &m); err != nil {
+		return "", err
+	}
+	if len(m.Manifests) > 0 {
+		pick := ""
+		for _, sub := range m.Manifests {
+			if sub.Platform.OS == osName && sub.Platform.Architecture == arch {
+				pick = sub.Digest
+				break
+			}
+		}
+		if pick == "" {
+			for _, sub := range m.Manifests {
+				if sub.Platform.OS != "unknown" {
+					pick = sub.Digest
+					break
+				}
+			}
+		}
+		if pick == "" {
+			return "", errors.New("no image for this platform")
+		}
+		m.Manifests = nil
+		if err := rc.getJSON(ctx, ref, "manifests/"+pick, manifestAccept, &m); err != nil {
+			return "", err
+		}
+	}
+	if m.Config.Digest == "" {
+		return "", errors.New("the manifest names no config")
+	}
+	var cfg struct {
+		Config struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"config"`
+	}
+	if err := rc.getJSON(ctx, ref, "blobs/"+m.Config.Digest, "*/*", &cfg); err != nil {
+		return "", err
+	}
+	return imageVersion(cfg.Config.Labels), nil
+}
+
+// getJSON fetches a path under the repository's /v2/ API with the token the
+// digest request already holds, and decodes the answer.
+func (rc *registryClient) getJSON(ctx context.Context, ref imageRef, path, accept string, out any) error {
+	scheme := rc.scheme
+	if scheme == "" {
+		scheme = "https"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		fmt.Sprintf("%s://%s/v2/%s/%s", scheme, ref.registry, ref.repo, path), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", accept)
+	req.Header.Set("User-Agent", "ProbeGlass")
+	rc.mu.Lock()
+	token := rc.tokens[ref.registry+" repository:"+ref.repo+":pull"]
+	rc.mu.Unlock()
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := rc.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("registry answered %d", resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(out)
 }
 
 // ---------------------------------------------------------------------------

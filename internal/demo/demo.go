@@ -161,6 +161,8 @@ type sensor struct {
 	// latency (a UPS's charge, load and voltages), given how long before now the
 	// probe was taken. See upsMetrics.
 	metrics func(age time.Duration, rng *rand.Rand) map[string]float64
+	// message, when set, writes a successful probe's message from its metrics.
+	message func(m map[string]float64) string
 	// statusCode is what every successful probe of this entry carries, for a type
 	// whose status code means something other than HTTP's (updates available).
 	statusCode int
@@ -205,6 +207,7 @@ func (d sensor) history(window time.Duration) History {
 		Outages:    d.outages,
 		Metrics:    d.metrics,
 		StatusCode: d.statusCode,
+		Message:    d.message,
 	}
 }
 
@@ -226,7 +229,7 @@ var sensors = []sensor{
 		logo:   "cloudflare",
 		baseMS: 24, jitterMS: 11, intervalS: 60,
 		options:    model.Options{"record_type": "A"},
-		successMsg: "1 A record", failMsg: "no such host",
+		successMsg: "A one.one.one.one → 1.0.0.1, 1.1.1.1", failMsg: "lookup one.one.one.one: no such host",
 		outages: []Outage{
 			{Before: 44 * time.Hour, Length: 11 * time.Minute, Cause: "DNS: server misbehaving"},
 		},
@@ -236,7 +239,7 @@ var sensors = []sensor{
 		group: "Network", site: "Frankfurt", tags: []string{"latency"}, icon: icon.BuiltinRef("wifi"),
 		baseMS: 11, jitterMS: 5, intervalS: 30,
 		options:    model.Options{"count": 3},
-		successMsg: "3/3 replies, 0% loss", failMsg: "100% packet loss",
+		successMsg: "ping 1.1.1.1 · avg 11.4ms · min 9.8ms · max 13.1ms · 3/3 replies", failMsg: "no ICMP reply from 1.1.1.1 (3/3 lost)",
 		outages: []Outage{
 			{Before: 30 * time.Hour, Length: 4 * time.Minute, Cause: "100% packet loss"},
 		},
@@ -245,7 +248,7 @@ var sensors = []sensor{
 		name: "Resolver port", sensorType: model.SensorTCP, target: "1.1.1.1:53",
 		group: "Network", site: "Frankfurt", tags: []string{"tcp"}, icon: icon.BuiltinRef("plug"),
 		baseMS: 31, jitterMS: 9, intervalS: 120,
-		successMsg: "connected in 31ms", failMsg: "connection refused",
+		successMsg: "1.1.1.1:53 open", failMsg: "1.1.1.1:53 refused the connection",
 		outages: []Outage{
 			{Before: 92 * time.Hour, Length: 18 * time.Minute, Cause: "connection refused"},
 			{Before: 8 * time.Hour, Length: 3 * time.Minute, Cause: "connection timed out"},
@@ -256,7 +259,7 @@ var sensors = []sensor{
 		group: "Internet", site: "Frankfurt", tags: []string{"tls", "public"}, icon: icon.BuiltinRef("certificate"),
 		baseMS: 162, jitterMS: 52, intervalS: 300,
 		options:    model.Options{"server_name": "example.org", "cert_warn_days": 14},
-		successMsg: "TLS 1.3 · certificate valid for 82 day(s)", failMsg: "TLS certificate expires in 6 day(s)",
+		successMsg: "TLS 1.3 · certificate valid for 82 days", failMsg: "TLS certificate expires in 6 days",
 		outages: []Outage{},
 		cert: &demoCert{
 			subject: "CN=example.org,O=Example Organisation,C=US",
@@ -282,7 +285,7 @@ var sensors = []sensor{
 		group: "Internet", site: "Frankfurt", tags: []string{"tls", "dns"}, icon: icon.BuiltinRef("lock"),
 		baseMS: 44, jitterMS: 14, intervalS: 600,
 		options:    model.Options{"server_name": "cloudflare-dns.com", "cert_warn_days": 21},
-		successMsg: "TLS 1.3 · certificate valid for 61 day(s)", failMsg: "TLS handshake failed",
+		successMsg: "TLS 1.3 · certificate valid for 61 days", failMsg: "TLS handshake failed",
 		outages: []Outage{},
 		cert: &demoCert{
 			subject: "CN=cloudflare-dns.com,O=Cloudflare\\, Inc.,C=US",
@@ -299,7 +302,7 @@ var sensors = []sensor{
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"latency"}, icon: icon.BuiltinRef("router"),
 		baseMS: 2, jitterMS: 1, intervalS: 30,
 		options:    model.Options{"count": 3},
-		successMsg: "3/3 replies, 0% loss", failMsg: "100% packet loss",
+		successMsg: "ping 192.168.1.1 · avg 2.1ms · min 1.6ms · max 2.7ms · 3/3 replies", failMsg: "no ICMP reply from 192.168.1.1 (3/3 lost)",
 		outages: []Outage{
 			{Before: 71 * time.Hour, Length: 9 * time.Minute, Cause: "100% packet loss"},
 		},
@@ -308,7 +311,7 @@ var sensors = []sensor{
 		name: "NAS: SSH", sensorType: model.SensorSSH, target: "192.168.1.10",
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"ssh", "storage"}, icon: icon.BuiltinRef("disk"),
 		baseMS: 4, jitterMS: 2, intervalS: 120,
-		successMsg: "SSH-2.0-OpenSSH_9.6p1 Debian-3 · 4ms", failMsg: "connection refused",
+		successMsg: "OpenSSH 9.6p1 Debian-3 · SSH 2.0", failMsg: "connection refused",
 		outages: []Outage{
 			{Before: 150 * time.Hour, Length: 42 * time.Minute, Cause: "connection refused"},
 		},
@@ -323,15 +326,18 @@ var sensors = []sensor{
 		outages: []Outage{},
 	},
 	{
-		name: "Printer: ink level", sensorType: model.SensorSNMP, target: "192.168.1.20",
+		name: "Printer: toner level", sensorType: model.SensorSNMP, target: "192.168.1.20",
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"snmp"}, icon: icon.BuiltinRef("printer"),
 		baseMS: 17, jitterMS: 6, intervalS: 900,
 		options: model.Options{
-			"oid":       "1.3.6.1.2.1.43.11.1.1.9.1.1",
-			"community": "public",
-			"min":       10,
+			"oid":        "1.3.6.1.2.1.43.11.1.1.9.1.1",
+			"percent_of": "1.3.6.1.2.1.43.11.1.1.8.1.1",
+			"community":  "public",
+			"min":        10,
 		},
-		successMsg: "42", failMsg: "no such object",
+		metrics: tonerMetrics,
+		message: unitMessage("%"),
+		failMsg: "request timeout",
 		outages: []Outage{
 			{Before: 160 * time.Hour, Length: 60 * time.Minute, Cause: "request timeout"},
 		},
@@ -347,7 +353,7 @@ var sensors = []sensor{
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"docker", "storage"}, icon: icon.BuiltinRef("container"),
 		logo:   "docker",
 		baseMS: 9, jitterMS: 3, intervalS: 300,
-		successMsg: "running, healthy", failMsg: "container not running",
+		successMsg: "nextcloud · running · healthy · 0 restart(s)", failMsg: "container nextcloud is exited, expected it to be running",
 		outages: []Outage{
 			{Before: 118 * time.Hour, Length: 6 * time.Minute, Cause: "container not running"},
 		},
@@ -364,7 +370,7 @@ var sensors = []sensor{
 		group: "Rented server", site: "Rented server", paused: true, tags: []string{"latency"}, icon: icon.BuiltinRef("server"),
 		baseMS: 31, jitterMS: 9, intervalS: 60,
 		options:    model.Options{"count": 3},
-		successMsg: "3/3 replies, 0% loss", failMsg: "100% packet loss",
+		successMsg: "ping vps.example.net · avg 31.2ms · min 27.5ms · max 35.8ms · 3/3 replies", failMsg: "no ICMP reply from vps.example.net (3/3 lost)",
 		outages: []Outage{},
 	},
 
@@ -376,7 +382,7 @@ var sensors = []sensor{
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"web"}, icon: icon.BuiltinRef("globe"),
 		baseMS: 12, jitterMS: 4, intervalS: 600,
 		options:    model.Options{"expected_final": "https://nas.home.lan/"},
-		successMsg: "301 → 200 · final https://nas.home.lan/ · 12ms", failMsg: "301 → 404 · final https://nas.home.lan/",
+		successMsg: "301 → 200 · ends at https://nas.home.lan/", failMsg: "301 → 404 · final https://nas.home.lan/ · expected 200-299",
 		outages: []Outage{},
 	},
 	{
@@ -384,7 +390,7 @@ var sensors = []sensor{
 		group: "Network", site: "Homelab", paused: true, tags: []string{"latency"}, icon: icon.BuiltinRef("switch"),
 		baseMS: 7, jitterMS: 3, intervalS: 60,
 		options:    model.Options{"ttl": 2},
-		successMsg: "hop 2 · 100.64.0.1 · time exceeded · 7ms", failMsg: "hop 2 · no ICMP reply within the timeout",
+		successMsg: "hop 2 is 100.64.0.1", failMsg: "hop 2 · no ICMP reply within the timeout",
 		outages: []Outage{
 			{Before: 54 * time.Hour, Length: 8 * time.Minute, Cause: "hop 2 · no ICMP reply within the timeout"},
 		},
@@ -393,7 +399,7 @@ var sensors = []sensor{
 		name: "Router: WireGuard", sensorType: model.SensorUDP, target: "192.168.1.1:51820",
 		group: "Network", site: "Homelab", paused: true, tags: []string{"vpn"}, icon: icon.BuiltinRef("lock"),
 		baseMS: 2, jitterMS: 1, intervalS: 300,
-		successMsg: "UDP datagram sent to 192.168.1.1:51820 · 0 bytes · 2ms", failMsg: "connection refused",
+		successMsg: "datagram sent to 192.168.1.1:51820, no error came back (set expect to check for a reply)", failMsg: "connection refused",
 		outages: []Outage{},
 	},
 	{
@@ -410,7 +416,7 @@ var sensors = []sensor{
 		name: "Mail: SMTP", sensorType: model.SensorSMTP, target: "192.168.1.30:25",
 		group: "Services", site: "Homelab", paused: true, tags: []string{"mail"}, icon: icon.BuiltinRef("mail"),
 		baseMS: 6, jitterMS: 2, intervalS: 300,
-		successMsg: "220 mail.home.lan ESMTP Postfix (Debian/GNU) · 6ms", failMsg: "connection refused",
+		successMsg: "SMTP · mail.home.lan ESMTP Postfix (Debian/GNU)", failMsg: "connection refused",
 		outages: []Outage{},
 	},
 	{
@@ -418,7 +424,7 @@ var sensors = []sensor{
 		group: "Services", site: "Homelab", paused: true, tags: []string{"mail"}, icon: icon.BuiltinRef("mail"),
 		baseMS: 9, jitterMS: 3, intervalS: 300,
 		options:    model.Options{"tls": true},
-		successMsg: "* OK [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE] Dovecot ready. · 9ms (TLS)",
+		successMsg: "IMAP · Dovecot ready. · TLS",
 		failMsg:    "connection refused",
 		outages: []Outage{
 			{Before: 101 * time.Hour, Length: 5 * time.Minute, Cause: "connection refused"},
@@ -433,6 +439,7 @@ var sensors = []sensor{
 		failMsg:    "Eaton 5E 850i: power cut, running on battery",
 		statusCode: 100,
 		metrics:    upsMetrics,
+		message:    upsMessage("Eaton 5E 850i"),
 		outages: []Outage{
 			{Before: upsCutBefore, Length: upsCutLength, Cause: "Eaton 5E 850i: power cut, running on battery (on battery · battery 81% · runtime 23 min · load 19%)"},
 		},
@@ -451,7 +458,7 @@ var sensors = []sensor{
 		name: "Container updates", sensorType: model.SensorDockerUpdates, target: "*",
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"docker"}, icon: icon.BuiltinRef("container"),
 		baseMS: 2300, jitterMS: 600, intervalS: 21600,
-		successMsg: "2 updates available: immich-server, jellyfin; 1 not checked: mytool (built locally)",
+		successMsg: "2 updates available: immich-server, jellyfin; 1 not checked: mytool (built locally, never pulled)",
 		failMsg:    "no container could be checked",
 		statusCode: 2,
 		outages:    []Outage{},
@@ -463,29 +470,32 @@ var sensors = []sensor{
 		name: "Synology: system temperature", sensorType: model.SensorSNMP, target: "192.168.1.11",
 		group: "Templates", site: "Homelab", paused: true, tags: []string{"snmp", "temperature"}, icon: "brand:synology",
 		baseMS: 8, jitterMS: 3, intervalS: 60,
-		options:    model.Options{"oid": "1.3.6.1.4.1.6574.1.2.0", "community": "public", "max": 65},
-		successMsg: "SNMP v2c · 1.3.6.1.4.1.6574.1.2.0 = 41 · 8ms", failMsg: "request timeout",
-		statusCode: 41,
-		outages:    []Outage{},
+		options: model.Options{"oid": "1.3.6.1.4.1.6574.1.2.0", "community": "public", "max": 65},
+		metrics: valueMetrics(41, 3, 0.6, 15), message: unitMessage("°C"),
+		failMsg: "request timeout",
+		outages: []Outage{},
 	},
 	{
-		name: "APC UPS: battery charge", sensorType: model.SensorSNMP, target: "192.168.1.12",
+		name: "APC UPS", sensorType: model.SensorSNMP, target: "192.168.1.12",
 		group: "Templates", site: "Homelab", paused: true, tags: []string{"snmp", "power"}, icon: "brand:apc",
 		baseMS: 11, jitterMS: 4, intervalS: 60,
-		options:    model.Options{"oid": "1.3.6.1.4.1.318.1.1.1.2.2.1.0", "community": "public", "min": 50},
-		successMsg: "SNMP v2c · 1.3.6.1.4.1.318.1.1.1.2.2.1.0 = 100 · 11ms", failMsg: "request timeout",
+		options:    model.Options{"profile": "apc-ups", "community": "public", "min_charge": 50},
+		successMsg: "Smart-UPS 1500: on mains · battery 100% · runtime 54 min · load 23%",
+		failMsg:    "request timeout",
 		statusCode: 100,
+		metrics:    apcMetrics,
+		message:    upsMessage("Smart-UPS 1500"),
 		outages:    []Outage{},
 	},
 	{
 		name: "Proxmox: CPU load", sensorType: model.SensorSNMP, target: "192.168.1.13",
 		group: "Templates", site: "Homelab", paused: true, tags: []string{"snmp", "cpu"}, icon: "brand:proxmox",
 		baseMS: 9, jitterMS: 3, intervalS: 60,
-		options:    model.Options{"oid": "1.3.6.1.2.1.25.3.3.1.2.1", "community": "public", "max": 95},
-		successMsg: "SNMP v2c · 1.3.6.1.2.1.25.3.3.1.2.1 = 12 · 9ms", failMsg: "value 97 is above 95",
-		statusCode: 12,
+		options: model.Options{"oid": "1.3.6.1.2.1.25.3.3.1.2.1", "community": "public", "max": 95},
+		metrics: valueMetrics(14, 8, 3, 20), message: unitMessage("%"),
+		failMsg: "97%, above the maximum of 95%",
 		outages: []Outage{
-			{Before: 40 * time.Hour, Length: 10 * time.Minute, Cause: "SNMP v2c · 1.3.6.1.2.1.25.3.3.1.2.1 = 97 is above 95"},
+			{Before: 40 * time.Hour, Length: 10 * time.Minute, Cause: "97%, above the maximum of 95%"},
 		},
 	},
 	{
@@ -510,25 +520,26 @@ var sensors = []sensor{
 		name: "Jellyfin: health", sensorType: model.SensorHTTP, target: "http://192.168.1.16:8096/health",
 		group: "Templates", site: "Homelab", paused: true, tags: []string{"web", "media"}, icon: "brand:jellyfin",
 		baseMS: 12, jitterMS: 4, intervalS: 60,
-		options:    model.Options{"expected_status": "200"},
-		successMsg: "HTTP 200 OK", failMsg: "HTTP 503 Service Unavailable",
+		options:    model.Options{"expected_status": "200", "show_text": true},
+		successMsg: "HTTP 200 OK · Healthy", failMsg: "HTTP 503 Service Unavailable",
 		outages: []Outage{},
 	},
 	{
 		name: "Nextcloud: status", sensorType: model.SensorHTTP, target: "http://192.168.1.17/status.php",
 		group: "Templates", site: "Homelab", paused: true, tags: []string{"web", "storage"}, icon: "brand:nextcloud",
 		baseMS: 64, jitterMS: 18, intervalS: 60,
-		options:    model.Options{"expected_status": "200"},
-		successMsg: "HTTP 200 OK", failMsg: "HTTP 503 Service Unavailable",
+		options: model.Options{"expected_status": "200", "json_path": "maintenance", "json_expect": "false",
+			"show": "versionstring", "show_label": "Nextcloud"},
+		successMsg: "HTTP 200 OK · Nextcloud 32.0.2", failMsg: "HTTP 200 but maintenance is \"true\", expected to contain \"false\"",
 		outages: []Outage{
 			{Before: 75 * time.Hour, Length: 12 * time.Minute, Cause: "HTTP 503 Service Unavailable"},
 		},
 	},
 	{
-		name: "Immich: server", sensorType: model.SensorHTTP, target: "http://192.168.1.18:2283/api/server-info/ping",
+		name: "Immich: server", sensorType: model.SensorHTTP, target: "http://192.168.1.18:2283/api/server/ping",
 		group: "Templates", site: "Homelab", paused: true, tags: []string{"web", "photos"}, icon: "brand:immich",
 		baseMS: 18, jitterMS: 6, intervalS: 60,
-		options:    model.Options{"expected_status": "200"},
+		options:    model.Options{"expected_status": "200", "json_path": "res", "json_expect": "pong"},
 		successMsg: "HTTP 200 OK", failMsg: "dial tcp: connection refused",
 		outages: []Outage{},
 	},
@@ -538,7 +549,7 @@ var sensors = []sensor{
 		name: "Rented server: SSH", sensorType: model.SensorTCP, target: "vps.example.net:22",
 		group: "Rented server", site: "Rented server", tags: []string{"ssh"}, icon: icon.BuiltinRef("cpu"),
 		baseMS: 26, jitterMS: 8, intervalS: 120,
-		successMsg: "connected in 26ms", failMsg: "no such host",
+		successMsg: "vps.example.net:22 open", failMsg: "lookup vps.example.net: no such host",
 		outages: []Outage{
 			{Before: 36 * time.Hour, Length: 15 * time.Minute, Cause: "connection timed out"},
 			// And the outage this dataset is arranged around: the box went away half an
@@ -708,12 +719,19 @@ func Seed(ctx context.Context, st *store.Store, days int) (Result, error) {
 		}
 	}
 
-	// The Duplicati sensor's jobs and runs, which its card and window are drawn from.
+	// The Duplicati sensor's jobs and runs, and the container-update sensor's
+	// list, which their cards and windows are drawn from.
 	for _, c := range created {
-		if c.Type == model.SensorDuplicati {
+		switch c.Type {
+		case model.SensorDuplicati:
 			if err := seedDuplicati(ctx, st, c, now); err != nil {
 				return Result{}, fmt.Errorf("write the backup jobs for %q: %w", c.Name, err)
 			}
+		case model.SensorDockerUpdates:
+			if err := st.SaveContainerReport(ctx, c.ID, containerReport(now)); err != nil {
+				return Result{}, fmt.Errorf("write the container report for %q: %w", c.Name, err)
+			}
+		default:
 		}
 	}
 
@@ -844,6 +862,9 @@ type History struct {
 	Metrics func(age time.Duration, rng *rand.Rand) map[string]float64
 	// StatusCode is what a successful probe carries; HTTP sensors get 200 anyway.
 	StatusCode int
+	// Message, when set, writes a successful probe's message from its metrics, so
+	// the text and the numbers beside it agree ("41 °C").
+	Message func(m map[string]float64) string
 }
 
 // Write invents history for one sensor and records the incidents that go with it.
@@ -941,6 +962,9 @@ func Write(ctx context.Context, st *store.Store, c model.Sensor, h History) (int
 			}
 			if h.Metrics != nil {
 				res.Metrics = h.Metrics(now.Sub(ts), rng)
+				if h.Message != nil {
+					res.Message = h.Message(res.Metrics)
+				}
 			}
 			switch {
 			case in >= 0:
