@@ -30,6 +30,39 @@ var Ports = []int{
 	8443, 8581, 8686, 8989, 9000, 9090, 9091, 9696, 13378, 19999, 3001, 9443,
 }
 
+// DeepPorts are the extra ports a scan dials on a host that looks like a server
+// (SSH, or applications already found): the ranges self-hosted applications
+// and their reverse proxies are usually published on. Each open one that serves
+// a web page is named after the application by the page's title.
+var DeepPorts = deepPorts()
+
+func deepPorts() []int {
+	var out []int
+	ranges := [][2]int{{3000, 3010}, {5000, 5010}, {8000, 8100}, {8180, 8200}, {8440, 8450},
+		{8880, 8890}, {9000, 9010}, {9090, 9100}}
+	for _, r := range ranges {
+		for p := r[0]; p <= r[1]; p++ {
+			out = append(out, p)
+		}
+	}
+	out = append(out, 1880, 2342, 2375, 2376, 3100, 3306, 4000, 4040, 5050, 5055, 5230, 5232,
+		5432, 5600, 5678, 5690, 6060, 6080, 6379, 6443, 6789, 6875, 7000, 7001, 7474, 7575,
+		7880, 8112, 8222, 8265, 8282, 8384, 8888, 8920, 8945, 8971, 8999, 9117, 9200, 9300,
+		9393, 9443, 9925, 10000, 10001, 11000, 15672, 20211, 27017, 51413)
+	known := map[int]bool{}
+	for _, p := range Ports {
+		known[p] = true
+	}
+	var deep []int
+	for _, p := range out {
+		if !known[p] {
+			known[p] = true
+			deep = append(deep, p)
+		}
+	}
+	return deep
+}
+
 // Suggestion is one sensor the scan proposes, in the same shape the catalogue
 // uses so the dialog can create it without a second code path.
 type Suggestion struct {
@@ -48,20 +81,49 @@ type Suggestion struct {
 	Template string `json:"template,omitempty"`
 	// Off offers the check unticked: it fits the host, but not every setup wants it.
 	Off bool `json:"off,omitempty"`
+	// App is the application a web check's page named itself after.
+	App string `json:"app,omitempty"`
 }
 
-// Host is one address that answered.
+// Host is one address that answered, with what the scan could tell about it.
 type Host struct {
 	IP string `json:"ip"`
-	// Name is what reverse DNS says the address is called, when it says.
+	// Name is the best name the host answers to: its mDNS name, else its
+	// NetBIOS name, else the first label of its reverse DNS name.
 	Name        string `json:"name,omitempty"`
+	DNSName     string `json:"dns_name,omitempty"`
+	MDNSName    string `json:"mdns_name,omitempty"`
+	NetBIOSName string `json:"netbios_name,omitempty"`
+	MAC         string `json:"mac,omitempty"`
+	// Vendor is the maker the MAC address was assigned to.
+	Vendor string `json:"vendor,omitempty"`
+	// RandomMAC marks an address the device made up, as phones do.
+	RandomMAC   bool   `json:"random_mac,omitempty"`
+	TTL         int    `json:"ttl,omitempty"`
+	SSH         string `json:"ssh,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Server      string `json:"server,omitempty"`
 	SysDescr    string `json:"sys_descr,omitempty"`
 	SysObjectID string `json:"sys_object_id,omitempty"`
-	Ports       []int  `json:"ports"`
+	// Kind, OS and Model are the scan's reading of the clues above. OSHint is
+	// set instead of OS when only the TTL speaks: ttl64, ttl128 or ttl255.
+	Kind   string `json:"kind"`
+	OS     string `json:"os,omitempty"`
+	OSHint string `json:"os_hint,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Ports  []int  `json:"ports"`
 	// TLS marks the open ports that completed a TLS handshake.
-	TLS         map[int]bool `json:"tls,omitempty"`
-	TemplateIDs []string     `json:"template_ids,omitempty"`
-	Suggestions []Suggestion `json:"suggestions"`
+	TLS map[int]bool `json:"tls,omitempty"`
+	// Apps names what answers on each open web port, from the page's title.
+	Apps        map[int]string `json:"apps,omitempty"`
+	TemplateIDs []string       `json:"template_ids,omitempty"`
+	Suggestions []Suggestion   `json:"suggestions"`
+	// Monitor says whether the host is worth a sensor. When it is not, Reason
+	// says why (phone, computer, nothing) and every suggestion starts unticked.
+	Monitor bool   `json:"monitor"`
+	Reason  string `json:"reason,omitempty"`
+	// airplay marks an Apple device, whose 5000 and 7000 are AirPlay.
+	airplay bool
 }
 
 // ValidateCIDR returns the addresses to scan. Only private, loopback and
@@ -121,17 +183,25 @@ func uintToIP(v uint32) net.IP {
 	return net.IPv4(byte(v>>24), byte(v>>16), byte(v>>8), byte(v)).To4() //nolint:gosec // G115: each shift leaves exactly one byte
 }
 
-// Scan dials every address and returns the ones that answered, with a suggestion
-// for each. SNMP is optional: with no credentials the scan is TCP only.
-func Scan(ctx context.Context, cidr string, snmpOptions model.Options) ([]Host, []string, error) {
+// Scan dials every address and returns the ones that answered, with a guess
+// at what each one is and a suggestion for each. SNMP is optional: with no
+// credentials the scan is TCP, ICMP and the questions identify asks.
+//
+// deep dials DeepPorts as well on hosts that look like servers.
+func Scan(ctx context.Context, cidr string, snmpOptions model.Options, deep bool) ([]Host, []string, error) {
 	ips, err := ValidateCIDR(cidr)
 	if err != nil {
 		return nil, nil, err
 	}
 	var notes []string
 	hasSNMP := len(snmpOptions) > 0
+	canPing := sensor.ICMPAvailable() == nil
+	if !canPing {
+		notes = append(notes, "scan.note.noPing")
+	}
 
 	results := make([]Host, len(ips))
+	alive := make([]bool, len(ips))
 	sem := make(chan struct{}, 32)
 	var wg sync.WaitGroup
 	for i, ip := range ips {
@@ -146,6 +216,15 @@ func Scan(ctx context.Context, cidr string, snmpOptions model.Options) ([]Host, 
 			defer func() { <-sem }()
 
 			host := Host{IP: address.String()}
+			var echoed bool
+			var pw sync.WaitGroup
+			if canPing {
+				pw.Add(1)
+				go func() {
+					defer pw.Done()
+					host.TTL, echoed = sensor.Echo(ctx, address, 800*time.Millisecond)
+				}()
+			}
 			host.Ports = scanPorts(ctx, address, Ports)
 			if hasSNMP {
 				snmpCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -156,14 +235,18 @@ func Scan(ctx context.Context, cidr string, snmpOptions model.Options) ([]Host, 
 					host.SysObjectID = found.SysObjectID
 				}
 			}
-			if len(host.Ports) == 0 && host.SysDescr == "" {
+			pw.Wait()
+			if len(host.Ports) == 0 && host.SysDescr == "" && !echoed {
 				return
 			}
+			if deep && looksLikeServer(host) {
+				host.Ports = append(host.Ports, scanPorts(ctx, address, DeepPorts)...)
+				sort.Ints(host.Ports)
+			}
 			host.TLS = tlsPorts(ctx, address, host.Ports)
-			host.Name = reverseName(ctx, address)
-			host.TemplateIDs = templateIDs(host)
-			host.Suggestions = suggestions(host, snmpOptions)
+			identify(ctx, address, &host)
 			results[index] = host
+			alive[index] = true
 		}(i, ip)
 	}
 	wg.Wait()
@@ -171,14 +254,68 @@ func Scan(ctx context.Context, cidr string, snmpOptions model.Options) ([]Host, 
 		return nil, notes, err
 	}
 
-	hosts := make([]Host, 0, len(results))
-	for _, host := range results {
-		if host.IP != "" {
-			hosts = append(hosts, host)
+	// The neighbour table now holds every host on the segment that answered
+	// the port scan's ARP requests, including the ones that refuse pings and
+	// open no port: a phone is in it even when it is in nobody's port list.
+	arp := arpTable()
+	var late sync.WaitGroup
+	for i, ip := range ips {
+		if alive[i] || arp[ip.String()] == "" {
+			continue
 		}
+		late.Add(1)
+		go func(index int, address net.IP) {
+			defer late.Done()
+			host := Host{IP: address.String()}
+			identify(ctx, address, &host)
+			results[index] = host
+			alive[index] = true
+		}(i, ip)
+	}
+	late.Wait()
+
+	gateway := ""
+	if len(ips) > 0 {
+		gateway = ips[0].String()
+	}
+	hosts := make([]Host, 0, len(results))
+	withMAC := 0
+	for i, host := range results {
+		if !alive[i] {
+			continue
+		}
+		if mac := arp[host.IP]; mac != "" {
+			host.MAC = mac
+			host.Vendor = vendorOf(mac)
+			host.RandomMAC = randomMAC(mac)
+			withMAC++
+		}
+		host.TemplateIDs = templateIDs(host)
+		classify(&host, host.IP == gateway)
+		host.Suggestions = suggestions(host, snmpOptions)
+		judge(&host)
+		hosts = append(hosts, host)
+	}
+	if len(hosts) > 0 && withMAC == 0 {
+		notes = append(notes, "scan.note.noMac")
 	}
 	sort.Slice(hosts, func(i, j int) bool { return ipLess(hosts[i].IP, hosts[j].IP) })
 	return hosts, notes, nil
+}
+
+// looksLikeServer picks the hosts worth the longer port list: SSH, or two or
+// more ports beyond the ones every router opens.
+func looksLikeServer(host Host) bool {
+	if contains(host.Ports, 22) {
+		return true
+	}
+	n := 0
+	for _, p := range host.Ports {
+		if p != 53 && p != 80 && p != 443 {
+			n++
+		}
+	}
+	return n >= 2
 }
 
 func ipLess(a, b string) bool {
@@ -224,7 +361,7 @@ func tlsPorts(ctx context.Context, ip net.IP, ports []int) map[int]bool {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, port := range ports {
-		if !webPorts[port] {
+		if !isWebPort(port) {
 			continue
 		}
 		wg.Add(1)
@@ -322,6 +459,18 @@ var webPorts = map[int]bool{80: true, 81: true, 443: true, 2283: true, 3000: tru
 	8080: true, 8086: true, 8096: true, 8123: true, 8181: true, 8384: true, 8443: true,
 	8581: true, 9000: true, 9090: true, 9091: true, 9443: true, 13378: true, 19999: true}
 
+// nonWebPorts are open ports a scan knows not to speak HTTP: databases,
+// brokers and the Docker API, which must not be offered as a web page.
+var nonWebPorts = map[int]bool{22: true, 25: true, 53: true, 445: true, 631: true, 1883: true,
+	2375: true, 2376: true, 3306: true, 5432: true, 6379: true, 6443: true, 9100: true,
+	9200: true, 9300: true, 27017: true, 51413: true}
+
+// isWebPort reports a port that may serve a web page: a known web port, or
+// one of the deep ports that is not a known non-web service.
+func isWebPort(port int) bool {
+	return webPorts[port] || (!nonWebPorts[port] && !contains(Ports, port))
+}
+
 // servicePorts are the other ports worth a sensor, with the check that fits
 // each. They start unticked apart from SSH: an open port is a fact, but whether
 // somebody wants to be woken for it is theirs to say.
@@ -397,7 +546,11 @@ func suggestions(host Host, snmpOptions model.Options) []Suggestion {
 	}
 
 	for _, port := range host.Ports {
-		if !webPorts[port] || covered[port] {
+		if !isWebPort(port) || covered[port] || (host.airplay && (port == 5000 || port == 7000)) {
+			continue
+		}
+		// A deep port only counts as a web page when it served one.
+		if !webPorts[port] && host.Apps[port] == "" && !host.TLS[port] {
 			continue
 		}
 		secure := host.TLS[port]
@@ -405,8 +558,12 @@ func suggestions(host Host, snmpOptions model.Options) []Suggestion {
 		if secure {
 			scheme, labelKey = "https", "scan.check.webSecure"
 		}
+		app := host.Apps[port]
+		if app != "" {
+			labelKey = "scan.check.app"
+		}
 		add(Suggestion{
-			Key: "http-" + strconv.Itoa(port), LabelKey: labelKey, LabelArgs: map[string]string{"port": strconv.Itoa(port)},
+			Key: "http-" + strconv.Itoa(port), LabelKey: labelKey, LabelArgs: map[string]string{"port": strconv.Itoa(port), "app": app}, App: app,
 			Type: model.SensorHTTP, Target: fmt.Sprintf("%s://%s/", scheme, net.JoinHostPort(host.IP, strconv.Itoa(port))),
 			Interval: 60,
 			Options:  model.Options{"expected_status": "200-399", "insecure_skip_verify": secure},

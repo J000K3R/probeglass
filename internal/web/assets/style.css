@@ -2114,8 +2114,91 @@ button.widget-pick-label {
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
-.scan-host-head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
-.scan-host-head .pill { font-size: var(--text-4); }
+.scan-host-head { display: flex; gap: var(--sp-2); align-items: center; }
+.scan-host-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--accent);
+}
+.scan-host-title { display: grid; min-width: 0; }
+.scan-host-title b { overflow-wrap: anywhere; }
+.scan-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--sp-3);
+  margin: 0;
+  font-size: var(--text-4);
+}
+.scan-facts dt { color: var(--muted); }
+.scan-facts dd { margin: 0; overflow-wrap: anywhere; }
+.scan-services { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.scan-services .pill { font-size: var(--text-4); }
+.scan-section { margin: var(--sp-2) 0 0; font-size: var(--text-3); }
+.scan-rest { display: grid; gap: var(--sp-2); }
+.scan-rest > summary { cursor: pointer; font-weight: 600; padding: var(--sp-2) 0; }
+.scan-rest[open] > summary { margin-bottom: var(--sp-1); }
+.scan-rest .scan-host { opacity: .85; }
+#modal-scan { width: min(640px, calc(100vw - 32px)); }
+#modal-scan-results { width: min(980px, calc(100vw - 32px)); }
+/* The results scroll under a fixed head, toolbar and foot, so the search and
+   filters stay at hand however long the list gets. */
+#modal-scan-results[open] { display: flex; flex-direction: column; overflow: hidden; }
+#modal-scan-results .sheet-body { flex: 1; min-height: 0; overflow-y: auto; }
+.scan-networks { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.scan-networks:empty { display: none; }
+.scan-networks .chip .muted { margin-left: var(--sp-1); }
+.scan-networks .chip.active .muted { color: inherit; opacity: .8; }
+.scan-deep > span { display: grid; }
+.scan-snmp > summary { cursor: pointer; font-weight: 600; }
+.scan-snmp[open] > summary { margin-bottom: var(--sp-2); }
+.scan-toolbar {
+  position: sticky;
+  top: calc(-1 * var(--sp-4));
+  z-index: 2;
+  display: grid;
+  gap: var(--sp-2);
+  margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-5)) 0;
+  padding: var(--sp-3) var(--sp-5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.scan-toolbar input[type='search'] { width: 100%; }
+.scan-filter { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }
+.scan-filter-label { min-width: 7.5em; }
+.scan-filter .chip-count { opacity: .75; margin-left: 2px; }
+.scan-toolbar-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; justify-content: space-between; }
+.scan-toolbar-actions { display: flex; gap: var(--sp-1); }
+.scan-host-all { margin-left: auto; display: flex; gap: var(--sp-1); align-items: center; white-space: nowrap; cursor: pointer; }
+.scan-ports > summary { cursor: pointer; color: var(--text-dim); }
+.scan-port-table { width: 100%; margin-top: var(--sp-2); border-collapse: collapse; font-size: var(--text-4); }
+.scan-port-table th { text-align: left; color: var(--muted); font-weight: 500; }
+.scan-port-table th, .scan-port-table td { padding: 2px var(--sp-3) 2px 0; border-bottom: 1px solid var(--border); }
+.scan-port-table td:first-child { font-variant-numeric: tabular-nums; }
+.scan-foot { align-items: end; }
+.scan-add-error:empty { display: none; }
+.scan-add-error { margin: 0; padding: var(--sp-2) var(--sp-5) 0; }
+.scan-group { margin-right: auto; min-width: 14em; }
+.scan-foot { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  /* On a phone the filters scroll away with the list instead of taking half
+     the screen; the summary and the add button stay in the foot. */
+  .scan-toolbar { position: static; }
+  .scan-filter-label { min-width: 100%; }
+  .scan-group { flex: 1 1 100%; min-width: 0; margin-right: 0; }
+  .scan-foot .btn { flex: 1; }
+}
+.scan-note {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--warn, var(--accent));
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
 .scan-suggestions { display: grid; gap: var(--sp-1); }
 .scan-suggestions .catalog-check small { margin-left: auto; }
 

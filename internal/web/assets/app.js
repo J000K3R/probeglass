@@ -4640,6 +4640,11 @@ let catalogFilterOpen = false;
 let draggedTemplate = '';
 let templateDragJustHappened = false;
 let scanHosts = [];
+let scanNotes = [];
+/** scanPicked remembers each suggestion's tick, keyed host:suggestion, across filtering. */
+let scanPicked = new Map();
+/** scanFilter is the search and the device types and checks switched off. */
+let scanFilter = { query: '', kinds: new Set(), checks: new Set() };
 let scanCredentialFields = [];
 
 function catalogTemplatesMarkup() {
@@ -5209,9 +5214,12 @@ document.addEventListener('dragend', () => {
 
 // --- the network scan ------------------------------------------------------
 
-/** openScanDialog draws the scan form and its SNMP credentials. */
+/** openScanDialog draws the first step: which network, and SNMP if wanted. */
 function openScanDialog() {
   scanHosts = [];
+  scanNotes = [];
+  scanPicked = new Map();
+  scanFilter = { query: '', kinds: new Set(), checks: new Set() };
   scanCredentialFields = typeDef('snmp').fields.filter((f) => CATALOG_CREDENTIAL_KEYS.has(f.key));
   $('#scan-options').innerHTML = scanCredentialFields.map((f) => `
     <div class="option-slot" data-option-key="${esc(f.key)}">${optionField(f, { version: '2c' })}</div>`).join('');
@@ -5219,14 +5227,36 @@ function openScanDialog() {
   $('#scan-status').textContent = '';
   $('#scan-error').textContent = '';
   $('#scan-results').innerHTML = '';
+  $('#scan-networks').innerHTML = '';
   $('#scan-start').textContent = t('scan.start');
+  $('#scan-start').disabled = false;
   $('#scan-add').textContent = t('scan.add');
   $('#scan-add').disabled = true;
   $('#modal-scan').showModal();
   setTimeout(() => $('#scan-cidr')?.focus(), 0);
+  loadScanNetworks();
 }
 
-/** runScan asks the server to look at the range and draws what comes back. */
+/**
+ * loadScanNetworks fills in the home network the server recognised. The
+ * server never offers a Docker network; when it found nothing the field
+ * stays as it was.
+ */
+async function loadScanNetworks() {
+  try {
+    const data = await api('/api/scan/networks');
+    const networks = data.networks || [];
+    const input = $('#scan-cidr');
+    if (networks.length && input && !input.value.trim()) input.value = networks[0].cidr;
+    $('#scan-networks').innerHTML = networks.map((n) => `<button type="button" class="chip${input?.value === n.cidr ? ' active' : ''}"
+        data-scan-network="${esc(n.cidr)}" title="${esc(t(`scan.source.${n.source}`))}">${esc(n.cidr)}
+        <span class="muted">${esc(t(`scan.source.${n.source}`))}</span></button>`).join('');
+  } catch {
+    // A guess is a convenience; the field still takes a typed network.
+  }
+}
+
+/** runScan asks the server to look at the range, then opens the second step. */
 async function runScan() {
   const cidr = $('#scan-cidr').value.trim();
   if (!cidr) {
@@ -5237,20 +5267,29 @@ async function runScan() {
   button.disabled = true;
   button.textContent = t('scan.scanning');
   $('#scan-error').textContent = '';
-  $('#scan-status').textContent = '';
-  $('#scan-results').innerHTML = '';
+  $('#scan-status').textContent = t('scan.wait');
   try {
     const snmp = readOptionValues($('#scan-options'), scanCredentialFields);
     const data = await api('/api/scan', {
-      method: 'POST', body: { cidr, snmp }, timeout: 120000,
+      method: 'POST', body: { cidr, snmp, deep: $('#scan-deep').checked }, timeout: 120000,
     });
     scanHosts = data.hosts || [];
+    scanNotes = data.notes || [];
+    if (!scanHosts.length) {
+      $('#scan-status').textContent = t('scan.none');
+      return;
+    }
+    $('#scan-status').textContent = '';
+    scanPicked = new Map();
+    scanHosts.forEach((host, hi) => (host.suggestions || []).forEach((s, si) => scanPicked.set(`${hi}:${si}`, !s.off)));
+    scanFilter = { query: '', kinds: new Set(), checks: new Set() };
+    $('#scan-search').value = '';
+    $('#modal-scan').close();
+    $('#modal-scan-results').showModal();
     renderScanResults();
-    $('#scan-status').textContent = scanHosts.length
-      ? t('scan.found', { count: scanHosts.length })
-      : t('scan.none');
   } catch (err) {
     $('#scan-error').textContent = err.message;
+    $('#scan-status').textContent = '';
   } finally {
     button.disabled = false;
     button.textContent = t('scan.start');
@@ -5262,60 +5301,256 @@ function scanLabel(s) {
   return s.label || t(s.label_key, s.label_args || {});
 }
 
-/** scanHostName is what a found host is called: its DNS name, else its address. */
+/** scanHostName is what a found host is called: its name, its model, else its address. */
 function scanHostName(host) {
-  return host.name ? host.name.split('.')[0] : host.ip;
+  return host.name || host.model || host.ip;
 }
 
-/** renderScanResults draws a card per host with a tick per suggestion. */
+/** SCAN_KIND_ICONS draws each kind of device the scan tells apart, in the order the filter lists them. */
+const SCAN_KIND_ICONS = {
+  router: 'builtin:router', network: 'builtin:switch', nas: 'builtin:nas', server: 'builtin:server',
+  hypervisor: 'builtin:cpu', printer: 'builtin:printer', ups: 'builtin:battery', smarthome: 'builtin:bulb',
+  media: 'builtin:monitor', computer: 'builtin:laptop', phone: 'builtin:phone', unknown: 'builtin:help',
+};
+
+/** SCAN_PORT_NAMES says what a port is for, so a list of numbers reads as services. */
+const SCAN_PORT_NAMES = {
+  22: 'SSH', 25: 'SMTP', 53: 'DNS', 445: 'SMB', 631: 'IPP', 1883: 'MQTT', 8086: 'InfluxDB',
+};
+
+/** SCAN_CHECKS are the kinds of check the filter can leave out, in its order. */
+const SCAN_CHECKS = ['ping', 'web', 'cert', 'ssh', 'snmp', 'other'];
+
+/** scanCheckKind sorts a suggestion into one of SCAN_CHECKS. */
+function scanCheckKind(s) {
+  if (s.type === 'ping') return 'ping';
+  if (s.type === 'http' || s.type === 'redirect') return 'web';
+  if (s.type === 'tls') return 'cert';
+  if (s.type === 'ssh') return 'ssh';
+  if (s.type === 'snmp') return 'snmp';
+  return 'other';
+}
+
+/** scanPortApps names what runs on each port: a template the scan matched, else the page's title. */
+function scanPortApps(host) {
+  const apps = {};
+  for (const [port, title] of Object.entries(host.apps || {})) apps[port] = title;
+  for (const s of host.suggestions || []) {
+    if (!s.template) continue;
+    const m = /:(\d+)(\/|$)/.exec(s.target || '');
+    if (m) apps[m[1]] = t(s.template);
+  }
+  return apps;
+}
+
+/** scanServices lists each open port with what it is: "Vaultwarden (8080)", "SSH", "HTTPS". */
+function scanServices(host) {
+  const apps = scanPortApps(host);
+  return (host.ports || []).map((p) => {
+    const proto = SCAN_PORT_NAMES[p] || (host.tls?.[p] ? 'HTTPS' : 'HTTP');
+    if (apps[p]) return { port: p, text: `${apps[p]} (${p})`, app: apps[p], proto };
+    if (SCAN_PORT_NAMES[p]) return { port: p, text: SCAN_PORT_NAMES[p], proto };
+    if (p === 443 && host.tls?.[p]) return { port: p, text: 'HTTPS', proto };
+    if (p === 80 && !host.tls?.[p]) return { port: p, text: 'HTTP', proto };
+    return { port: p, text: `${proto} ${p}`, proto };
+  });
+}
+
+/** scanOS is the host's operating system, or the TTL's hint at it. */
+function scanOS(host) {
+  if (host.os) return host.os;
+  return host.os_hint ? t(`scan.osHint.${host.os_hint}`) : '';
+}
+
+/** scanProducts names the applications the scan's templates recognised on the host. */
+function scanProducts(host) {
+  return [...new Set((host.suggestions || []).map((s) => s.template).filter(Boolean))].map((key) => t(key));
+}
+
+/** scanHaystack is everything the search box looks through for one host. */
+function scanHaystack(host) {
+  return [
+    host.name, host.ip, host.mac, host.vendor, host.model, host.title, host.dns_name, host.mdns_name,
+    host.netbios_name, scanOS(host), t(`scan.kind.${host.kind || 'unknown'}`), ...scanServices(host).map((x) => x.text),
+    ...scanProducts(host),
+  ].filter(Boolean).join(' ').toLowerCase();
+}
+
+/** scanHostVisible applies the search and the device-type filter. */
+function scanHostVisible(host) {
+  if (scanFilter.kinds.has(host.kind || 'unknown')) return false;
+  const words = scanFilter.query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = scanHaystack(host);
+  return words.every((w) => hay.includes(w));
+}
+
+/** scanSuggestionVisible applies the check filter. */
+function scanSuggestionVisible(s) {
+  return !scanFilter.checks.has(scanCheckKind(s));
+}
+
+/** scanHostMarkup is one found device: what it is, how to recognise it, and its checks. */
+function scanHostMarkup(host, hi) {
+  const kind = host.kind || 'unknown';
+  const icon = iconUI.iconMarkup(SCAN_KIND_ICONS[kind] || SCAN_KIND_ICONS.unknown, { size: 22 }) || '';
+  // A server running twenty applications is described by its first few; the
+  // port table names the rest.
+  const what = [...new Set([host.model, ...scanProducts(host)].filter(Boolean))];
+  const description = what.length > 4 ? `${what.slice(0, 4).join(', ')} ${t('scan.more', { count: what.length - 4 })}` : what.join(', ');
+  const mac = host.mac
+    ? `${host.mac}${host.vendor ? ` (${host.vendor})` : host.random_mac ? ` (${t('scan.randomMac')})` : ''}`
+    : '';
+  const otherNames = [...new Set([host.mdns_name, host.netbios_name, host.dns_name]
+    .filter((n) => n && n !== host.name && n.split('.')[0] !== host.name))];
+  const facts = [
+    [t('scan.fact.ip'), host.ip],
+    [t('scan.fact.mac'), mac],
+    [t('scan.fact.os'), scanOS(host)],
+    [t('scan.fact.names'), otherNames.join(', ')],
+    [t('scan.fact.web'), host.title && host.title !== host.model ? host.title : ''],
+  ].filter(([, v]) => v);
+  const services = scanServices(host);
+  const visible = (host.suggestions || []).map((s, si) => ({ s, si })).filter(({ s }) => scanSuggestionVisible(s));
+  const picked = visible.filter(({ si }) => scanPicked.get(`${hi}:${si}`)).length;
+  const suggestions = visible.map(({ s, si }) => `<label class="catalog-check">
+      <input type="checkbox" data-scan-host="${hi}" data-scan-suggestion="${si}"${scanPicked.get(`${hi}:${si}`) ? ' checked' : ''}>
+      <span>${esc(scanLabel(s))}${s.template ? ` <span class="muted">(${esc(t(s.template))})</span>` : ''}</span>
+      <small class="muted">${esc(t(`type.${s.type}`))}</small>
+    </label>`).join('');
+  const title = host.name || host.model || host.ip;
+  return `<article class="scan-host" data-kind="${esc(kind)}">
+    <div class="scan-host-head">
+      <span class="scan-host-icon" aria-hidden="true">${icon}</span>
+      <div class="scan-host-title">
+        <b>${esc(title)}</b>
+        <span class="muted small">${esc(t(`scan.kind.${kind}`))}${description && title !== description ? `: ${esc(description)}` : ''}</span>
+      </div>
+      ${visible.length ? `<label class="scan-host-all" title="${esc(t('scan.hostAll'))}">
+        <input type="checkbox" data-scan-host-all="${hi}" aria-label="${esc(t('scan.hostAll'))}: ${esc(title)}"
+          ${picked === visible.length ? ' checked' : ''} data-indeterminate="${picked > 0 && picked < visible.length ? '1' : ''}">
+        <span class="small">${esc(t('scan.picked', { picked, count: visible.length }))}</span>
+      </label>` : ''}
+    </div>
+    ${facts.length ? `<dl class="scan-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
+    ${scanServicesMarkup(services)}
+    ${host.reason ? `<p class="muted small">${esc(t(`scan.reason.${host.reason}`))}</p>` : ''}
+    ${suggestions ? `<div class="scan-suggestions">${suggestions}</div>` : ''}
+  </article>`;
+}
+
+/**
+ * scanServicesMarkup shows a few services as pills; a server with many ports
+ * gets a folded table of port, protocol and application instead.
+ */
+function scanServicesMarkup(services) {
+  if (!services.length) return '';
+  if (services.length <= 8) {
+    return `<div class="scan-services">${services.map((x) => `<span class="pill">${esc(x.text)}</span>`).join('')}</div>`;
+  }
+  const named = services.filter((x) => x.app).length;
+  return `<details class="scan-ports">
+    <summary class="small">${esc(t('scan.portsTable', { count: services.length, named }))}</summary>
+    <table class="scan-port-table">
+      <thead><tr><th>${esc(t('scan.port'))}</th><th>${esc(t('scan.protocol'))}</th><th>${esc(t('scan.application'))}</th></tr></thead>
+      <tbody>${services.map((x) => `<tr><td>${x.port}</td><td>${esc(x.proto)}</td><td>${esc(x.app || '')}</td></tr>`).join('')}</tbody>
+    </table>
+  </details>`;
+}
+
+/** renderScanFilters draws the device-type and check chips with their counts. */
+function renderScanFilters() {
+  const kinds = new Map();
+  for (const host of scanHosts) kinds.set(host.kind || 'unknown', (kinds.get(host.kind || 'unknown') || 0) + 1);
+  $('#scan-kinds').innerHTML = `<span class="scan-filter-label small muted">${esc(t('scan.filterKinds'))}</span>`
+    + Object.keys(SCAN_KIND_ICONS).filter((k) => kinds.has(k)).map((k) => `<button type="button"
+      class="chip${scanFilter.kinds.has(k) ? '' : ' active'}" data-scan-kind="${k}"
+      aria-pressed="${scanFilter.kinds.has(k) ? 'false' : 'true'}">${esc(t(`scan.kindShort.${k}`))} <span class="chip-count">${kinds.get(k)}</span></button>`).join('');
+  const checks = new Map();
+  for (const host of scanHosts) {
+    for (const s of host.suggestions || []) checks.set(scanCheckKind(s), (checks.get(scanCheckKind(s)) || 0) + 1);
+  }
+  $('#scan-checks').innerHTML = `<span class="scan-filter-label small muted">${esc(t('scan.filterChecks'))}</span>`
+    + SCAN_CHECKS.filter((k) => checks.has(k)).map((k) => `<button type="button"
+      class="chip${scanFilter.checks.has(k) ? '' : ' active'}" data-scan-check="${k}"
+      aria-pressed="${scanFilter.checks.has(k) ? 'false' : 'true'}">${esc(t(`scan.checkKind.${k}`))}</button>`).join('');
+}
+
+/**
+ * renderScanResults draws the devices in two lists: the ones worth a sensor,
+ * with their usual checks ticked, and, folded away, the ones that come and go
+ * or offer nothing to watch. The filters hide devices and checks; what is
+ * hidden is also left out when the sensors are created.
+ */
 function renderScanResults() {
   const box = $('#scan-results');
   if (!box) return;
-  box.innerHTML = scanHosts.map((host, hi) => {
-    const ports = (host.ports || []).map((p) => (host.tls?.[p] ? `${p} (${t('scan.https')})` : String(p))).join(', ');
-    const products = [...new Set((host.suggestions || []).map((s) => s.template).filter(Boolean))]
-      .map((key) => t(key)).join(', ');
-    const suggestions = (host.suggestions || []).map((s, si) => `<label class="catalog-check">
-        <input type="checkbox" data-scan-host="${hi}" data-scan-suggestion="${si}"${s.off ? '' : ' checked'}>
-        <span>${esc(scanLabel(s))}${s.template ? ` <span class="muted">· ${esc(t(s.template))}</span>` : ''}</span>
-        <small class="muted">${esc(t(`type.${s.type}`))}</small>
-      </label>`).join('');
-    return `<article class="scan-host">
-      <div class="scan-host-head">
-        <b>${esc(host.name || host.ip)}</b>
-        ${host.name ? `<span class="muted small">${esc(host.ip)}</span>` : ''}
-        ${host.sys_descr ? `<span class="muted small">${esc(host.sys_descr)}</span>` : ''}
-        ${products ? `<span class="pill">${esc(products)}</span>` : ''}
-        ${ports ? `<span class="pill">${esc(t('scan.ports'))}: ${esc(ports)}</span>` : ''}
-      </div>
-      <div class="scan-suggestions">${suggestions}</div>
-    </article>`;
-  }).join('') + (scanHosts.length ? `<p class="muted small">${esc(t('scan.hint'))}</p>` : '');
+  const wasOpen = box.querySelector('.scan-rest')?.open;
+  renderScanFilters();
+  const shown = scanHosts.map((host, hi) => ({ host, hi })).filter(({ host }) => scanHostVisible(host));
+  const worth = shown.filter(({ host }) => host.monitor);
+  const rest = shown.filter(({ host }) => !host.monitor);
+  const notes = scanNotes.map((key) => `<p class="scan-note small">${esc(t(key))}</p>`).join('');
+  const restOpen = wasOpen || !worth.length || scanFilter.query;
+  box.innerHTML = notes
+    + (worth.length ? `<h3 class="scan-section">${esc(t('scan.worth', { count: worth.length }))}</h3>
+      ${worth.map(({ host, hi }) => scanHostMarkup(host, hi)).join('')}` : '')
+    + (rest.length ? `<details class="scan-rest"${restOpen ? ' open' : ''}>
+      <summary>${esc(t('scan.rest', { count: rest.length }))}</summary>
+      <p class="muted small">${esc(t('scan.restHint'))}</p>
+      <div class="scan-results">${rest.map(({ host, hi }) => scanHostMarkup(host, hi)).join('')}</div>
+    </details>` : '')
+    + (!shown.length ? `<p class="muted">${esc(t('scan.noMatch'))}</p>` : '');
+  for (const el of $$('[data-indeterminate="1"]', box)) el.indeterminate = true;
   updateScanAdd();
 }
 
-/** updateScanAdd turns the number of ticked suggestions into the footer button. */
+/** scanSelected lists the picked suggestions the filters leave visible. */
+function scanSelected() {
+  const out = [];
+  scanHosts.forEach((host, hi) => {
+    if (!scanHostVisible(host)) return;
+    (host.suggestions || []).forEach((s, si) => {
+      if (scanSuggestionVisible(s) && scanPicked.get(`${hi}:${si}`)) out.push({ host, suggestion: s });
+    });
+  });
+  return out;
+}
+
+/** updateScanAdd turns the number of ticked suggestions into the footer button and the summary. */
 function updateScanAdd() {
-  const count = $$('#scan-results [data-scan-suggestion]:checked').length;
+  const count = scanSelected().length;
   const button = $('#scan-add');
   button.disabled = count === 0;
   button.textContent = count ? `${t('scan.add')} (${count})` : t('scan.add');
+  const shown = scanHosts.filter(scanHostVisible).length;
+  $('#scan-summary').textContent = t('scan.summary', { shown, count: scanHosts.length, picked: count });
 }
 
-/** applyScan creates every ticked suggestion in one request. */
+/** applyScan creates every ticked, visible suggestion in one request. */
 async function applyScan() {
   const group = $('#scan-group').value.trim() || t('scan.groupDefault');
-  const sensors = [];
-  for (const input of $$('#scan-results [data-scan-suggestion]:checked')) {
-    const host = scanHosts[Number(input.dataset.scanHost)];
-    const suggestion = host?.suggestions?.[Number(input.dataset.scanSuggestion)];
-    if (!suggestion) continue;
+  // Names are unique on the server, and one application often answers on two
+  // ports (80 and 443): a clash gets the port, then a number.
+  const taken = new Set((state.sensors || []).map((x) => (x.name || '').toLowerCase()));
+  const unique = (name, port) => {
+    let candidate = name;
+    if (taken.has(candidate.toLowerCase()) && port) candidate = `${name} · ${t('scan.port')} ${port}`;
+    for (let n = 2; taken.has(candidate.toLowerCase()); n += 1) candidate = `${name} ${n}`;
+    taken.add(candidate.toLowerCase());
+    return candidate;
+  };
+  const sensors = scanSelected().map(({ host, suggestion }) => {
     // A sensor is named after what it watches: the product a template
     // recognised, else the host's name, so a list of them reads without a
     // table of addresses at hand.
     const owner = suggestion.template ? t(suggestion.template) : scanHostName(host);
-    sensors.push({
-      name: `${owner} · ${scanLabel(suggestion)}`,
+    const hostName = scanHostName(host);
+    const name = suggestion.app
+      ? (suggestion.app === hostName ? suggestion.app : `${suggestion.app} (${hostName})`)
+      : `${owner} · ${scanLabel(suggestion)}`;
+    return {
+      name: unique(name, suggestion.label_args?.port),
       type: suggestion.type,
       target: suggestion.target,
       interval: suggestion.interval || 60,
@@ -5325,25 +5560,88 @@ async function applyScan() {
       group,
       icon: suggestion.icon || '',
       options: suggestion.options || {},
-    });
-  }
-  if (!sensors.length) {
-    $('#scan-error').textContent = t('scan.none');
-    return;
-  }
+    };
+  });
+  if (!sensors.length) return;
+  $('#scan-add-error').textContent = '';
   const button = $('#scan-add');
   button.disabled = true;
   try {
     await api('/api/sensors/bulk', { method: 'POST', body: { sensors } });
-    $('#modal-scan').close();
+    $('#modal-scan-results').close();
     closeCatalog();
     toast(t('catalog.added', { count: sensors.length }));
     await refresh({ background: true });
   } catch (err) {
-    $('#scan-error').textContent = err.message;
+    $('#scan-add-error').textContent = err.message;
     button.disabled = false;
   }
 }
+
+document.addEventListener('click', (event) => {
+  const network = event.target.closest('[data-scan-network]');
+  if (network) {
+    $('#scan-cidr').value = network.dataset.scanNetwork;
+    for (const chip of $$('[data-scan-network]')) chip.classList.toggle('active', chip === network);
+    return;
+  }
+  const kind = event.target.closest('[data-scan-kind]');
+  if (kind) {
+    const k = kind.dataset.scanKind;
+    if (scanFilter.kinds.has(k)) scanFilter.kinds.delete(k); else scanFilter.kinds.add(k);
+    renderScanResults();
+    return;
+  }
+  const check = event.target.closest('[data-scan-check]');
+  if (check) {
+    const k = check.dataset.scanCheck;
+    if (scanFilter.checks.has(k)) scanFilter.checks.delete(k); else scanFilter.checks.add(k);
+    renderScanResults();
+    return;
+  }
+  const select = event.target.closest('[data-scan-select]');
+  if (select) {
+    const recommended = select.dataset.scanSelect === 'recommended';
+    scanHosts.forEach((host, hi) => {
+      if (!scanHostVisible(host)) return;
+      (host.suggestions || []).forEach((s, si) => scanPicked.set(`${hi}:${si}`, recommended && !s.off));
+    });
+    renderScanResults();
+    return;
+  }
+  if (event.target.closest('#scan-back')) {
+    $('#modal-scan-results').close();
+    $('#modal-scan').showModal();
+  }
+});
+document.addEventListener('change', (event) => {
+  const one = event.target.closest('#scan-results [data-scan-suggestion]');
+  if (one) {
+    scanPicked.set(`${one.dataset.scanHost}:${one.dataset.scanSuggestion}`, one.checked);
+    renderScanResults();
+    return;
+  }
+  const all = event.target.closest('#scan-results [data-scan-host-all]');
+  if (all) {
+    const hi = Number(all.dataset.scanHostAll);
+    (scanHosts[hi]?.suggestions || []).forEach((s, si) => {
+      if (scanSuggestionVisible(s)) scanPicked.set(`${hi}:${si}`, all.checked);
+    });
+    renderScanResults();
+  }
+});
+document.addEventListener('input', (event) => {
+  if (event.target.matches('#scan-search')) {
+    scanFilter.query = event.target.value;
+    renderScanResults();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target.matches('#scan-cidr')) {
+    event.preventDefault();
+    runScan();
+  }
+});
 
 document.addEventListener('click', (event) => {
   if (event.target.closest('#scan-start')) {
@@ -5373,7 +5671,6 @@ document.addEventListener('click', (event) => {
   }
 });
 document.addEventListener('change', (event) => {
-  if (event.target.closest('#scan-results [data-scan-suggestion]')) updateScanAdd();
   if (event.target.closest('#scan-options')) {
     syncConditionalOptions(scanCredentialFields, $('#scan-options'));
   }

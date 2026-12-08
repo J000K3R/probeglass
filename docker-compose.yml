@@ -19,6 +19,12 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    # The network scan shows MAC addresses and makers only when the container
+    # shares the host's network, because a Docker bridge hides the LAN's MAC
+    # addresses. To get them, replace the two ports lines above with:
+    # network_mode: host
+    # and reach the dashboard on the host's port 8080. Everything else works the
+    # same on a bridge.
     volumes:
       - probeglass-data:/data
       # Docker container sensors need the host's Docker socket, and this is the

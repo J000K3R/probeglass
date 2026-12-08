@@ -520,27 +520,56 @@
     <button class="icon-btn" type="button" data-close data-i18n-aria="common.close" aria-label="Close">&times;</button>
   </div>
   <div class="sheet-body">
-    <div class="grid-2">
-      <label class="field"><span data-i18n="scan.network">Network (CIDR)</span>
-        <input id="scan-cidr" type="text" placeholder="192.168.1.0/24" autocomplete="off" spellcheck="false"></label>
-      <label class="field"><span data-i18n="scan.group">Group for the new sensors</span>
-        <input id="scan-group" type="text" value="Scanned" autocomplete="off"></label>
-    </div>
+    <p class="muted" data-i18n="scan.intro">ProbeGlass looks at your home network, tells you what each device is and suggests the checks that make sense.</p>
+    <label class="field"><span data-i18n="scan.network">Network (CIDR)</span>
+      <input id="scan-cidr" type="text" placeholder="192.168.1.0/24" autocomplete="off" spellcheck="false"></label>
+    <div class="scan-networks" id="scan-networks"></div>
     <p class="muted small" data-i18n="scan.networkHint"></p>
-    <section class="catalog-credentials">
-      <h3 data-i18n="scan.snmp">SNMP credentials (optional)</h3>
+    <label class="catalog-check scan-deep">
+      <input type="checkbox" id="scan-deep" checked>
+      <span><span data-i18n="scan.deep">Look closely at servers</span>
+        <small class="muted" data-i18n="scan.deepHint"></small></span>
+    </label>
+    <details class="catalog-credentials scan-snmp">
+      <summary data-i18n="scan.snmp">SNMP credentials (optional)</summary>
       <div id="scan-options"></div>
       <p class="muted small" data-i18n="scan.snmpHint"></p>
-    </section>
-    <div class="form-actions">
-      <button class="btn btn-primary" type="button" id="scan-start"></button>
-    </div>
-    <p class="muted small" id="scan-status"></p>
+    </details>
+    <p class="muted small" id="scan-status" aria-live="polite"></p>
     <p class="form-error" id="scan-error" role="alert"></p>
-    <div class="scan-results" id="scan-results"></div>
   </div>
   <div class="sheet-foot">
     <button class="btn" type="button" data-close data-i18n="common.cancel">Cancel</button>
+    <button class="btn btn-primary" type="button" id="scan-start"></button>
+  </div>
+</dialog>
+
+<dialog id="modal-scan-results" class="sheet sheet-wide" aria-labelledby="scan-results-title">
+  <div class="sheet-head">
+    <h2 id="scan-results-title" data-i18n="scan.resultsTitle">Devices found</h2>
+    <button class="icon-btn" type="button" data-close data-i18n-aria="common.close" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body">
+    <div class="scan-toolbar">
+      <input type="search" id="scan-search" data-i18n-placeholder="scan.search"
+             placeholder="Search name, IP, maker, system" aria-label="Search">
+      <div class="scan-filter" id="scan-kinds" role="group" data-i18n-aria="scan.filterKinds" aria-label="Device types"></div>
+      <div class="scan-filter" id="scan-checks" role="group" data-i18n-aria="scan.filterChecks" aria-label="Checks"></div>
+      <div class="scan-toolbar-row">
+        <span class="muted small" id="scan-summary"></span>
+        <span class="scan-toolbar-actions">
+          <button class="btn btn-ghost btn-small" type="button" data-scan-select="recommended" data-i18n="scan.selectRecommended">Recommended</button>
+          <button class="btn btn-ghost btn-small" type="button" data-scan-select="none" data-i18n="scan.selectNone">Untick all</button>
+        </span>
+      </div>
+    </div>
+    <div class="scan-results" id="scan-results"></div>
+  </div>
+  <p class="form-error scan-add-error" id="scan-add-error" role="alert"></p>
+  <div class="sheet-foot scan-foot">
+    <label class="field scan-group"><span data-i18n="scan.group">Group for the new sensors</span>
+      <input id="scan-group" type="text" value="Scanned" autocomplete="off"></label>
+    <button class="btn" type="button" id="scan-back" data-i18n="scan.back">Back</button>
     <button class="btn btn-primary" type="button" id="scan-add" disabled></button>
   </div>
 </dialog>

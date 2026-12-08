@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Nothing yet |
+| [Unreleased] | — | A network scan that says what each device is, sorts out what is worth watching, and names the application behind every port |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
 | [0.5.0] | 2026-12-08 | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
 | [0.4.0] | 2026-12-07 | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
@@ -23,6 +23,32 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+### Added
+
+- **The network scan says what each device is.** Every host it finds gets a
+  kind (router, NAS, server, printer, smart-home device, phone and more), an
+  operating system and a model where it gives them away: its mDNS, NetBIOS and
+  DNS names, the title of its web page, its SSH greeting, the TTL of its echo
+  reply and, with `network_mode: host`, its MAC address and the maker the IEEE
+  assigned it to (`cmd/ouigen` builds the embedded table). Hosts that answer only
+  to ping, or that are only in the neighbour table, are found too.
+- **It sorts out what is worth watching.** Phones, computers, speakers and TVs
+  come and go; they move to a folded list of other devices with every check
+  unticked and a sentence that says why. An appliance keeps one web check
+  ticked instead of one per port, and AirPlay on 5000 is no longer offered as a
+  web page.
+- **Servers are looked at closely.** On a host with SSH or several services the
+  scan tries about 250 more ports where self-hosted applications live and names
+  each web page after its title, so a Docker host lists "8080 → Vaultwarden"
+  rather than a column of numbers. Error pages and web-server placeholders are
+  not taken for applications.
+- **The scan comes in two steps.** The first fills in the home network itself:
+  the daemon's own network card, the address the dashboard was opened on, or the
+  DNS server Docker handed down, and never a Docker network
+  (`GET /api/scan/networks`). The second lists the devices with a search, filters
+  for device types and kinds of check, a tick per device and a way back to the
+  recommendation; what a filter hides is not created.
 
 ## [0.6.0] - 2026-12-08
 

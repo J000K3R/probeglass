@@ -350,3 +350,69 @@ func firstNonEmpty(vals ...string) string {
 	}
 	return ""
 }
+
+// Echo sends one ICMP echo request to an IPv4 address and reports whether it
+// answered and with which TTL. The scan uses it to find hosts that open no port
+// it knows, and the TTL as a hint at the operating system: most systems start
+// at 64, Windows at 128 and network gear at 255. The TTL is 0 when the socket
+// cannot report it.
+func Echo(ctx context.Context, ip net.IP, timeout time.Duration) (ttl int, ok bool) {
+	conn, proto, dgram, err := openICMP(false)
+	if err != nil {
+		return 0, false
+	}
+	defer conn.Close()
+	pc := conn.IPv4PacketConn()
+	if pc != nil {
+		_ = pc.SetControlMessage(ipv4.FlagTTL, true)
+	}
+	deadline := time.Now().Add(timeout)
+	if dl, has := ctx.Deadline(); has && dl.Before(deadline) {
+		deadline = dl
+	}
+	_ = conn.SetDeadline(deadline)
+
+	id := (os.Getpid() + int(ip.To4()[3])) & 0xffff
+	msg := icmp.Message{Type: ipv4.ICMPTypeEcho, Body: &icmp.Echo{ID: id, Seq: 1, Data: []byte("probeglass")}}
+	wire, err := msg.Marshal(nil)
+	if err != nil {
+		return 0, false
+	}
+	if _, err := conn.WriteTo(wire, echoDestination(&net.IPAddr{IP: ip}, dgram)); err != nil {
+		return 0, false
+	}
+	buf := make([]byte, 1500)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		var n int
+		var peer net.Addr
+		var hops int
+		if pc != nil {
+			var cm *ipv4.ControlMessage
+			n, cm, peer, err = pc.ReadFrom(buf)
+			if cm != nil {
+				hops = cm.TTL
+			}
+		} else {
+			n, peer, err = conn.ReadFrom(buf)
+		}
+		if err != nil {
+			return 0, false
+		}
+		var from net.IP
+		switch pa := peer.(type) {
+		case *net.IPAddr:
+			from = pa.IP
+		case *net.UDPAddr:
+			from = pa.IP
+		}
+		if !from.Equal(ip) {
+			continue
+		}
+		parsed, err := icmp.ParseMessage(proto, buf[:n])
+		if err != nil || parsed.Type != ipv4.ICMPTypeEchoReply {
+			continue
+		}
+		return hops, true
+	}
+	return 0, false
+}
