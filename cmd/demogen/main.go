@@ -520,6 +520,12 @@ func (r *recorder) recordSearch(ctx context.Context) error {
 		"GET /api/channel-types", "GET /api/users", "GET /api/incidents",
 	} {
 		for k, raw := range r.bodies {
+			// A sensor's detail answers (a UPS's variables, its metrics, its
+			// containers) are not what search looks through, and their numbers
+			// follow the clock: walking them would make the demo differ by the hour.
+			if detailAnswer(k) {
+				continue
+			}
 			if k == prefix || strings.HasPrefix(k, prefix+"?") || strings.HasPrefix(k, prefix+"/") {
 				words = append(words, searchableWords(raw)...)
 			}
@@ -558,6 +564,19 @@ var stamp = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[
 // told where the words are would be another list to keep in step with the handlers.
 // Field names are skipped — "latency_ms" is not something anybody searches the
 // dashboard for.
+func detailAnswer(key string) bool {
+	path := key
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		path = path[:i]
+	}
+	for _, suffix := range []string{"/ups", "/metrics", "/containers", "/duplicati", "/series", "/uptime", "/results"} {
+		if strings.HasSuffix(path, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func searchableWords(raw json.RawMessage) []string {
 	var value any
 	if err := json.Unmarshal(raw, &value); err != nil {

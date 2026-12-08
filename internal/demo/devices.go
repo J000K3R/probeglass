@@ -27,7 +27,7 @@ const (
 // follows the day — a homelab that works harder in the evening — and the runtime
 // follows the load, as it does on a real one.
 func upsMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
-	hour := float64(time.Now().Add(-age).UTC().Hour())
+	hour := demoHour(age)
 	load := 16 + 5*math.Sin((hour-14)/24*2*math.Pi) + rng.Float64()*2
 	charge := 100.0
 	onBattery := 0.0
@@ -231,7 +231,7 @@ func apcVars() (string, map[string]string, error) {
 // apcMetrics is the demo APC UPS: a bigger box with a heavier, steadier load
 // than the NUT one, and no power cut of its own.
 func apcMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
-	hour := float64(time.Now().Add(-age).UTC().Hour())
+	hour := demoHour(age)
 	load := 22 + 3*math.Sin((hour-14)/24*2*math.Pi) + rng.Float64()*1.5
 	input := 232 + rng.NormFloat64()*0.8
 	return map[string]float64{
@@ -253,7 +253,7 @@ func apcMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
 // amp with its peak at peakHour, and noise on top.
 func valueMetrics(base, amp, noise float64, peakHour int) func(time.Duration, *rand.Rand) map[string]float64 {
 	return func(age time.Duration, rng *rand.Rand) map[string]float64 {
-		hour := float64(time.Now().Add(-age).UTC().Hour())
+		hour := demoHour(age)
 		v := base + amp*math.Cos((hour-float64(peakHour))/24*2*math.Pi) + rng.NormFloat64()*noise
 		return map[string]float64{"value": math.Max(0, math.Round(v))}
 	}
@@ -314,4 +314,12 @@ func containerReport(now time.Time) model.ContainerReport {
 				Current: "v3.6.2", CurrentDigest: "sha256:e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1"},
 		},
 	}
+}
+
+// demoHour is the hour of the day a probe of the given age is drawn at. It is
+// counted back from a fixed 14:00 rather than read from the clock: the demo
+// that CI regenerates must come out the same at any time of day and in any time
+// zone, and a curve that follows the day needs only some day to follow.
+func demoHour(age time.Duration) float64 {
+	return math.Mod(14-age.Hours()+24*1000, 24)
 }
