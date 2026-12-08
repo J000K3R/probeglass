@@ -27,7 +27,7 @@ const (
 // follows the day — a homelab that works harder in the evening — and the runtime
 // follows the load, as it does on a real one.
 func upsMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
-	hour := float64(time.Now().Add(-age).Hour())
+	hour := float64(time.Now().Add(-age).UTC().Hour())
 	load := 16 + 5*math.Sin((hour-14)/24*2*math.Pi) + rng.Float64()*2
 	charge := 100.0
 	onBattery := 0.0
@@ -231,7 +231,7 @@ func apcVars() (string, map[string]string, error) {
 // apcMetrics is the demo APC UPS: a bigger box with a heavier, steadier load
 // than the NUT one, and no power cut of its own.
 func apcMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
-	hour := float64(time.Now().Add(-age).Hour())
+	hour := float64(time.Now().Add(-age).UTC().Hour())
 	load := 22 + 3*math.Sin((hour-14)/24*2*math.Pi) + rng.Float64()*1.5
 	input := 232 + rng.NormFloat64()*0.8
 	return map[string]float64{
@@ -253,7 +253,7 @@ func apcMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
 // amp with its peak at peakHour, and noise on top.
 func valueMetrics(base, amp, noise float64, peakHour int) func(time.Duration, *rand.Rand) map[string]float64 {
 	return func(age time.Duration, rng *rand.Rand) map[string]float64 {
-		hour := float64(time.Now().Add(-age).Hour())
+		hour := float64(time.Now().Add(-age).UTC().Hour())
 		v := base + amp*math.Cos((hour-float64(peakHour))/24*2*math.Pi) + rng.NormFloat64()*noise
 		return map[string]float64{"value": math.Max(0, math.Round(v))}
 	}
