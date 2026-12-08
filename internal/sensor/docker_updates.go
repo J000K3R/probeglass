@@ -331,7 +331,8 @@ var remoteVersions sync.Map
 // registry cannot be read; the digest is shown instead.
 func (rc *registryClient) version(ctx context.Context, ref imageRef, digest, osName, arch string) string {
 	if v, ok := remoteVersions.Load(digest); ok {
-		return v.(string)
+		text, _ := v.(string)
+		return text
 	}
 	v, err := rc.readVersion(ctx, ref, digest, osName, arch)
 	if err != nil {

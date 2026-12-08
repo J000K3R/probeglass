@@ -304,7 +304,7 @@ func templateIDs(host Host) []string {
 		8181: "tautulli", 8384: "syncthing", 8581: "homebridge", 8686: "lidarr",
 		8989: "sonarr", 9000: "portainer", 9090: "prometheus", 9091: "transmission",
 		9696: "prowlarr", 13378: "audiobookshelf", 19999: "netdata", 8006: "proxmox",
-		1883: "mosquitto", 3001: "uptime-kuma", 8086: "influxdb", 32400: "plex",
+		1883: "mosquitto", 3001: "uptime-kuma", 8086: "influxdb", 32400: "plex", //nolint:misspell // the MQTT broker spells it with two t
 	}
 	for _, port := range host.Ports {
 		if id := byPort[port]; id != "" {
