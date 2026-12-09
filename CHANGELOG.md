@@ -103,6 +103,32 @@ here and what the release says are the same document.
 - **The dashboard sends a `Permissions-Policy`** that switches off camera,
   microphone, location and payment, which it never uses.
 
+- **Backups can be encrypted.** With a passphrase under Settings → Backup →
+  Encryption (12 characters at least), every backup the installation writes,
+  downloaded or automatic, is sealed with AES-256-GCM under a key derived with
+  scrypt. A restore asks for the passphrase when the file needs one;
+  the installation's own backups open without asking. `PUT` and
+  `DELETE /api/backups/passphrase`; the passphrase is never sent back.
+- **An audit log.** Every sign-in, failed sign-in, lockout, sign-out,
+  refused request, unknown API key and every change made through the API is
+  recorded with who, when, from which address and with what result, and kept
+  for 180 days. Settings → Security → Audit log shows it with a search and a
+  filter (`GET /api/audit`). A person's own theme and language are left out.
+- **A security check.** Settings → Security looks at how the installation is
+  run and set up: root, capabilities, read-only image, HTTPS, reverse proxy and
+  `trust_proxy`, two-factor sign-in for administrators, the start password in
+  the environment, API and read-only keys, failed sign-ins, backups and their
+  encryption, the Docker socket, switched-off certificate checks, SNMP
+  `public`, alert channels over plain HTTP, the public status page and map
+  tiles from outside. Each point says what to do (`GET /api/security-check`).
+- **The sign-in page warns about plain HTTP from outside.** When the page came
+  over HTTP from an address that is not in the home network, it says that the
+  password would travel in the clear.
+- **Fuzzing.** The parsers of everything the network, a browser or an upload
+  sends (scan answers, syslog, NUT, SNMP, the session cookie, the forwarded-for
+  header, backup files) are fuzzed on every push and every Monday
+  (`scripts/fuzz.sh`).
+
 ### Changed
 
 - **New sensor starts by asking what to add:** a template, a single sensor or a

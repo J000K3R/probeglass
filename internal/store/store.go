@@ -925,6 +925,28 @@ CREATE TABLE IF NOT EXISTS container_reports (
 );
 `,
 	},
+	{
+		version: 21,
+		name:    "audit-log",
+		sql: `
+-- Who signed in, who failed to, and who changed what. Written by the API for
+-- every sign-in event and every change, read by Settings -> Security. Not part
+-- of a backup: it is a record of this installation, not its configuration.
+-- actor is the name as it was at the time, so a deleted account still reads.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    at       TEXT    NOT NULL,
+    actor    TEXT    NOT NULL DEFAULT '',
+    user_id  INTEGER,
+    action   TEXT    NOT NULL,
+    target   TEXT    NOT NULL DEFAULT '',
+    outcome  TEXT    NOT NULL,
+    client   TEXT    NOT NULL DEFAULT '',
+    detail   TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

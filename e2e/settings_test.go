@@ -44,6 +44,7 @@ var settingsGroups = []struct {
 	{key: "widgets", panels: []string{"widgets"}},
 	{key: "monitor", panels: []string{"dashboard", "sites", "groups", "tags", "metrics", "status", "maintenance", "examples"}},
 	{key: "access", panels: []string{"access", "users"}},
+	{key: "security", panels: []string{"securitycheck", "audit"}},
 	{key: "backup", panels: []string{"backup"}},
 	{key: "help", panels: []string{"help", "diagnostics", "about"}},
 }

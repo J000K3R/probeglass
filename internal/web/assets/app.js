@@ -18,6 +18,7 @@ import * as searchUI from './search.js';
 import * as widgetsUI from './widgets.js';
 import * as iconUI from './icons.js';
 import * as settingsView from './settingsview.js';
+import * as securityUI from './security.js';
 
 const esc = C.esc;
 
@@ -196,7 +197,7 @@ const API_TIMEOUT_MS = 15000;
  * the type by hand is not possible either — the boundary is not known to this
  * function. Everything else is JSON, as it always was.
  */
-async function api(path, { method = 'GET', body, timeout = API_TIMEOUT_MS } = {}) {
+async function api(path, { method = 'GET', body, timeout = API_TIMEOUT_MS, headers: extra = {} } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   const form = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -205,7 +206,7 @@ async function api(path, { method = 'GET', body, timeout = API_TIMEOUT_MS } = {}
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined || form ? {} : { 'Content-Type': 'application/json' },
+      headers: { ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }), ...extra },
       body: body === undefined ? undefined : (form ? body : JSON.stringify(body)),
       signal: controller.signal,
     });
@@ -228,6 +229,7 @@ async function api(path, { method = 'GET', body, timeout = API_TIMEOUT_MS } = {}
   if (!res.ok) {
     const error = new Error((data && data.error) || `${res.status} ${res.statusText}`);
     error.status = res.status;
+    error.data = data;
     throw error;
   }
   return data;
@@ -834,6 +836,22 @@ function inviteHint() {
   return t('invites.welcome', { role: t(`users.role.${inviteRole}`) });
 }
 
+/**
+ * insecureOrigin is true when the page came over plain HTTP from an address
+ * outside the home network. Plain HTTP on the LAN is how most homelabs run and
+ * is not worth a warning; a password crossing the internet in the clear is.
+ * The same rule as the server's security check (localHost in securitycheck.go).
+ */
+function insecureOrigin() {
+  if (location.protocol !== 'http:') return false;
+  const host = location.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  // A dotless name ("nas") is a LAN name; an IPv6 address has no dots either.
+  if (host === '::1' || (!host.includes('.') && !host.includes(':'))) return false;
+  if (/^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return false;
+  if (/^(fc|fd|fe80)[0-9a-f]*:/.test(host)) return false;
+  return !/\.(local|lan|home|internal|localhost|home\.arpa|test|intranet|fritz\.box)$/.test(host);
+}
+
 function showAuth(mode) {
   $('#boot').hidden = true;
   $('#app').hidden = true;
@@ -848,6 +866,7 @@ function showAuth(mode) {
   form.dataset.step = 'password';
   authChallenge = '';
   $('#auth-hint').textContent = mode === 'invite' ? inviteHint() : setup ? t('auth.setupTitle') : t('auth.loginHint');
+  $('#auth-insecure').hidden = !insecureOrigin();
   $('#auth-confirm-row').hidden = !setup;
   // The strength meter is for choosing a password, not for typing one you
   // already have: on the sign-in screen it would grade a password nobody can
@@ -7176,6 +7195,7 @@ function backupPanel() {
         <button class="btn" data-action="backup-file">${esc(t('backup.restore'))}</button>
       </div>
 
+      ${backupSealBlock()}
       ${backupScheduleBlock()}
       ${backupHistoryBlock()}
 
@@ -7194,6 +7214,93 @@ function backupPanel() {
       <p class="muted small">${esc(t('backup.epochWarning'))}</p>
       <p class="form-error" id="backup-error"></p>
     </section>`;
+}
+
+/**
+ * backupSealBlock is the passphrase that encrypts every backup. The passphrase
+ * itself is never shown again; the block only says whether one is set.
+ */
+function backupSealBlock() {
+  const sealed = !!state.backups?.sealed;
+  return `
+      <h3 class="section-title">${esc(t('backupSeal.title'))}</h3>
+      <p class="muted small">${esc(t('backupSeal.hint'))}</p>
+      ${sealed ? `
+      <p class="sec-state is-ok"><i></i>${esc(t('backupSeal.on'))}</p>
+      <div class="form-actions">
+        <button class="btn" type="button" data-action="backup-seal">${esc(t('backupSeal.change'))}</button>
+        <button class="btn btn-danger" type="button" data-action="backup-unseal">${esc(t('backupSeal.remove'))}</button>
+      </div>` : `
+      <p class="sec-state is-warn"><i></i>${esc(t('backupSeal.off'))}</p>`}
+      <div class="grid-2" id="backup-seal-fields"${sealed ? ' hidden' : ''}>
+        <label class="field"><span>${esc(t('backupSeal.passphrase'))}</span>
+          <input type="password" id="backup-pass" autocomplete="new-password" minlength="12"></label>
+        <label class="field"><span>${esc(t('backupSeal.repeat'))}</span>
+          <input type="password" id="backup-pass2" autocomplete="new-password" minlength="12"></label>
+      </div>
+      <div class="form-actions"${sealed ? ' hidden' : ''} id="backup-seal-save">
+        <button class="btn btn-primary" type="button" data-action="backup-seal">${esc(t('backupSeal.set'))}</button>
+      </div>
+      <p class="muted small warn-note"${sealed ? ' hidden' : ''}>${esc(t('backupSeal.keepIt'))}</p>`;
+}
+
+/** setBackupPassphrase stores the passphrase, or shows the fields to change it. */
+async function setBackupPassphrase() {
+  const fields = $('#backup-seal-fields');
+  if (fields && fields.hidden) {
+    fields.hidden = false;
+    $('#backup-seal-save').hidden = false;
+    $('#backup-pass')?.focus();
+    return;
+  }
+  const a = $('#backup-pass')?.value || '';
+  const b = $('#backup-pass2')?.value || '';
+  if (a.length < 12) throw new Error(t('backupSeal.tooShort'));
+  if (a !== b) throw new Error(t('backupSeal.mismatch'));
+  await api('/api/backups/passphrase', { method: 'PUT', body: { passphrase: a } });
+  await loadBackups();
+  await renderSettings();
+  toast(t('backupSeal.saved'));
+}
+
+/**
+ * askPassphrase asks for the passphrase of a sealed backup. Resolves to the
+ * passphrase, or to null when the dialog is cancelled.
+ */
+function askPassphrase(wrong) {
+  const dialog = $('#modal-passphrase');
+  const input = $('#passphrase-input');
+  $('#passphrase-text').textContent = t(wrong ? 'backupSeal.askWrong' : 'backupSeal.askText');
+  input.value = '';
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      const value = dialog.returnValue === 'ok' ? input.value : null;
+      input.value = '';
+      resolve(value);
+    }, { once: true });
+    dialog.returnValue = '';
+    dialog.showModal();
+    input.focus();
+  });
+}
+
+/**
+ * withPassphrase runs a restore, and when the server says the file is sealed
+ * and the passphrase is missing or wrong, asks for it and tries again.
+ */
+async function withPassphrase(run) {
+  let passphrase = '';
+  for (let attempt = 0; ; attempt++) {
+    const res = await run(passphrase);
+    if (res.status !== 422) return res;
+    const text = await res.text();
+    let body = {};
+    try { body = JSON.parse(text); } catch { body = {}; }
+    if (!body.passphrase_required) return new Response(text, { status: 422 });
+    const asked = await askPassphrase(attempt > 0);
+    if (asked === null) throw new Error(t('backupSeal.cancelled'));
+    passphrase = asked;
+  }
 }
 
 /** loadBackups reads the schedule and the files in the backup history. */
@@ -7341,8 +7448,22 @@ async function downloadHistoryBackup(name) {
 async function restoreHistoryBackup(name) {
   if (!window.confirm(t('backup.confirmRestore', { name }))) return;
   if (!window.confirm(t('backup.confirmRestoreAgain'))) return;
-  const out = await api(`/api/backups/${encodeURIComponent(name)}/restore`, { method: 'POST' });
-  finishRestore(out);
+  // A sealed file this installation did not seal itself needs its passphrase.
+  let passphrase = '';
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const out = await api(`/api/backups/${encodeURIComponent(name)}/restore`, {
+        method: 'POST', headers: passphrase ? { 'X-Backup-Passphrase': passphrase } : {},
+      });
+      finishRestore(out);
+      return;
+    } catch (err) {
+      if (!(err.status === 422 && err.data?.passphrase_required)) throw err;
+      const asked = await askPassphrase(attempt > 0);
+      if (asked === null) throw new Error(t('backupSeal.cancelled'));
+      passphrase = asked;
+    }
+  }
 }
 
 function examplePanel() {
@@ -9130,6 +9251,9 @@ const SETTINGS_GROUPS = [
   { key: 'widgets', panels: ['widgets'] },
   { key: 'monitor', panels: ['dashboard', 'sites', 'groups', 'tags', 'metrics', 'status', 'maintenance', 'examples'] },
   { key: 'access', panels: ['access', 'users'] },
+  // The security check and the audit log: what the installation should change,
+  // and who signed in and changed what. Administrators only.
+  { key: 'security', panels: ['securitycheck', 'audit'] },
   { key: 'backup', panels: ['backup'] },
   { key: 'help', panels: ['help', 'diagnostics', 'about'] },
 ];
@@ -9176,7 +9300,7 @@ function settingsTabs() {
 
 // The icon each category wears in the sidebar and on the overview.
 const CATEGORY_ICON = {
-  look: 'look', widgets: 'widgets', monitor: 'monitor', access: 'access', backup: 'backup', help: 'help',
+  look: 'look', widgets: 'widgets', monitor: 'monitor', access: 'access', security: 'shield', backup: 'backup', help: 'help',
 };
 
 /**
@@ -9233,6 +9357,9 @@ function showSettingsCategory(key) {
   }
   const hub = $('#settings-body [data-hub]');
   if (hub) hub.hidden = chosen !== '';
+  // The security category loads its data when it is opened, not with every
+  // settings page: the check reads the whole installation.
+  if (chosen === 'security') void openSecurity();
   $('#settings-body [data-settings-home]')?.setAttribute('aria-current', chosen ? 'false' : 'page');
   body.dataset.view = chosen || 'overview';
 
@@ -9286,6 +9413,13 @@ function hubTiles(settings) {
       me ? { text: me.totp_enabled ? t('settings.hub.twoFactorOn') : t('settings.hub.twoFactorOff'), tone: me.totp_enabled ? 'ok' : 'warn' } : null,
     ].filter(Boolean) });
   if (can('admin')) {
+    const sc = state.securityCheck?.summary;
+    tiles.push({ cat: 'security', icon: 'shield', category: 'security', title: t('settings.group.security'), text: t('settings.hub.security'),
+      facts: sc
+        ? [sc.fail ? { text: t('settings.hub.secFail', { n: sc.fail }), tone: 'down' }
+          : sc.warn ? { text: t('settings.hub.secWarn', { n: sc.warn }), tone: 'warn' }
+            : { text: t('settings.hub.secOk'), tone: 'ok' }]
+        : [{ text: t('settings.hub.secNotRun') }] });
     tiles.push({ cat: 'backup', icon: 'backup', category: 'backup', title: t('settings.group.backup'), text: t('settings.hub.backup'),
       facts: [{ text: t('settings.hub.dbSize', { size: C.fmtBytes(stats.database_bytes) }) }] });
   }
@@ -9434,6 +9568,8 @@ async function renderSettings() {
       ${invitesBlock()}
     </section>` : ''}
 
+    ${can('admin') ? securityUI.checkPanel(state.securityCheck) + securityUI.auditPanel() : ''}
+
     ${backupPanel()}
 
     <section class="panel" data-panel="help" data-group="help">
@@ -9494,6 +9630,79 @@ async function renderSettings() {
   // the listener on the old one goes away with it.
   const newPassword = $('#password-form input[name="new_password"]');
   if (newPassword) mountPasswordMeter(newPassword, $('#password-meter'));
+}
+
+// ---------------------------------------------------------------------------
+// security: the check and the audit log
+// ---------------------------------------------------------------------------
+
+/** openSecurity fills the security category the first time it is shown. */
+async function openSecurity() {
+  wireAuditTools();
+  if (!state.audit) await loadAudit(false);
+  else drawAudit();
+  if (!state.securityCheck && !state.securityRunning) await runSecurityCheck(null);
+}
+
+async function runSecurityCheck(button) {
+  if (button) button.disabled = true;
+  state.securityRunning = true;
+  try {
+    state.securityCheck = await api('/api/security-check');
+    const host = $('#security-result');
+    if (host) host.innerHTML = securityUI.checkMarkup(state.securityCheck);
+  } catch (err) {
+    const host = $('#security-result');
+    if (host) host.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
+  } finally {
+    state.securityRunning = false;
+    if (button) button.disabled = false;
+  }
+}
+
+/**
+ * loadAudit reads a page of the audit log. more appends the next older page;
+ * otherwise the newest page replaces what is shown.
+ */
+async function loadAudit(more) {
+  const q = $('#audit-search')?.value.trim() || '';
+  const outcome = $('#audit-outcome')?.value || '';
+  const params = new URLSearchParams({ limit: '100' });
+  if (q) params.set('q', q);
+  if (outcome) params.set('outcome', outcome);
+  const old = more && state.audit ? state.audit.entries : [];
+  if (old.length) params.set('before', String(old[old.length - 1].id));
+  try {
+    const out = await api(`/api/audit?${params}`);
+    state.audit = { entries: old.concat(out.entries || []), full: (out.entries || []).length < 100 };
+  } catch (err) {
+    state.audit = { entries: [], full: true, error: err.message };
+  }
+  drawAudit();
+}
+
+function drawAudit() {
+  const rows = $('#audit-rows');
+  if (!rows || !state.audit) return;
+  rows.innerHTML = state.audit.error
+    ? `<tr><td colspan="5" class="form-error">${esc(state.audit.error)}</td></tr>`
+    : securityUI.auditRows(state.audit.entries);
+  const more = $('[data-action="audit-more"]');
+  if (more) more.hidden = state.audit.full;
+}
+
+/** wireAuditTools hooks the search and the filter; the panel is rebuilt with the page. */
+function wireAuditTools() {
+  const search = $('#audit-search');
+  const outcome = $('#audit-outcome');
+  if (!search || search.dataset.wired) return;
+  search.dataset.wired = '1';
+  let timer = 0;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => loadAudit(false), 300);
+  });
+  outcome.addEventListener('change', () => loadAudit(false));
 }
 
 /** Render the diagnostic result: counts, the findings, and the raw output. */
@@ -9802,12 +10011,12 @@ async function restoreFromFile(input) {
   const button = $('[data-action="backup-file"]');
   if (button) button.disabled = true;
   try {
-    const res = await fetch('/api/restore', {
+    const res = await withPassphrase((passphrase) => fetch('/api/restore', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(passphrase ? { 'X-Backup-Passphrase': passphrase } : {}) },
       body: file,
-    });
+    }));
     const text = await res.text();
     if (!res.ok) throw new Error(errorFrom(text) || t('common.error'));
     finishRestore(JSON.parse(text || '{}'));
@@ -10045,6 +10254,18 @@ async function onSettingsClick(event) {
       await loadInvites();
       await renderSettings();
       toast(t('invites.withdrawn'));
+    } else if (action === 'security-run') {
+      await runSecurityCheck(button);
+    } else if (action === 'audit-more') {
+      await loadAudit(true);
+    } else if (action === 'backup-seal') {
+      await setBackupPassphrase();
+    } else if (action === 'backup-unseal') {
+      if (!confirmDialog(t('backupSeal.confirmRemove'))) return;
+      await api('/api/backups/passphrase', { method: 'DELETE' });
+      await loadBackups();
+      await renderSettings();
+      toast(t('backupSeal.removed'));
     } else if (action === 'backup-now') {
       const entry = await api('/api/backups', { method: 'POST' });
       await loadBackups();

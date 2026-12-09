@@ -125,7 +125,7 @@ base-uri 'none'; form-action 'none'`.
 - **The link is not in the log.** The request line records `/status/…`, never the
   token.
 
-## The backup file carries every secret in the clear
+## The backup file carries every secret, unless it is encrypted
 
 **Settings → Backup** writes the installation's configuration, its accounts and,
 if asked for it, its history into one JSON document — and that document names
@@ -176,9 +176,26 @@ What ProbeGlass does about it:
   safety copy fails does not proceed. That copy is the way back if the file turns
   out to lock the operator out.
 
+### Encrypting backups
+
+With a passphrase set under **Settings → Backup → Encryption**, every backup the
+installation writes, downloaded or automatic, is sealed: the JSON document is
+encrypted with AES-256-GCM under a key derived from the passphrase with scrypt
+(N=2^15, r=8, p=1, a fresh 16-byte salt per file). The header, with the format
+marker and the scrypt parameters, is authenticated with the data, so changing
+it makes the file unreadable rather than weaker. A restore refuses parameters
+outside a small range, so a crafted file cannot make the server spend a
+gigabyte of memory on the key.
+
+The passphrase is stored in the database, like every other secret there, and it
+is never sent to a browser. A restore of a sealed file uses the passphrase the
+person types, or else the installation's own, so its own backups restore
+without a question. Removing the passphrase leaves files already sealed as they
+are. The passphrase cannot be recovered: keep it somewhere other than the server.
+
 What that does not protect you from:
 
-- **Anyone who obtains the file.** It is exactly as sensitive as the database file
+- **Anyone who obtains an unencrypted file.** It is exactly as sensitive as the database file
   beside the daemon, and it should be guarded the same way: not in a chat, not in a
   ticket, not in a cloud drive you do not control, and not in a git repository. If
   a backup leaks, every credential in it is compromised at once — rotate the API
@@ -429,6 +446,24 @@ take effect, because that is exactly what is happening.
   token and ask per job for anything more.
 - **`main` cannot be force-pushed or deleted, and release tags cannot be
   deleted.**
+
+- **Fuzzing:** the parsers of untrusted input (scan answers, syslog, NUT, SNMP,
+  the session cookie, the forwarded-for header, backup files and sealed
+  backups) are fuzzed for half a minute each on every push and every Monday;
+  `scripts/fuzz.sh` runs the same locally.
+
+## What the installation can tell you about itself
+
+- **The security check** under **Settings → Security** reads how this
+  installation is run and set up and says, point by point, what to change. It
+  only reads; nothing is changed.
+- **The audit log** under the same heading records every sign-in, every failed
+  one, every lockout, every refused request, every unknown API key and every
+  change made through the API: who, when, from which address, with what result.
+  It never records a password, a token or a request body. Entries are kept for
+  180 days (50,000 at most).
+- **The sign-in page** warns when it was loaded over plain HTTP from an address
+  outside the home network.
 
 ## Verifying an image
 

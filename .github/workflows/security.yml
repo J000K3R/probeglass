@@ -11,6 +11,9 @@ name: Security
 #   included; two scanners with two databases miss less than one.
 # - Dockle checks the image against the CIS Docker benchmark, Hadolint and
 #   Trivy check the Dockerfile, zizmor checks these workflows themselves.
+# - Fuzzing feeds the parsers that read what the network, a browser or an
+#   uploaded file sends (scan answers, syslog, NUT, SNMP, cookies, backups)
+#   with generated input, half a minute each.
 # - Dependency review stops a pull request that brings in a known-vulnerable
 #   module before it is merged.
 #
@@ -56,6 +59,29 @@ jobs:
         run: |
           go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
           (cd e2e && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...)
+
+  fuzz:
+    name: Fuzzing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - name: Fuzz the parsers of untrusted input
+        run: scripts/fuzz.sh 30s
+      # A crash leaves the input that caused it under testdata/fuzz; kept so
+      # that it can be added to the tests as a regression case.
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures
+          path: "**/testdata/fuzz/**"
+          if-no-files-found: ignore
 
   image:
     name: Container image vulnerabilities
@@ -114,10 +140,11 @@ jobs:
           exit-code: "1"
           exit-level: warn
           ignore: CIS-DI-0001
-          # Dockle takes any key with "UID", "title" or "chown" in it for a
-          # credential. PUID and PGID are user ids, the title is the label
+          # Dockle takes any key with "UID", "title", "MASK", "desc" or
+          # "chown" in it for a credential. PUID and PGID are user ids, UMASK
+          # is the file mode mask, the title and the description are labels
           # every OCI image carries, --chown is a COPY flag.
-          accept-key: PUID,PGID,org.opencontainers.image.title,--chown
+          accept-key: PUID,PGID,UMASK,org.opencontainers.image.title,org.opencontainers.image.description,--chown
 
       # Every finding, fixed or not, as a table on the run's summary page.
       - name: List the findings

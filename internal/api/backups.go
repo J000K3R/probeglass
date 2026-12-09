@@ -1,12 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/backupcrypt"
 	"github.com/j000k3r/probeglass/internal/backups"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/store"
@@ -30,6 +32,7 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request) {
 		"status":   s.backups.Status(ctx),
 		"files":    files,
 		"dir":      s.backups.Dir(),
+		"sealed":   s.store.Setting(ctx, model.SettingBackupPassphrase, "") != "",
 	}
 	if next, on := backups.Next(cfg, time.Now()); on {
 		body["next"] = next.UTC()
@@ -133,8 +136,12 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	plain, ok := s.openUploadedBackup(w, r, io.LimitReader(f, maxSealedRestoreBytes+1))
+	if !ok {
+		return
+	}
 
-	result, err := s.store.Restore(ctx, f, store.RestoreOptions{})
+	result, err := s.store.Restore(ctx, bytes.NewReader(plain), store.RestoreOptions{})
 	if err != nil {
 		s.restoreFailed(w, err)
 		return
@@ -151,4 +158,38 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		"safety_copy":        baseName(result.SafetyCopy),
 		"token_epoch_notice": result.TokenEpochNotice,
 	})
+}
+
+// handleSetBackupPassphrase answers PUT /api/backups/passphrase: from now on
+// every backup this installation writes is sealed with it. The passphrase is
+// never sent back.
+func (s *Server) handleSetBackupPassphrase(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Passphrase string `json:"passphrase"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if len([]rune(in.Passphrase)) < backupcrypt.MinPassphrase {
+		writeError(w, http.StatusBadRequest, "%s", backupcrypt.ErrShortPassphrase.Error())
+		return
+	}
+	if err := s.store.SetSetting(r.Context(), model.SettingBackupPassphrase, in.Passphrase); err != nil {
+		s.fail(w, err, http.StatusInternalServerError, "could not store the passphrase")
+		return
+	}
+	s.log.Info("backups are sealed with a passphrase from now on")
+	writeJSON(w, http.StatusOK, map[string]bool{"sealed": true})
+}
+
+// handleDeleteBackupPassphrase answers DELETE /api/backups/passphrase: new
+// backups are plain again. Files already sealed stay sealed.
+func (s *Server) handleDeleteBackupPassphrase(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.SetSetting(r.Context(), model.SettingBackupPassphrase, ""); err != nil {
+		s.fail(w, err, http.StatusInternalServerError, "could not remove the passphrase")
+		return
+	}
+	s.log.Info("backups are no longer sealed")
+	writeJSON(w, http.StatusOK, map[string]bool{"sealed": false})
 }

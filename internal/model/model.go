@@ -1212,6 +1212,9 @@ const (
 	// is off while it is empty, and rotating it is what revokes every link that
 	// was handed out before.
 	SettingStatusToken = "status.token"
+	// SettingBackupPassphrase, when set, seals every backup the installation
+	// writes (internal/backupcrypt). It is never sent to a browser.
+	SettingBackupPassphrase = "backup.passphrase"
 	// SettingStatusCauses is whether the public page repeats the probe's words
 	// for a failure. Off by default: a cause is written for the operator, and a
 	// public page that quotes it can quote more than the operator meant to share.

@@ -22,9 +22,11 @@
 package backups
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -35,6 +37,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/backupcrypt"
+	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/store"
 )
 
@@ -351,7 +355,7 @@ func (m *Manager) Run(ctx context.Context, c Config, auto bool, appVersion strin
 		_ = tmp.Close()
 		return Entry{}, err
 	}
-	if _, err := m.store.Export(ctx, tmp, store.ExportOptions{Scope: c.Scope, Days: c.Days, AppVersion: appVersion}); err != nil {
+	if err := WriteBackup(ctx, m.store, tmp, store.ExportOptions{Scope: c.Scope, Days: c.Days, AppVersion: appVersion}); err != nil {
 		_ = tmp.Close()
 		return Entry{}, err
 	}
@@ -479,4 +483,38 @@ func atoiOr(raw string, def int) int {
 		return n
 	}
 	return def
+}
+
+// WriteBackup exports the installation to w, sealed with the backup
+// passphrase when one is set. Sealing needs the whole document, so a sealed
+// backup is assembled in memory first; a plain one streams.
+func WriteBackup(ctx context.Context, st *store.Store, w io.Writer, opts store.ExportOptions) error {
+	pass := st.Setting(ctx, model.SettingBackupPassphrase, "")
+	if pass == "" {
+		_, err := st.Export(ctx, w, opts)
+		return err
+	}
+	var buf bytes.Buffer
+	if _, err := st.Export(ctx, &buf, opts); err != nil {
+		return err
+	}
+	sealed, err := backupcrypt.Seal(buf.Bytes(), pass)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(sealed)
+	return err
+}
+
+// OpenBackup turns the bytes of a backup file into a plain backup: a plain
+// one as it is, a sealed one opened with the passphrase given, or else with
+// the one this installation seals its own backups with.
+func OpenBackup(ctx context.Context, st *store.Store, data []byte, passphrase string) ([]byte, error) {
+	if !backupcrypt.IsSealed(data) {
+		return data, nil
+	}
+	if passphrase != "" {
+		return backupcrypt.Open(data, passphrase)
+	}
+	return backupcrypt.Open(data, st.Setting(ctx, model.SettingBackupPassphrase, ""))
 }

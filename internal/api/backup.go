@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/backupcrypt"
+	"github.com/j000k3r/probeglass/internal/backups"
 	"github.com/j000k3r/probeglass/internal/event"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/store"
@@ -31,6 +34,39 @@ import (
 // sent by something other than the dashboard. decodeJSON's 1 MiB is far too small
 // here, which is why this route does not use it.
 const maxRestoreBytes = 64 << 20
+
+// maxSealedRestoreBytes is the same limit for a sealed file, which carries the
+// backup base64-encoded: a third larger.
+const maxSealedRestoreBytes = maxRestoreBytes / 3 * 4
+
+// openUploadedBackup reads a backup file and opens it if it is sealed, with the
+// passphrase from the X-Backup-Passphrase header or else this installation's
+// own. It writes the refusal itself and reports whether to go on; a missing or
+// wrong passphrase is answered with 422 and "passphrase_required", which the
+// dashboard turns into a question.
+func (s *Server) openUploadedBackup(w http.ResponseWriter, r *http.Request, body io.Reader) ([]byte, bool) {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		s.restoreFailed(w, err)
+		return nil, false
+	}
+	plain, err := backups.OpenBackup(r.Context(), s.store, data, r.Header.Get("X-Backup-Passphrase"))
+	switch {
+	case errors.Is(err, backupcrypt.ErrNoPassphrase), errors.Is(err, backupcrypt.ErrPassphrase):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"error": err.Error(), "passphrase_required": true,
+		})
+		return nil, false
+	case err != nil:
+		writeError(w, http.StatusBadRequest, "%s", err.Error())
+		return nil, false
+	}
+	if len(plain) > maxRestoreBytes {
+		s.restoreFailed(w, &http.MaxBytesError{Limit: maxRestoreBytes})
+		return nil, false
+	}
+	return plain, true
+}
 
 // handleBackup writes the installation out as one JSON document.
 //
@@ -77,6 +113,24 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	// A backup is a credential. It must not sit in the browser cache, and no proxy
 	// on the way to it should keep a copy either.
 	w.Header().Set("Cache-Control", "no-store")
+
+	// With a backup passphrase set, the file is sealed. That needs the whole
+	// document, so it is assembled first and sent in one piece; an error can
+	// then still be an honest error response.
+	if s.store.Setting(r.Context(), model.SettingBackupPassphrase, "") != "" {
+		var buf bytes.Buffer
+		if err := backups.WriteBackup(r.Context(), s.store, &buf, store.ExportOptions{
+			Scope: scope, Days: days, AppVersion: model.Version,
+		}); err != nil {
+			w.Header().Del("Content-Disposition")
+			w.Header().Del("Cache-Control")
+			s.fail(w, err, http.StatusInternalServerError, "could not write the backup")
+			return
+		}
+		_, _ = w.Write(buf.Bytes())
+		s.log.Info("backup exported, sealed", "scope", scope, "days", days, "bytes", buf.Len())
+		return
+	}
 
 	out := &countingWriter{w: w}
 	counts, err := s.store.Export(r.Context(), out, store.ExportOptions{
@@ -153,9 +207,13 @@ func parseBackupDays(raw string) (int, error) {
 // database that is already correct.
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreBytes)
+	r.Body = http.MaxBytesReader(w, r.Body, maxSealedRestoreBytes)
+	plain, ok := s.openUploadedBackup(w, r, r.Body)
+	if !ok {
+		return
+	}
 
-	result, err := s.store.Restore(ctx, r.Body, store.RestoreOptions{})
+	result, err := s.store.Restore(ctx, bytes.NewReader(plain), store.RestoreOptions{})
 	if err != nil {
 		s.restoreFailed(w, err)
 		return

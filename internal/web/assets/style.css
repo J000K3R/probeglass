@@ -568,6 +568,11 @@ a { color: var(--accent); }
 }
 .auth-card .brand-lg { font-size: 1.6rem; gap: var(--sp-3); }
 .auth-card .brand-lg .brand-mark { width: 42px; height: 42px; }
+.auth-insecure {
+  margin: 0; padding: var(--sp-3); border-radius: var(--radius-sm); font-size: var(--text-3); line-height: 1.45;
+  color: var(--crit); background: color-mix(in srgb, var(--crit) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--crit) 40%, transparent);
+}
 #auth-hint { margin: calc(-1 * var(--sp-2)) 0 var(--sp-1); font-size: var(--text-2); line-height: 1.45; }
 .auth-step > label { font-size: var(--text-3); font-weight: 500; color: var(--text-dim); margin-bottom: calc(-1 * var(--sp-3)); }
 .auth-actions .btn-primary { min-height: 44px; font-weight: 600; }
@@ -2829,6 +2834,36 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .pill.lv-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); border-color: color-mix(in srgb, var(--ok) 38%, transparent); }
 .pill.lv-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); border-color: color-mix(in srgb, var(--warn) 38%, transparent); }
 .pill.lv-fail { color: var(--crit); background: color-mix(in srgb, var(--crit) 15%, transparent); border-color: color-mix(in srgb, var(--crit) 40%, transparent); }
+.pill.lv-info { color: var(--text-dim); background: var(--surface-2); border-color: var(--border); }
+
+/* The security check: one finding per row, the level pill beside a title and
+   one sentence of what to do. */
+.sec-summary { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin: var(--sp-3) 0; }
+.sec-summary .pill.is-zero { opacity: .45; }
+.sec-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.sec-finding {
+  display: grid; grid-template-columns: 6.5em 1fr; gap: var(--sp-3); align-items: start;
+  padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2); font-size: var(--text-3);
+}
+.sec-finding .pill { justify-self: start; }
+.sec-finding-body { display: grid; gap: 2px; line-height: 1.45; }
+.sec-finding.lv-fail { border-color: color-mix(in srgb, var(--crit) 45%, var(--border)); }
+.sec-finding.lv-warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+@media (max-width: 560px) { .sec-finding { grid-template-columns: 1fr; } }
+
+/* A one-line state with a lamp: "Backups are encrypted". */
+.sec-state { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; font-size: var(--text-3); }
+.sec-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
+.sec-state.is-ok i { background: var(--ok); } .sec-state.is-warn i { background: var(--warn); }
+
+/* The audit log. */
+.audit-tools { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+.audit-tools input[type="search"] { flex: 1 1 14rem; }
+.audit-tools select { flex: 0 0 auto; width: auto; min-width: 10rem; }
+.audit-table td { vertical-align: top; }
+.audit-table tr.audit-failed td:first-child { box-shadow: inset 3px 0 0 var(--crit); }
+.audit-table tr.audit-denied td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 
 .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .finding {
@@ -3799,21 +3834,22 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
    one, so the icon keeps its contrast against either surface. */
 :root {
   --cat-home: #8fb4ff; --cat-look: #8fb4ff; --cat-widgets: #5cc8ff; --cat-monitor: #3ddc97;
-  --cat-channels: #ffb547; --cat-status: #7ee0c8; --cat-access: #b79cff; --cat-backup: #ff9fd0; --cat-help: #9eabc0;
+  --cat-channels: #ffb547; --cat-status: #7ee0c8; --cat-access: #b79cff; --cat-security: #ff8f7a; --cat-backup: #ff9fd0; --cat-help: #9eabc0;
 }
 :root:is([data-theme='light'], [data-theme='mist']) {
   --cat-home: #2f5fe0; --cat-look: #2f5fe0; --cat-widgets: #0a83b8; --cat-monitor: #0f8a57;
-  --cat-channels: #b7700a; --cat-status: #0f8a7a; --cat-access: #7a52e0; --cat-backup: #c2307f; --cat-help: #5a6680;
+  --cat-channels: #b7700a; --cat-status: #0f8a7a; --cat-access: #7a52e0; --cat-security: #c4412f; --cat-backup: #c2307f; --cat-help: #5a6680;
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme='auto'] {
     --cat-home: #2f5fe0; --cat-look: #2f5fe0; --cat-widgets: #0a83b8; --cat-monitor: #0f8a57;
-    --cat-channels: #b7700a; --cat-status: #0f8a7a; --cat-access: #7a52e0; --cat-backup: #c2307f; --cat-help: #5a6680;
+    --cat-channels: #b7700a; --cat-status: #0f8a7a; --cat-access: #7a52e0; --cat-security: #c4412f; --cat-backup: #c2307f; --cat-help: #5a6680;
   }
 }
 .cat-home { --cat: var(--cat-home); } .cat-look { --cat: var(--cat-look); } .cat-widgets { --cat: var(--cat-widgets); }
 .cat-monitor { --cat: var(--cat-monitor); } .cat-channels { --cat: var(--cat-channels); } .cat-status { --cat: var(--cat-status); }
 .cat-access { --cat: var(--cat-access); } .cat-backup { --cat: var(--cat-backup); } .cat-help { --cat: var(--cat-help); }
+.cat-security { --cat: var(--cat-security); }
 
 .sv-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .sv-bubble {
@@ -3922,7 +3958,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .sv-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: var(--sp-2); }
 .sv-fact { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-dim); font-size: 12.5px; }
 .sv-fact i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
-.sv-fact.is-ok i { background: var(--ok); } .sv-fact.is-warn i { background: var(--warn); }
+.sv-fact.is-ok i { background: var(--ok); } .sv-fact.is-warn i { background: var(--warn); } .sv-fact.is-down i { background: var(--crit); }
 .sv-lamps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--sp-1); }
 .sv-lamps i { width: 9px; height: 15px; border-radius: 3px; background: var(--text-faint); opacity: .55; }
 .sv-lamps i.is-up { background: var(--ok); opacity: 1; } .sv-lamps i.is-warn { background: var(--warn); opacity: 1; }

@@ -544,14 +544,25 @@ func (s *Server) requireAuth(min model.Role, next http.HandlerFunc) http.Handler
 				writeError(w, http.StatusConflict, "setup required")
 				return
 			}
+			// A key that was presented and refused is worth a line: that is
+			// what somebody trying keys looks like. A browser whose session
+			// ran out is not, and it presents no key.
+			if r.Header.Get("X-API-Key") != "" || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+				s.audit(r, store.AuditEntry{Action: auditBadKey, Target: r.Pattern, Outcome: store.AuditFailed,
+					Detail: "a key was presented that matches no key"})
+			}
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 		if p.ReadKey != nil && isMutating(r.Method) {
+			s.auditChange(w, r, p, http.StatusForbidden, "read-only key")
 			writeError(w, http.StatusForbidden, "this is a read-only key; it cannot change anything")
 			return
 		}
 		if p.Role().Rank() < min.Rank() {
+			if isMutating(r.Method) {
+				s.auditChange(w, r, p, http.StatusForbidden, "needs the "+string(min)+" role")
+			}
 			writeError(w, http.StatusForbidden,
 				"this action needs the %s role; you are signed in as %s", min, p.Role())
 			return
@@ -561,10 +572,15 @@ func (s *Server) requireAuth(min model.Role, next http.HandlerFunc) http.Handler
 		// proven to originate from this dashboard. Strict SameSite already
 		// blocks cross-site sends; this is the second lock on the door.
 		if !p.ByKey && isMutating(r.Method) && !sameOrigin(r) {
+			s.auditChange(w, r, p, http.StatusForbidden, "cross-site request")
 			writeError(w, http.StatusForbidden, "cross-site request rejected")
 			return
 		}
 		next(w, r.WithContext(withPrincipal(r.Context(), p)))
+		// Every change is recorded with who made it and how it ended.
+		if isMutating(r.Method) {
+			s.auditChange(w, r, p, 0, "")
+		}
 	})
 }
 
@@ -769,6 +785,8 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setSessionCookie(w, r, u.ID, u.TokenEpoch, time.Now().Add(sessionTTL))
 	s.log.Info("first user account created", "username", u.Username)
+	s.audit(r, store.AuditEntry{Actor: u.Username, UserID: &u.ID, Action: auditSetup, Outcome: store.AuditOK,
+		Detail: "first administrator created"})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -796,6 +814,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		k string
 	}{{s.logins, key}, {s.accountLogins, accountKey}} {
 		if ok, wait := check.l.allowed(check.k); !ok {
+			s.audit(r, store.AuditEntry{Actor: in.Username, Action: auditLogin, Outcome: store.AuditDenied,
+				Detail: "locked out for " + wait.Round(time.Second).String()})
 			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 			writeError(w, http.StatusTooManyRequests,
 				"too many failed attempts, try again in %s", wait.Round(time.Second))
@@ -819,12 +839,18 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
+		s.audit(r, store.AuditEntry{Actor: in.Username, Action: auditLogin, Outcome: store.AuditFailed,
+			Detail: "wrong username or password"})
 		if lock := s.logins.fail(key); lock > 0 {
 			s.log.Warn("login locked out after repeated failures", "client", key, "for", lock)
+			s.audit(r, store.AuditEntry{Action: auditLockout, Target: "address " + key, Outcome: store.AuditDenied,
+				Detail: "too many failed sign-ins from this address; locked for " + lock.String()})
 		}
 		if lock := s.accountLogins.fail(accountKey); lock > 0 {
 			s.log.Warn("sign-ins to one account locked out after repeated failures",
 				"username", in.Username, "client", key, "for", lock)
+			s.audit(r, store.AuditEntry{Actor: in.Username, Action: auditLockout, Target: "account " + in.Username,
+				Outcome: store.AuditDenied, Detail: "too many failed sign-ins to this account; locked for " + lock.String()})
 		}
 		// One message for both "no such user" and "wrong password": which of the
 		// two it was is not something an unauthenticated caller needs to know.
@@ -834,6 +860,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if user.Disabled {
 		s.logins.fail(key)
 		s.accountLogins.fail(accountKey)
+		s.audit(r, store.AuditEntry{Actor: user.Username, UserID: &user.ID, Action: auditLogin,
+			Outcome: store.AuditDenied, Detail: "the account is disabled"})
 		writeError(w, http.StatusForbidden, "this account is disabled")
 		return
 	}
@@ -842,6 +870,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.accountLogins.succeed(accountKey)
 
 	if user.TOTPEnabled {
+		s.audit(r, store.AuditEntry{Actor: user.Username, UserID: &user.ID, Action: auditLogin,
+			Outcome: store.AuditOK, Detail: "password right; second factor asked for"})
 		// The password is right, but it is only half of the credential. The
 		// challenge says so, and expires on its own.
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -852,6 +882,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.recordLogin(r, user.ID)
+	s.audit(r, store.AuditEntry{Actor: user.Username, UserID: &user.ID, Action: auditLogin,
+		Outcome: store.AuditOK, Detail: "signed in"})
 	s.setSessionCookie(w, r, user.ID, user.TokenEpoch, time.Now().Add(sessionTTL))
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -878,6 +910,9 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	// at is this account's six digits.
 	key := "totp:" + strconv.FormatInt(userID, 10)
 	if ok, wait := s.totpLogins.allowed(key); !ok {
+		uid := userID
+		s.audit(r, store.AuditEntry{UserID: &uid, Action: auditTOTP, Outcome: store.AuditDenied,
+			Detail: "locked out for " + wait.Round(time.Second).String()})
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		writeError(w, http.StatusTooManyRequests,
 			"too many failed attempts, try again in %s", wait.Round(time.Second))
@@ -909,9 +944,14 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !used {
+			s.audit(r, store.AuditEntry{Actor: user.Username, UserID: &user.ID, Action: auditTOTP,
+				Outcome: store.AuditFailed, Detail: "wrong code"})
 			if lock := s.totpLogins.fail(key); lock > 0 {
 				s.log.Warn("second factor locked out after repeated wrong codes",
 					"user", user.ID, "client", s.clientKey(r), "for", lock)
+				s.audit(r, store.AuditEntry{Actor: user.Username, UserID: &user.ID, Action: auditLockout,
+					Target: "second factor of " + user.Username, Outcome: store.AuditDenied,
+					Detail: "too many wrong codes; locked for " + lock.String()})
 			}
 			if replayed {
 				writeError(w, http.StatusUnauthorized,
@@ -925,11 +965,16 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 
 	s.totpLogins.succeed(key)
 	s.recordLogin(r, user.ID)
+	s.audit(r, store.AuditEntry{Actor: user.Username, UserID: &user.ID, Action: auditTOTP,
+		Outcome: store.AuditOK, Detail: "signed in with the second factor"})
 	s.setSessionCookie(w, r, user.ID, user.TokenEpoch, time.Now().Add(sessionTTL))
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if p, ok, err := s.authenticate(r); err == nil && ok && p.User != nil {
+		s.audit(r, store.AuditEntry{Actor: p.User.Username, UserID: &p.User.ID, Action: auditLogout, Outcome: store.AuditOK})
+	}
 	s.clearSessionCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

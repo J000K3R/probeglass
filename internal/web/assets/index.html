@@ -28,6 +28,9 @@
       <span>ProbeGlass</span>
     </div>
     <p id="auth-hint" class="muted"></p>
+    <!-- Shown when the page came over plain HTTP from an address outside the
+         home network: the password is about to cross the internet in the clear. -->
+    <p id="auth-insecure" class="auth-insecure" role="alert" hidden data-i18n="auth.insecure">This connection is not encrypted, and this address is not in your home network. Your password would travel in the clear. Use HTTPS (a reverse proxy) or a VPN.</p>
 
     <!-- Step one: who you are and the password. The strength meter informs
          without policing — the server's eight-character floor is the only rule.
@@ -611,6 +614,26 @@
     <button class="btn" type="button" data-close data-i18n="common.cancel">Cancel</button>
     <button class="btn btn-primary" type="button" id="status-sensors-apply"></button>
   </div>
+</dialog>
+
+<!-- The passphrase of a sealed backup, asked for when one is restored. A form
+     of its own so that the browser treats the field as a password. -->
+<dialog id="modal-passphrase" class="sheet sheet-narrow" aria-labelledby="passphrase-title">
+  <form method="dialog" id="passphrase-form">
+    <div class="sheet-head">
+      <h2 id="passphrase-title" data-i18n="backupSeal.askTitle">Encrypted backup</h2>
+      <button class="icon-btn" type="button" data-close data-i18n-aria="common.close" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-body">
+      <p class="muted" id="passphrase-text" data-i18n="backupSeal.askText">This backup is encrypted. Enter the passphrase it was made with.</p>
+      <label class="field"><span data-i18n="backupSeal.passphrase">Passphrase</span>
+        <input type="password" name="passphrase" id="passphrase-input" autocomplete="off" required></label>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn" type="button" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn btn-primary" type="submit" value="ok" data-i18n="backupSeal.open">Open backup</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="modal-group-delete" class="sheet sheet-narrow" aria-labelledby="group-delete-title">

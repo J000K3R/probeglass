@@ -153,6 +153,8 @@ func (s *Server) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 	err = s.store.AcceptInvite(ctx, strings.TrimSpace(in.Token), u)
 	switch {
 	case errors.Is(err, store.ErrInviteInvalid):
+		s.audit(r, store.AuditEntry{Actor: in.Username, Action: auditInvite, Outcome: store.AuditFailed,
+			Detail: "the invitation link is not valid"})
 		s.logins.fail(key)
 		writeError(w, http.StatusGone, "%s", err.Error())
 		return
@@ -165,6 +167,8 @@ func (s *Server) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logins.succeed(key)
 	s.log.Info("invitation accepted", "username", u.Username, "role", u.Role)
+	s.audit(r, store.AuditEntry{Actor: u.Username, UserID: &u.ID, Action: auditInvite, Outcome: store.AuditOK,
+		Detail: "account created from an invitation as " + string(u.Role)})
 	s.recordLogin(r, u.ID)
 	s.setSessionCookie(w, r, u.ID, u.TokenEpoch, time.Now().Add(sessionTTL))
 	writeJSON(w, http.StatusCreated, map[string]any{"username": u.Username, "role": u.Role})

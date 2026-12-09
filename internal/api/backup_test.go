@@ -358,3 +358,56 @@ func TestRestoreRefusesAFileThatIsTooLarge(t *testing.T) {
 		t.Errorf("the message does not say how large is too large: %q", body.Error)
 	}
 }
+
+// TestASealedBackupNeedsItsPassphrase: with a passphrase set, the download is
+// sealed, holds nothing in the clear, and restores only with the passphrase
+// (or this installation's own).
+func TestASealedBackupNeedsItsPassphrase(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	const pass = "a long enough passphrase"
+	resp := h.do(http.MethodPut, "/api/backups/passphrase", map[string]string{"passphrase": "short"}, origin(h))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a short passphrase was accepted: %d", resp.StatusCode)
+	}
+	readBody(t, resp)
+	resp = h.do(http.MethodPut, "/api/backups/passphrase", map[string]string{"passphrase": pass}, origin(h))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("set passphrase: %d %s", resp.StatusCode, readBody(t, resp))
+	}
+	readBody(t, resp)
+
+	resp = h.do(http.MethodGet, "/api/backup", nil, nil)
+	sealed := readBody(t, resp)
+	if !strings.Contains(sealed, `"format":"probeglass-backup-sealed"`) || strings.Contains(sealed, testUser) {
+		t.Fatalf("the download is not sealed: %.200s", sealed)
+	}
+
+	restore := func(headers map[string]string) *http.Response {
+		hd := origin(h)
+		for k, v := range headers {
+			hd[k] = v
+		}
+		req, _ := http.NewRequest(http.MethodPost, h.http.URL+"/api/restore", strings.NewReader(sealed))
+		for k, v := range hd {
+			req.Header.Set(k, v)
+		}
+		req.AddCookie(h.cookie)
+		r, err := h.http.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := restore(map[string]string{"X-Backup-Passphrase": "wrong passphrase given"}); r.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("a wrong passphrase gave %d: %s", r.StatusCode, readBody(t, r))
+	} else {
+		readBody(t, r)
+	}
+	// No header: the installation's own passphrase opens its own backup.
+	if r := restore(nil); r.StatusCode != http.StatusOK {
+		t.Fatalf("restoring with the stored passphrase gave %d: %s", r.StatusCode, readBody(t, r))
+	} else {
+		readBody(t, r)
+	}
+}

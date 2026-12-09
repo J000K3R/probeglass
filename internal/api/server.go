@@ -328,6 +328,11 @@ func (s *Server) Handler() http.Handler {
 	adm("DELETE /api/status-token", s.handleDeleteStatusToken)
 
 	// Administering the installation and the people who may use it.
+	// Who signed in and who changed what. Administrator-only: it names every
+	// account and the addresses they came from.
+	adm("GET /api/audit", s.handleAuditLog)
+	// What this installation does well and what it should change.
+	adm("GET /api/security-check", s.handleSecurityCheck)
 	adm("GET /api/users", s.handleListUsers)
 	adm("POST /api/users", s.handleCreateUser)
 	adm("PUT /api/users/{id}", s.handleUpdateUser)
@@ -378,6 +383,8 @@ func (s *Server) Handler() http.Handler {
 	adm("GET /api/report/preview", s.handleReportPreview)
 	adm("GET /api/backups", s.handleListBackups)
 	adm("PUT /api/backups/schedule", s.handleSaveBackupSchedule)
+	adm("PUT /api/backups/passphrase", s.handleSetBackupPassphrase)
+	adm("DELETE /api/backups/passphrase", s.handleDeleteBackupPassphrase)
 	adm("POST /api/backups", s.handleRunBackup)
 	adm("GET /api/backups/{name}", s.handleDownloadBackup)
 	adm("DELETE /api/backups/{name}", s.handleDeleteBackup)
