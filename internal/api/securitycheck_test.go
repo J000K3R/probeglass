@@ -51,8 +51,8 @@ func TestFailedSignInsShowUpInTheCheck(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		readBody(t, h.login(testUser, "wrong"))
 	}
-	if f := h.securityFindings()["signins"]; f.Level != secInfo || f.N != 3 {
-		t.Errorf("signins = %+v, want info with 3 failures", f)
+	if f := h.securityFindings()["logins"]; f.Level != secInfo || f.N != 3 {
+		t.Errorf("logins = %+v, want info with 3 failures", f)
 	}
 }
 

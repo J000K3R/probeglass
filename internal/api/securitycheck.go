@@ -293,11 +293,11 @@ func (s *Server) checkSignIns(ctx context.Context) secFinding {
 	locks, _ := s.store.AuditCount(ctx, since, "", auditLockout)
 	switch {
 	case locks > 0 || failed >= 10:
-		return secFinding{ID: "signins", Level: secWarn, N: failed, Items: []string{strconv.Itoa(locks)}}
+		return secFinding{ID: "logins", Level: secWarn, N: failed, Items: []string{strconv.Itoa(locks)}}
 	case failed > 0:
-		return secFinding{ID: "signins", Level: secInfo, N: failed}
+		return secFinding{ID: "logins", Level: secInfo, N: failed}
 	}
-	return secFinding{ID: "signins", Level: secOK}
+	return secFinding{ID: "logins", Level: secOK}
 }
 
 func (s *Server) checkBackups(ctx context.Context) secFinding {

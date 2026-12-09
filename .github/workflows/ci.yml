@@ -149,12 +149,17 @@ jobs:
           run_suite() {
             go test ./... -count=1 -v -timeout=10m > "$log" 2>&1
           }
-          # The lines after a failing test are its own message (the page
-          # errors, the step that timed out), which is what makes the
-          # annotation worth reading.
+          # With -v a test's own messages (the step that timed out, the value
+          # that was wrong) are printed between its "=== RUN" and its
+          # "--- FAIL", among the server's log lines. Those, without the
+          # server's lines, are what makes the annotation worth reading.
           report_failures() {
-            grep -E -A12 '^--- FAIL' "$log" | grep -v '^--$' | while IFS= read -r line; do
-              echo "::error title=Browser test::$line"
+            grep -E '^--- FAIL' "$log" | awk '{print $3}' | sort -u | while IFS= read -r name; do
+              echo "::error title=Browser test::--- FAIL: $name"
+              awk -v t="$name" '$0 == "=== RUN   " t {on=1; next} on && /^(=== RUN|--- )/ {on=0} on' "$log" \
+                | grep -v 'server: time=\|^[[:space:]]*time=' | head -20 | while IFS= read -r line; do
+                  echo "::error title=Browser test::$line"
+                done
             done
           }
           if run_suite; then

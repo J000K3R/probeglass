@@ -49,7 +49,9 @@ const installBackupRecorder = `(() => {
   window.fetch = async (...args) => {
     const url = String(args[0]);
     const response = await realFetch(...args);
-    if (!url.startsWith('/api/backup')) return response;
+    // The download only: /api/backups (the saved list) loads on its own time
+    // and must not overwrite what the button fetched.
+    if (!/^\/api\/backup(\?|$)/.test(url)) return response;
     const seen = {
       url,
       dispo: response.headers.get('Content-Disposition') || '',

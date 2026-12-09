@@ -140,11 +140,13 @@ jobs:
           exit-code: "1"
           exit-level: warn
           ignore: CIS-DI-0001
-          # Dockle takes any key with "UID", "title", "MASK", "desc" or
-          # "chown" in it for a credential. PUID and PGID are user ids, UMASK
-          # is the file mode mask, the title and the description are labels
-          # every OCI image carries, --chown is a COPY flag.
-          accept-key: PUID,PGID,UMASK,org.opencontainers.image.title,org.opencontainers.image.description,--chown
+          # Dockle takes many ordinary keys for credentials, and names a
+          # different one on every run. Every ENV and LABEL key the image sets
+          # is listed here: PUID and PGID are user ids, UMASK the file mode
+          # mask, PROBEGLASS_DATA_DIR a path, the rest the OCI labels, and
+          # --chown a COPY flag. None holds a secret; Trivy's secret scan
+          # looks at the files.
+          accept-key: PUID,PGID,UMASK,PROBEGLASS_DATA_DIR,org.opencontainers.image.title,org.opencontainers.image.description,org.opencontainers.image.url,org.opencontainers.image.source,org.opencontainers.image.documentation,org.opencontainers.image.licenses,--chown
 
       # Every finding, fixed or not, as a table on the run's summary page.
       - name: List the findings
