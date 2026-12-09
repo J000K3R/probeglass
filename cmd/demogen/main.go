@@ -444,6 +444,10 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 		// of files: the page itself is rendered by the server and has no recorded
 		// answer to draw.
 		"/api/status-page",
+		// Settings → Security: the check and the first page of the audit log,
+		// which in a demo holds the sign-in that made the recording.
+		"/api/security-check",
+		"/api/audit?limit=100",
 	}
 	for _, raw := range fixed {
 		if err := r.get(ctx, raw); err != nil {
