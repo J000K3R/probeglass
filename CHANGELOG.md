@@ -56,9 +56,13 @@ here and what the release says are the same document.
   checked, how many devices answered and about how long is left
   (`POST /api/scan?stream=1` answers with one JSON line per update).
 - **Found devices come with their logo.** A device whose system or maker has a
-  logo in ProbeGlass (UniFi, Synology, Proxmox, MOS, Pi-hole, …) shows it, and
-  the sensors created for it carry it; any other device gets the symbol of its
-  kind: router, printer, phone, NAS and so on.
+  logo in ProbeGlass (UniFi, Synology, Proxmox, MOS, Pi-hole, …) shows it. For
+  the others the scan looks the maker, system or application up in the online
+  catalogue the icon picker uses (Dashboard Icons): FRITZ!Box, Apple, Sonos,
+  Raspberry Pi, HP, PiKVM, Debian and many more. Only exact names count, and a
+  logo is imported into the installation once, when the first sensor that
+  needs it is created. Without a match or without internet the device gets the
+  symbol of its kind: router, printer, phone, NAS and so on.
 
 ### Changed
 

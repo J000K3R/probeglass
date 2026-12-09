@@ -4280,3 +4280,9 @@ a.btn { text-decoration: none; }
   #modal-catalog:not(.is-start) .catalog-tab-icon { display: none; }
   #modal-catalog:not(.is-start) .catalog-tab-text { text-align: center; }
 }
+
+/* A logo from the online catalogue, on a light tile so a black one shows. */
+.scan-online-icon {
+  display: inline-grid; place-items: center; padding: 3px;
+  border-radius: var(--radius-xs); background: #f4f6fa;
+}

@@ -5279,6 +5279,9 @@ async function runScan() {
     $('#modal-scan').close();
     $('#modal-scan-results').showModal();
     renderScanResults();
+    // Logos from the online catalogue arrive after the list: the list does
+    // not wait for the internet.
+    scanLookupIcons().then((any) => { if (any && $('#modal-scan-results').open) renderScanResults(); });
   } catch (err) {
     $('#scan-error').textContent = err.message;
     $('#scan-status').textContent = '';
@@ -5449,20 +5452,147 @@ function scanBrand(text) {
 }
 
 /**
+ * SCAN_ONLINE_WORDS maps what a scan reads to a name in the online catalogue
+ * (Dashboard Icons), for makers and systems ProbeGlass ships no logo for.
+ * Specific words come before general ones: a Debian box is "debian-linux",
+ * not the penguin.
+ */
+const SCAN_ONLINE_WORDS = [
+  [/fritz!?|\bavm\b/i, 'fritzbox'],
+  [/\b(iphone|ipad|imac|macbook|homepod|apple)|\bmac[- ]?(mini|studio|pro)\b|apple-?tv/i, 'apple'],
+  [/raspberry/i, 'raspberry-pi'],
+  [/\bpikvm\b/i, 'pikvm'],
+  [/\bsonos\b/i, 'sonos'],
+  [/hewlett|\bhp\b/i, 'hp'],
+  [/\bbrother\b/i, 'brother'],
+  [/tp-?link/i, 'tp-link'],
+  [/\bnetgear\b/i, 'netgear'],
+  [/\basus/i, 'asus'],
+  [/\bdell\b/i, 'dell'],
+  [/\blenovo\b/i, 'lenovo'],
+  [/\bhikvision\b/i, 'hikvision'],
+  [/\breolink\b/i, 'reolink'],
+  [/\bhomematic\b/i, 'homematic-ip'],
+  [/\besxi\b|\bvmware\b/i, 'vmware-esxi'],
+  [/\bxiaomi\b/i, 'xiaomi-global'],
+  [/\btuya\b/i, 'tuya-smart-inc'],
+  [/\bespressif\b/i, 'espressif'],
+  [/\bdebian\b/i, 'debian-linux'],
+  [/\bubuntu\b/i, 'ubuntu-linux'],
+  [/\bwindows\b/i, 'windows-11'],
+  [/\bgoogle\b/i, 'google'],
+  [/\bmicrosoft\b/i, 'microsoft'],
+];
+
+/** scanOnline holds the catalogue names that were looked up and exist. */
+let scanOnline = new Set();
+
+/** scanOnlineNames are the catalogue names worth asking about for a text. */
+function scanOnlineNames(text) {
+  if (!text) return [];
+  const out = [];
+  for (const [re, name] of SCAN_ONLINE_WORDS) if (re.test(text)) out.push(name);
+  const slug = String(text).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (slug && slug.length <= 40) out.push(slug);
+  return out;
+}
+
+function scanHostTexts(host) {
+  return [host.os, host.model, host.title, host.vendor, host.sys_descr, host.name];
+}
+
+/**
  * scanHostIcon is the symbol a found device gets: the logo of its system or
- * maker when one ships, otherwise a drawing of its kind (router, phone, …).
+ * maker when one ships, else one from the online catalogue when it was found
+ * there, otherwise a drawing of its kind (router, phone, …).
  */
 function scanHostIcon(host) {
-  for (const text of [host.os, host.model, host.title, host.vendor, host.sys_descr, host.name]) {
+  const texts = scanHostTexts(host);
+  for (const text of texts) {
     const brand = scanBrand(text);
     if (brand) return brand;
+  }
+  for (const text of texts) {
+    const name = scanOnlineNames(text).find((n) => scanOnline.has(n));
+    if (name) return `online:${name}`;
   }
   return SCAN_KIND_ICONS[host.kind] || SCAN_KIND_ICONS.unknown;
 }
 
 /** scanSuggestionIcon is a new sensor's symbol: its template's, its application's, else its device's. */
 function scanSuggestionIcon(host, s) {
-  return s.icon || scanBrand(s.app) || scanHostIcon(host);
+  if (s.icon) return s.icon;
+  const brand = scanBrand(s.app);
+  if (brand) return brand;
+  const online = scanOnlineNames(s.app).find((n) => scanOnline.has(n));
+  return online ? `online:${online}` : scanHostIcon(host);
+}
+
+/** scanIconMarkup draws a symbol, including one still in the online catalogue. */
+function scanIconMarkup(ref, size) {
+  if (ref.startsWith('online:')) {
+    const name = ref.slice('online:'.length);
+    // A light tile behind it: many catalogue logos are black and would
+    // vanish on the dark theme.
+    return `<span class="scan-online-icon"><img class="icon icon-image" src="/api/icons/preview/${encodeURIComponent(name)}" style="width:${size - 6}px;height:${size - 6}px" alt="" loading="lazy"></span>`;
+  }
+  return iconUI.iconMarkup(ref, { size }) || '';
+}
+
+/**
+ * scanLookupIcons asks the online catalogue about every maker, system and
+ * application the scan found that ProbeGlass has no logo for. Only exact
+ * names count: a near miss would put the wrong company on a device. Without
+ * a connection nothing changes and the kind symbols stay.
+ */
+async function scanLookupIcons() {
+  const wanted = new Set();
+  for (const host of scanHosts) {
+    if (!scanHostTexts(host).some((text) => scanBrand(text))) {
+      for (const text of scanHostTexts(host)) scanOnlineNames(text).forEach((n) => wanted.add(n));
+    }
+    for (const s of host.suggestions || []) {
+      if (s.app && !s.icon && !scanBrand(s.app)) scanOnlineNames(s.app).forEach((n) => wanted.add(n));
+    }
+  }
+  const found = new Set();
+  const names = [...wanted].slice(0, 80);
+  let offline = false;
+  await Promise.all(names.map(async (name) => {
+    if (offline) return;
+    try {
+      const data = await api(`/api/icons/search?q=${encodeURIComponent(name)}`);
+      if (data.offline) { offline = true; return; }
+      if ((data.results || []).some((r) => r.name === name)) found.add(name);
+    } catch { /* one failed search costs one logo */ }
+  }));
+  scanOnline = found;
+  return found.size > 0;
+}
+
+/**
+ * scanImportIcons turns the online symbols of the sensors about to be created
+ * into this installation's own uploads, each once, reusing one imported
+ * before. A symbol that cannot be fetched falls back to the device's kind.
+ */
+async function scanImportIcons(sensors, fallbacks) {
+  const needed = [...new Set(sensors.map((s) => s.icon).filter((i) => i.startsWith('online:')))];
+  if (!needed.length) return;
+  const refs = new Map();
+  let existing = [];
+  try { existing = (await api('/api/icons')).icons || []; } catch { /* import afresh */ }
+  for (const ref of needed) {
+    const name = ref.slice('online:'.length);
+    const have = existing.find((ic) => ic.name === name);
+    if (have) { refs.set(ref, `upload:${have.id}`); continue; }
+    try {
+      const ic = await api('/api/icons/import', { method: 'POST', body: { name } });
+      refs.set(ref, `upload:${ic.id}`);
+    } catch { /* fall back below */ }
+  }
+  sensors.forEach((sensor, i) => {
+    if (sensor.icon.startsWith('online:')) sensor.icon = refs.get(sensor.icon) || fallbacks[i];
+  });
 }
 
 /** SCAN_PORT_NAMES says what a port is for, so a list of numbers reads as services. */
@@ -5545,7 +5675,7 @@ function scanSuggestionVisible(s) {
 /** scanHostMarkup is one found device: what it is, how to recognise it, and its checks. */
 function scanHostMarkup(host, hi) {
   const kind = host.kind || 'unknown';
-  const icon = iconUI.iconMarkup(scanHostIcon(host), { size: 22 }) || '';
+  const icon = scanIconMarkup(scanHostIcon(host), 22);
   // A server running twenty applications is described by its first few; the
   // port table names the rest.
   const what = [...new Set([host.model, ...scanProducts(host)].filter(Boolean))];
@@ -5692,7 +5822,9 @@ async function applyScan() {
     taken.add(candidate.toLowerCase());
     return candidate;
   };
-  const sensors = scanSelected().map(({ host, suggestion }) => {
+  const picked = scanSelected();
+  const fallbacks = picked.map(({ host }) => SCAN_KIND_ICONS[host.kind] || SCAN_KIND_ICONS.unknown);
+  const sensors = picked.map(({ host, suggestion }) => {
     // A sensor is named after what it watches: the product a template
     // recognised, else the host's name, so a list of them reads without a
     // table of addresses at hand.
@@ -5719,6 +5851,7 @@ async function applyScan() {
   const button = $('#scan-add');
   button.disabled = true;
   try {
+    await scanImportIcons(sensors, fallbacks);
     await api('/api/sensors/bulk', { method: 'POST', body: { sensors } });
     $('#modal-scan-results').close();
     closeCatalog();
