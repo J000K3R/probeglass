@@ -114,6 +114,10 @@ jobs:
           exit-code: "1"
           exit-level: warn
           ignore: CIS-DI-0001
+          # Dockle takes any key with "UID", "title" or "chown" in it for a
+          # credential. PUID and PGID are user ids, the title is the label
+          # every OCI image carries, --chown is a COPY flag.
+          accept-key: PUID,PGID,org.opencontainers.image.title,--chown
 
       # Every finding, fixed or not, as a table on the run's summary page.
       - name: List the findings

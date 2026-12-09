@@ -84,6 +84,9 @@ here and what the release says are the same document.
   only the five needed added back, a read-only image with a small `/tmp`, and
   limits for processes and memory. The CI starts the image exactly so on every
   push, and checks from the host which capabilities the daemon still holds.
+- **SQLite's scratch files go next to the database** (`<data>/tmp`) instead
+  of `/tmp`, which in the hardened container is a small in-memory filesystem.
+  `SQLITE_TMPDIR` still wins if it is set.
 - **More scanners:** Trivy next to Grype for the image, Dockle for the CIS
   Docker benchmark, Hadolint and Trivy for the Dockerfile and zizmor for the
   workflows. The release is built without caches, and no workflow splices a

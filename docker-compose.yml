@@ -64,6 +64,8 @@ services:
     #   SETUID, SETGID          to leave root for PUID:PGID right after
     #   NET_RAW                 for ICMP ping; without it the ping sensors say so
     #                           and every other sensor type keeps working
+    # Listening on a port below 1024 inside the container (PROBEGLASS_LISTEN=:80)
+    # also needs NET_BIND_SERVICE; mapping 80:8080 as below does not.
     # The first four are needed only for the few milliseconds before the daemon
     # drops to PUID; it gives them up for good then and keeps only NET_RAW.
     cap_drop:
@@ -82,7 +84,7 @@ services:
     # a small /tmp is the one scratch space, and nothing in it can be executed.
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=64m
+      - /tmp:rw,noexec,nosuid,size=256m
     # A bug, or an attacker inside, cannot take the host down with it. The
     # daemon uses well under 100 MB; a large network scan briefly more.
     pids_limit: 256

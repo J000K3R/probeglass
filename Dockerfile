@@ -8,6 +8,11 @@
 # toolchain for the target is needed: the SQLite driver is pure Go.
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d AS build
 
+# A pipe in a RUN line fails when any part of it fails, not only the last one:
+# a check that pipes the binary's header into a comparison must not pass
+# because the comparison ran on nothing. busybox ash knows pipefail.
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+
 WORKDIR /src
 
 # Dependencies first, so a change to the code does not re-download them.

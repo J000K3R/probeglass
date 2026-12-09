@@ -195,7 +195,7 @@ pass "after the drop the daemon holds only the network capabilities (CapPrm=$cap
 # locked to its owner (mode 700), which is what a restart finds: root without
 # DAC_READ_SEARCH could not even list it.
 HARDENED="--cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_READ_SEARCH --cap-add=SETUID
-  --cap-add=SETGID --cap-add=NET_RAW --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m
+  --cap-add=SETGID --cap-add=NET_RAW --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m
   --security-opt no-new-privileges:true --pids-limit 256 --memory 512m"
 dir=$(fresh_root_dir "$WORK/hardened")
 for round in first second; do

@@ -169,6 +169,8 @@ func serve(args []string) error {
 		"uid", os.Geteuid(),
 		"gid", os.Getegid())
 
+	sqliteTempInDataDir(cfg.DataDir, logger)
+
 	st, err := store.Open(cfg.DBPath, logger)
 	if err != nil {
 		return err
@@ -467,4 +469,31 @@ func healthcheck(args []string) error {
 	}
 	fmt.Println("ok")
 	return nil
+}
+
+// sqliteTempInDataDir points SQLite's scratch files at <data>/tmp.
+//
+// SQLite writes temporary files for large sorts, indexes and the cleanup of
+// old history, and by default it puts them in /tmp. In the hardened container
+// /tmp is a small tmpfs, which is memory, and a large database could fill it
+// and count against the memory limit. Next to the database there is as much
+// room as the database itself has. SQLite reads the variable once, at its
+// first use, so this has to run before the store is opened. An operator who
+// set SQLITE_TMPDIR keeps their own choice.
+func sqliteTempInDataDir(dataDir string, logger *slog.Logger) {
+	if os.Getenv("SQLITE_TMPDIR") != "" || dataDir == "" {
+		return
+	}
+	dir := filepath.Join(dataDir, "tmp")
+	// Whatever is in there is left from a run that ended without cleaning up;
+	// nothing reads it back.
+	_ = os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		logger.Warn("could not create a scratch folder for SQLite in the data directory; it uses /tmp",
+			"path", dir, "error", err)
+		return
+	}
+	if err := os.Setenv("SQLITE_TMPDIR", dir); err != nil {
+		logger.Warn("could not point SQLite at its scratch folder; it uses /tmp", "error", err)
+	}
 }

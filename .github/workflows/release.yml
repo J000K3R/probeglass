@@ -19,8 +19,58 @@ env:
   IMAGE_NAMESPACE: j000k3r
 
 jobs:
+  # No release without a clean security check, run on exactly the commit the
+  # tag points at: Go vulnerabilities the code can reach, and fixable high or
+  # critical findings in the image from two scanners. The other two jobs wait
+  # for this one, so a red check publishes nothing.
+  security:
+    name: Security check before publishing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build for the runner's architecture
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          no-cache: true
+          tags: probeglass:release-check
+
+      - name: Scan the image with Grype
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: probeglass:release-check
+          severity-cutoff: high
+          only-fixed: "true"
+          output-format: table
+
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: probeglass:release-check
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+
   release:
     name: Release notes
+    needs: security
     runs-on: ubuntu-latest
     permissions:
       contents: write   # to create the release
@@ -122,6 +172,7 @@ jobs:
 
   docker:
     name: Publish the container image
+    needs: security
     runs-on: ubuntu-latest
     permissions:
       contents: read

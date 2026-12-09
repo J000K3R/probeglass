@@ -6,7 +6,7 @@
 # so a tag that is moved later cannot change what runs here; Dependabot keeps
 # those pins current.
 #
-# Version updates wait a few days after a release before they are proposed:
+# Version updates wait a week after a release before they are proposed:
 # a hijacked package is usually caught and pulled within that time. Security
 # updates are not held back by this.
 version: 2
@@ -18,7 +18,7 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 5
+      default-days: 7
     groups:
       go-minor-patch:
         patterns:
@@ -32,7 +32,7 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 5
+      default-days: 7
     groups:
       actions:
         patterns:
@@ -43,4 +43,4 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 3
+      default-days: 7
