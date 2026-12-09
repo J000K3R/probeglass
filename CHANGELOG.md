@@ -76,6 +76,15 @@ here and what the release says are the same document.
 - **The supply chain is pinned.** GitHub Actions run from a fixed commit and
   the base images from a fixed digest, checkouts no longer keep the token, and
   the release workflow grants write access per job only.
+- **Guessing a password is much slower.** Each lockout now lasts twice the one
+  before, up to an hour, instead of always one minute. Besides the client
+  address, the username tried has a count of its own (10 failures in 15
+  minutes), so changing address does not help against one account; a made-up
+  name is counted the same way and gives nothing away. Lockouts of the second
+  factor are logged, and the counters are cleaned up and capped in size.
+- **`trust_proxy` works.** It was documented but never read: behind a reverse
+  proxy every sign-in counted against the proxy's address. With it on, the
+  limiter counts the address the proxy appended to `X-Forwarded-For`.
 - **The dashboard sends a `Permissions-Policy`** that switches off camera,
   microphone, location and other browser features it never uses.
 

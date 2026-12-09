@@ -63,6 +63,17 @@ changing its role or deleting it takes effect on the next request rather than wh
 a thirty-day cookie happens to expire. A password change bumps only that account's
 epoch: it signs that person out everywhere and nobody else anywhere.
 
+### Guessing is throttled
+
+Failed sign-ins are counted per client address (5 a minute), per username
+tried (10 in 15 minutes, whether or not the account exists) and per account
+for the second factor (5 a minute). Each count locks out on its own, the first
+time for its window and twice as long each time after, up to an hour; the
+counts are kept for a day after the last failure and cleared by a correct
+sign-in. Invitation codes share the per-address count. With `trust_proxy` on,
+the address is the last entry of `X-Forwarded-For`. The counts live in memory
+and a restart forgets them.
+
 ### The API key is an administrator with no account behind it
 
 The API key is a deliberate exception to all of the above, and it is stated here

@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -608,77 +607,6 @@ func sameOrigin(r *http.Request) bool {
 }
 
 // ---------------------------------------------------------------------------
-// login throttling
-// ---------------------------------------------------------------------------
-
-// loginLimiter slows down password guessing without needing external state.
-type loginLimiter struct {
-	mu       sync.Mutex
-	attempts map[string]*attemptRecord
-	max      int
-	window   time.Duration
-}
-
-type attemptRecord struct {
-	count int
-	first time.Time
-	until time.Time
-}
-
-func newLoginLimiter(max int, window time.Duration) *loginLimiter {
-	return &loginLimiter{
-		attempts: map[string]*attemptRecord{},
-		max:      max,
-		window:   window,
-	}
-}
-
-// allowed reports whether a login from key may proceed.
-func (l *loginLimiter) allowed(key string) (bool, time.Duration) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	rec, ok := l.attempts[key]
-	if !ok {
-		return true, 0
-	}
-	now := time.Now()
-	if rec.until.After(now) {
-		return false, time.Until(rec.until)
-	}
-	if now.Sub(rec.first) > l.window {
-		delete(l.attempts, key)
-	}
-	return true, 0
-}
-
-// fail records a failed attempt and returns the lockout duration, if any.
-func (l *loginLimiter) fail(key string) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := time.Now()
-	rec, ok := l.attempts[key]
-	if !ok || now.Sub(rec.first) > l.window {
-		rec = &attemptRecord{first: now}
-		l.attempts[key] = rec
-	}
-	rec.count++
-	if rec.count >= l.max {
-		rec.until = now.Add(l.window)
-		rec.count = 0
-		rec.first = now
-		return l.window
-	}
-	return 0
-}
-
-// succeed clears the record after a correct password.
-func (l *loginLimiter) succeed(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.attempts, key)
-}
-
-// ---------------------------------------------------------------------------
 // session and sign-in handlers
 // ---------------------------------------------------------------------------
 
@@ -858,12 +786,21 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := clientKey(r)
-	if ok, wait := s.logins.allowed(key); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeError(w, http.StatusTooManyRequests,
-			"too many failed attempts, try again in %s", wait.Round(time.Second))
-		return
+	// Two keys: where the attempt comes from, and which account it is for. The
+	// account key is the name as typed, whether or not such an account exists,
+	// so a lockout says nothing about which names are real.
+	key := s.clientKey(r)
+	accountKey := "user:" + strings.ToLower(strings.TrimSpace(in.Username))
+	for _, check := range []struct {
+		l *loginLimiter
+		k string
+	}{{s.logins, key}, {s.accountLogins, accountKey}} {
+		if ok, wait := check.l.allowed(check.k); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+			writeError(w, http.StatusTooManyRequests,
+				"too many failed attempts, try again in %s", wait.Round(time.Second))
+			return
+		}
 	}
 
 	user, err := s.store.GetUserByName(r.Context(), in.Username)
@@ -883,7 +820,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
 		if lock := s.logins.fail(key); lock > 0 {
-			s.log.Warn("login locked out after repeated failures", "client", key)
+			s.log.Warn("login locked out after repeated failures", "client", key, "for", lock)
+		}
+		if lock := s.accountLogins.fail(accountKey); lock > 0 {
+			s.log.Warn("sign-ins to one account locked out after repeated failures",
+				"username", in.Username, "client", key, "for", lock)
 		}
 		// One message for both "no such user" and "wrong password": which of the
 		// two it was is not something an unauthenticated caller needs to know.
@@ -892,11 +833,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if user.Disabled {
 		s.logins.fail(key)
+		s.accountLogins.fail(accountKey)
 		writeError(w, http.StatusForbidden, "this account is disabled")
 		return
 	}
 
 	s.logins.succeed(key)
+	s.accountLogins.succeed(accountKey)
 
 	if user.TOTPEnabled {
 		// The password is right, but it is only half of the credential. The
@@ -966,7 +909,10 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !used {
-			s.totpLogins.fail(key)
+			if lock := s.totpLogins.fail(key); lock > 0 {
+				s.log.Warn("second factor locked out after repeated wrong codes",
+					"user", user.ID, "client", s.clientKey(r), "for", lock)
+			}
 			if replayed {
 				writeError(w, http.StatusUnauthorized,
 					"that code has already been used; wait for the next one")
@@ -994,14 +940,6 @@ func (s *Server) recordLogin(r *http.Request, userID int64) {
 	if err := s.store.RecordUserLogin(context.WithoutCancel(r.Context()), userID, time.Now().UTC()); err != nil {
 		s.log.Error("could not record the sign-in", "error", err, "user", userID)
 	}
-}
-
-// clientKey identifies a client for throttling purposes.
-func clientKey(r *http.Request) string {
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		return host
-	}
-	return r.RemoteAddr
 }
 
 // ---------------------------------------------------------------------------

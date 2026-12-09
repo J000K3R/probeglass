@@ -86,7 +86,7 @@ func (s *Server) inviteGate(w http.ResponseWriter, r *http.Request) (string, boo
 		writeError(w, http.StatusForbidden, "cross-site request rejected")
 		return "", false
 	}
-	key := "invite:" + clientKey(r)
+	key := "invite:" + s.clientKey(r)
 	if ok, wait := s.logins.allowed(key); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		writeError(w, http.StatusTooManyRequests, "too many attempts; try again in %s", wait.Round(time.Second))

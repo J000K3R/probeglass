@@ -58,13 +58,16 @@ type Server struct {
 	mapMu      sync.RWMutex
 	tileOrigin string
 
-	// logins throttles the password step by client address; totpLogins throttles
-	// the second step by account. They are separate counters on purpose: the first
-	// is guessing at many names from one place, the second at one name from
-	// anywhere, and sharing a budget between them would let either exhaust the
-	// other.
-	logins     *loginLimiter
-	totpLogins *loginLimiter
+	// logins throttles the password step (and invitation codes) by client
+	// address, accountLogins the password step by the username tried, and
+	// totpLogins the second step by account. They are separate counters on
+	// purpose: the first is guessing at many names from one place, the other two
+	// at one name from anywhere, and sharing a budget between them would let
+	// either exhaust the other. Every lockout doubles the one before, up to an
+	// hour (see throttle.go).
+	logins        *loginLimiter
+	accountLogins *loginLimiter
+	totpLogins    *loginLimiter
 
 	// doctor serialises `probeglass doctor` runs started from the dashboard and
 	// remembers the last one. It is the only endpoint here that reads the whole
@@ -125,12 +128,17 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		log:        log,
 		assets:     opts.Assets,
 		assetETags: opts.AssetETags,
-		logins:     newLoginLimiter(5, time.Minute),
-		totpLogins: newLoginLimiter(5, time.Minute),
-		catalogue:  opts.Catalogue,
-		backups:    opts.Backups,
-		report:     opts.Report,
-		readUPS:    opts.UPSReader,
+		logins:     newLoginLimiter(5, time.Minute, time.Hour),
+		// Looser per attempt than the address limit, because anyone can type
+		// somebody else's username: ten tries in a quarter of an hour still
+		// leaves the owner room to mistype, while a guesser spread over many
+		// addresses gets about a hundred a day instead of thousands an hour.
+		accountLogins: newLoginLimiter(10, 15*time.Minute, time.Hour),
+		totpLogins:    newLoginLimiter(5, time.Minute, time.Hour),
+		catalogue:     opts.Catalogue,
+		backups:       opts.Backups,
+		report:        opts.Report,
+		readUPS:       opts.UPSReader,
 	}
 	if s.backups == nil && s.cfg != nil {
 		s.backups = backups.New(s.store, filepath.Join(s.cfg.DataDir, "backups"), log)
