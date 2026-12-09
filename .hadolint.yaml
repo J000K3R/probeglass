@@ -1,0 +1,6 @@
+# Hadolint, the Dockerfile linter the Security workflow runs.
+ignored:
+  # DL3002 "last USER should not be root". The image starts as root on
+  # purpose, takes /data over and drops to PUID:PGID before it opens anything;
+  # SECURITY.md explains why and what it costs. The smoke test proves the drop.
+  - DL3002

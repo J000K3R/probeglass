@@ -383,10 +383,20 @@ would be the kind of reassurance this file exists to avoid.
 
 **Afterwards.** The drop is permanent: a privileged `setuid` sets the saved uid as well,
 so no code running later, including ProbeGlass's own, can return to root. Go applies
-`setuid` to every OS thread, so there is no thread left behind as root. `CAP_NET_RAW`,
-which ICMP ping needs, is carried across the drop on purpose; if that fails the daemon
-logs which capabilities were lost and keeps running, because a watchdog that refuses to
-start is the worse trade.
+`setuid` to every OS thread, so there is no thread left behind as root. Of the
+capabilities the container was started with, only `CAP_NET_RAW` (ICMP ping) and
+`CAP_NET_BIND_SERVICE` (a port below 1024) are carried across the drop; everything else,
+`CAP_SETUID`, `CAP_CHOWN` and `CAP_DAC_OVERRIDE` from Docker's default set included, is
+removed from the permitted set and cannot come back. If restoring the two fails, the
+daemon logs which capabilities were lost and keeps running, because a watchdog that
+refuses to start is the worse trade. The smoke test reads the daemon's capability sets
+from `/proc` on every push.
+
+**Hardened further.** `docker-compose.yml` drops every capability and adds back only
+`CHOWN`, `DAC_READ_SEARCH`, `SETUID`, `SETGID` (for the takeover and the drop) and
+`NET_RAW`; it runs the image read-only with a small non-executable `/tmp`, sets
+`no-new-privileges` and limits processes and memory. The smoke test starts the image
+exactly so, twice, on every push.
 
 `no-new-privileges: true`, as in `docker-compose.yml`, does not interfere: it forbids
 *gaining* privileges, not giving them away.

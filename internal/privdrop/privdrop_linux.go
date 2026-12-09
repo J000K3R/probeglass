@@ -216,17 +216,36 @@ func getCaps() (caps, error) {
 	return c, nil
 }
 
-// keep returns the set to install after the user change: the one the container was
-// started with.
+// keepAfterDrop is the only capabilities that survive the user change:
+// NET_RAW, which a ping sensor opens its ICMP socket with, and
+// NET_BIND_SERVICE, for an operator who listens on a port below 1024. Both are
+// kept only if the container was given them.
 //
-// The kernel clears the effective set when the uid becomes non-zero and keeps the
-// permitted one, which is what the KEEPCAPS flag is for, so putting the effective
-// set back to permitted restores exactly what was there. The inheritable set is
-// untouched by the uid change and is carried through unchanged.
+// Everything else the container was started with is given up here, and that is
+// the point of the drop. Docker's default set includes SETUID, SETGID, CHOWN,
+// DAC_OVERRIDE and FOWNER; a process still holding SETUID could call setuid(0)
+// and be root again, and one holding DAC_OVERRIDE ignores every file
+// permission on the system. Those were needed for the takeover above and are
+// needed by nothing after it.
+const keepAfterDrop = 1<<10 | 1<<13 // cap_net_bind_service, cap_net_raw
+
+// keep returns the set to install after the user change: what the container
+// was started with, cut down to keepAfterDrop.
+//
+// The kernel clears the effective set when the uid becomes non-zero and keeps
+// the permitted one, which is what the KEEPCAPS flag is for. Narrowing the
+// permitted set is always allowed, and once a capability is out of it, nothing
+// in this process can take it back.
 func (c caps) keep() caps {
 	out := c
 	for i := range out.data {
-		out.data[i].effective = c.data[i].permitted
+		var mask uint32
+		if i == 0 {
+			mask = keepAfterDrop
+		}
+		out.data[i].permitted = c.data[i].permitted & mask
+		out.data[i].effective = out.data[i].permitted
+		out.data[i].inheritable = c.data[i].inheritable & mask
 	}
 	return out
 }

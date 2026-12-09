@@ -34,7 +34,9 @@ jobs:
         with:
           go-version: "1.27.x"   # newest patch, as golang:1.27-alpine in the Dockerfile
           check-latest: true
-          cache: true
+          # No cache in the workflow that publishes: a cache written by any
+          # other run could otherwise end up inside a release.
+          cache: false
 
       # The tag is `v0.1.0`; the version the image reports is `0.1.0`. Nothing but the
       # tag carries the `v`, so it is stripped once here rather than at each use.
@@ -61,17 +63,21 @@ jobs:
       # notes. Rename `## [Unreleased]` to `## [x.y.z] - <date>` before tagging; the
       # failure message says so.
       - name: Write the release notes out of the changelog
+        # Through the environment rather than spliced into the script, so that
+        # nothing a tag name contains can become shell.
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
         run: |
           set -euo pipefail
           {
-            echo "**Container image:** \`ghcr.io/${IMAGE_NAMESPACE}/${IMAGE_NAME}:${{ steps.version.outputs.value }}\`"
+            echo "**Container image:** \`ghcr.io/${IMAGE_NAMESPACE}/${IMAGE_NAME}:${VERSION}\`"
             echo ""
             echo "What changed in this release. Earlier releases and the full history are in"
             echo "[CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md)."
             echo ""
             echo "---"
             echo ""
-            scripts/release-notes.sh "${{ steps.version.outputs.value }}"
+            scripts/release-notes.sh "${VERSION}"
           } > release-notes.md
           wc -l release-notes.md
 
@@ -176,8 +182,8 @@ jobs:
             COMMIT=${{ github.sha }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
             CHANNEL=release
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Built from scratch, for the same reason the Go cache is off above.
+          no-cache: true
           # A software bill of materials and a full build record go into the
           # image index, so a scanner can list what is inside without pulling it.
           sbom: true
@@ -195,4 +201,6 @@ jobs:
           push-to-registry: true
 
       - name: Summarise the published tags
-        run: echo "${{ steps.meta.outputs.tags }}" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: echo "$TAGS" >> "$GITHUB_STEP_SUMMARY"

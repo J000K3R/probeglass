@@ -222,3 +222,27 @@ func TestCapsLostNamesWhatMatters(t *testing.T) {
 		}
 	}
 }
+
+// TestKeepGivesUpEverythingButTheNetworkCapabilities is the guard on the drop
+// itself. A container started with Docker's default set holds SETUID; carried
+// across the user change, it would let the daemon become root again with a
+// single call, and the drop would be for show.
+func TestKeepGivesUpEverythingButTheNetworkCapabilities(t *testing.T) {
+	c := caps{hdr: capHeader{version: linuxCapabilityVersion3}}
+	// chown, dac_override, fowner, kill, setgid, setuid, net_bind_service, net_raw
+	all := uint32(1<<0 | 1<<1 | 1<<3 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<13)
+	c.data[0].permitted, c.data[0].effective, c.data[0].inheritable = all, all, all
+	c.data[1].permitted = 1 << 3
+
+	got := c.keep()
+	if got.data[0].permitted != 1<<10|1<<13 || got.data[0].effective != 1<<10|1<<13 {
+		t.Errorf("kept permitted %#x effective %#x, want only net_bind_service and net_raw",
+			got.data[0].permitted, got.data[0].effective)
+	}
+	if got.data[0].inheritable != 1<<10|1<<13 {
+		t.Errorf("kept inheritable %#x, want only net_bind_service and net_raw", got.data[0].inheritable)
+	}
+	if got.data[1].permitted != 0 || got.data[1].effective != 0 {
+		t.Errorf("kept capabilities above 31: %#x", got.data[1].permitted)
+	}
+}

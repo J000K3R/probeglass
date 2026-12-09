@@ -58,16 +58,35 @@ services:
       # Set a password here to skip the setup screen on a fresh database. It is
       # ignored once a password has been stored.
       # PROBEGLASS_ADMIN_PASSWORD: change-me
-    # ICMP ping needs a raw socket. Without this the ping sensors report exactly
-    # that, and every other sensor type keeps working.
+    # Every Linux capability is dropped and only these come back:
+    #   CHOWN, DAC_READ_SEARCH  to take /data over at start (and to read it when
+    #                           a previous start left it locked to its owner)
+    #   SETUID, SETGID          to leave root for PUID:PGID right after
+    #   NET_RAW                 for ICMP ping; without it the ping sensors say so
+    #                           and every other sensor type keeps working
+    # The first four are needed only for the few milliseconds before the daemon
+    # drops to PUID; it gives them up for good then and keeps only NET_RAW.
+    cap_drop:
+      - ALL
     cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+      - SETUID
+      - SETGID
       - NET_RAW
-    # The image is distroless and starts as root only so that it can take /data
-    # over and leave root again; these lines matter if you harden further.
     # no-new-privileges forbids *gaining* privileges, not giving them away, so it
     # does not stand in the way of that drop.
     security_opt:
       - no-new-privileges:true
+    # Nothing outside /data is ever written, so the image itself is read-only;
+    # a small /tmp is the one scratch space, and nothing in it can be executed.
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    # A bug, or an attacker inside, cannot take the host down with it. The
+    # daemon uses well under 100 MB; a large network scan briefly more.
+    pids_limit: 256
+    mem_limit: 512m
     # Setting a user here overrides all of the above: the runtime picks the uid
     # before the process starts, so PUID, PGID and UMASK are ignored, and a daemon
     # that is not root cannot claim /data for itself either. Use it only to run as

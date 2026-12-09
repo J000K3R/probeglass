@@ -76,6 +76,18 @@ here and what the release says are the same document.
 - **The supply chain is pinned.** GitHub Actions run from a fixed commit and
   the base images from a fixed digest, checkouts no longer keep the token, and
   the release workflow grants write access per job only.
+- **Root really is gone after the start.** The daemon used to keep every
+  capability the container was started with after leaving root, and Docker's
+  default set includes `SETUID`, which would have let it become root again.
+  Now only `NET_RAW` (ping) and `NET_BIND_SERVICE` survive the drop.
+- **The compose file hardens the container:** every capability dropped and
+  only the five needed added back, a read-only image with a small `/tmp`, and
+  limits for processes and memory. The CI starts the image exactly so on every
+  push, and checks from the host which capabilities the daemon still holds.
+- **More scanners:** Trivy next to Grype for the image, Dockle for the CIS
+  Docker benchmark, Hadolint and Trivy for the Dockerfile and zizmor for the
+  workflows. The release is built without caches, and no workflow splices a
+  value into a shell script any more.
 - **Guessing a password is much slower.** Each lockout now lasts twice the one
   before, up to an hour, instead of always one minute. Besides the client
   address, the username tried has a count of its own (10 failures in 15

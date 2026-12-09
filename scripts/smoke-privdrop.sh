@@ -174,4 +174,46 @@ logs_have "$name" "staying root" || fail "PUID=0 did not report that it is stayi
 [ "$(owner "$dir")" = "0:0" ] || fail "PUID=0 chowned the folder anyway: $(owner "$dir")"
 pass "PUID=0 keeps root, says so, and leaves the folder alone"
 
+# --- 6. nothing but the network capabilities survives -----------------------------------
+# The container in step 1 was started with Docker's default set, which includes SETUID.
+# Had it been carried across the drop, the daemon could call setuid(0) and be root again.
+# Read from the host, where /proc shows the daemon's real sets.
+pid=$(docker inspect -f '{{.State.Pid}}' pg-smoke-drop)
+capprm=$(sudo awk '/^CapPrm:/ {print $2}' "/proc/$pid/status")
+capeff=$(sudo awk '/^CapEff:/ {print $2}' "/proc/$pid/status")
+# 0x2400 is cap_net_raw (13) and cap_net_bind_service (10); nothing else may be set.
+for set in "$capprm" "$capeff"; do
+  [ $(( 0x$set & ~0x2400 )) -eq 0 ] \
+    || fail "the daemon still holds capabilities beyond the network ones: CapPrm=$capprm CapEff=$capeff"
+done
+pass "after the drop the daemon holds only the network capabilities (CapPrm=$capprm)"
+
+# --- 7. the hardened container --------------------------------------------------------------
+# What docker-compose.yml recommends: every capability dropped and only the five needed
+# added back, a read-only root filesystem with a tmpfs for /tmp, no new privileges and
+# limits. Started twice on the same folder, the second time after the folder has been
+# locked to its owner (mode 700), which is what a restart finds: root without
+# DAC_READ_SEARCH could not even list it.
+HARDENED="--cap-drop=ALL --cap-add=CHOWN --cap-add=DAC_READ_SEARCH --cap-add=SETUID
+  --cap-add=SETGID --cap-add=NET_RAW --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m
+  --security-opt no-new-privileges:true --pids-limit 256 --memory 512m"
+dir=$(fresh_root_dir "$WORK/hardened")
+for round in first second; do
+  name=pg-smoke-hardened-$round
+  CONTAINERS="$CONTAINERS $name"
+  # shellcheck disable=SC2086
+  docker run -d --name "$name" $HARDENED -v "$dir:/data" "$IMAGE" >/dev/null
+  wait_for "$name" "dashboard listening"
+  logs_have "$name" "uid=500 gid=500" || fail "hardened ($round start): the daemon does not run as 500"
+  docker exec -u 500:500 "$name" $BINARY seed --demo >/dev/null \
+    || fail "hardened ($round start): uid 500 cannot write the database"
+  case "$(docker exec -u 500:500 "$name" $BINARY doctor 2>&1 || true)" in
+  *"an ICMP socket can be opened"*) ;;
+  *) fail "hardened ($round start): no ICMP socket for uid 500" ;;
+  esac
+  docker rm -f "$name" >/dev/null
+  sudo chmod 700 "$dir"
+done
+pass "hardened (cap-drop ALL, read-only, limits): starts, writes, pings, and starts again"
+
 echo "smoke: all checks passed"

@@ -1,0 +1,7 @@
+# Trivy findings that are decisions, not defects. Each needs a reason.
+
+# The image's last USER is root on purpose: the daemon takes /data over and
+# drops to PUID:PGID before it opens anything (SECURITY.md, "The container
+# starts as root"). The smoke test proves the drop on every push.
+DS-0002
+AVD-DS-0002
