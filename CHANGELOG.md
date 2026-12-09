@@ -86,7 +86,7 @@ here and what the release says are the same document.
   proxy every sign-in counted against the proxy's address. With it on, the
   limiter counts the address the proxy appended to `X-Forwarded-For`.
 - **The dashboard sends a `Permissions-Policy`** that switches off camera,
-  microphone, location and other browser features it never uses.
+  microphone, location and payment, which it never uses.
 
 ### Changed
 

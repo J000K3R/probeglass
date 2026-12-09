@@ -149,8 +149,11 @@ jobs:
           run_suite() {
             go test ./... -count=1 -v -timeout=10m > "$log" 2>&1
           }
+          # The lines after a failing test are its own message (the page
+          # errors, the step that timed out), which is what makes the
+          # annotation worth reading.
           report_failures() {
-            grep -E '^(--- FAIL|FAIL|panic:)' "$log" | while IFS= read -r line; do
+            grep -E -A12 '^--- FAIL' "$log" | grep -v '^--$' | while IFS= read -r line; do
               echo "::error title=Browser test::$line"
             done
           }
