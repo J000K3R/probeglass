@@ -1,0 +1,114 @@
+name: Security
+
+# The checks that look for known vulnerabilities rather than for bugs. CodeQL,
+# secret scanning and Dependabot run on GitHub's side; this workflow adds what
+# they do not see:
+#
+# - govulncheck reads the Go vulnerability database and reports only what the
+#   code can actually reach, including the standard library. Dependabot knows
+#   the modules but not the Go release the binary is built with.
+# - Grype looks at the finished container image, base layers included.
+# - Dependency review stops a pull request that brings in a known-vulnerable
+#   module before it is merged.
+#
+# A new advisory can appear without a single commit here, so the scans also run
+# every Monday. A red scheduled run is the reminder.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 5 * * 1"   # Mondays, 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  govulncheck:
+    name: Go vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The newest 1.27 patch release, the same one the image is built with
+      # (golang:1.27-alpine). go.mod's 1.27.1 is the oldest Go that compiles the
+      # code; checking against it would report standard-library holes the
+      # shipped binary does not have.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: true
+
+      - name: govulncheck
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+          (cd e2e && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...)
+
+  image:
+    name: Container image vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build for the runner's architecture
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: probeglass:scan
+          cache-from: type=gha
+          build-args: |
+            VERSION=scan-${{ github.sha }}
+            COMMIT=${{ github.sha }}
+
+      # Fails on high and critical findings that have a fix, since those are
+      # the ones a rebuild or an update can make go away. The findings are not
+      # uploaded to the Security tab: an unfixable low in a base layer would sit
+      # there as an open alert and turn the weekly alert check red for good.
+      - name: Scan the image with Grype
+        id: grype
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: probeglass:scan
+          severity-cutoff: high
+          only-fixed: "true"
+          output-format: json
+
+      # Every finding, fixed or not, as a table on the run's summary page.
+      - name: List the findings
+        if: always() && steps.grype.outputs.json != ''
+        env:
+          REPORT: ${{ steps.grype.outputs.json }}
+        run: |
+          {
+            echo "### Grype findings"
+            echo ""
+            echo "| Severity | Package | Installed | Fixed in | Vulnerability |"
+            echo "|---|---|---|---|---|"
+            jq -r '.matches[] | "| \(.vulnerability.severity) | \(.artifact.name) | \(.artifact.version) | \(.vulnerability.fix.versions | join(", ")) | \(.vulnerability.id) |"' "$REPORT"
+            echo ""
+            echo "$(jq '.matches | length' "$REPORT") finding(s)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate

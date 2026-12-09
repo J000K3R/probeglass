@@ -64,6 +64,21 @@ here and what the release says are the same document.
   needs it is created. Without a match or without internet the device gets the
   symbol of its kind: router, printer, phone, NAS and so on.
 
+### Security
+
+- **Images can be verified.** Every image, release and `:dev`, comes with a
+  signed build provenance attestation and a software bill of materials;
+  `gh attestation verify oci://ghcr.io/j000k3r/probeglass:<tag> -R J000K3R/probeglass`
+  checks where it was built. SECURITY.md has the details.
+- **More checks on every push and every Monday:** govulncheck for Go
+  vulnerabilities the code can reach, a Grype scan of the finished image,
+  dependency review on pull requests and the OpenSSF Scorecard.
+- **The supply chain is pinned.** GitHub Actions run from a fixed commit and
+  the base images from a fixed digest, checkouts no longer keep the token, and
+  the release workflow grants write access per job only.
+- **The dashboard sends a `Permissions-Policy`** that switches off camera,
+  microphone, location and other browser features it never uses.
+
 ### Changed
 
 - **New sensor starts by asking what to add:** a template, a single sensor or a

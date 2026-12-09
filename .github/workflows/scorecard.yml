@@ -1,0 +1,38 @@
+name: Scorecard
+
+# The OpenSSF Scorecard: an outside check of how the project is run (pinned
+# actions, token permissions, branch rules, signed releases, a security
+# policy and more). The result is published on scorecard.dev, which is what
+# the badge in the README links to. It is not uploaded to the Security tab:
+# checks a one-person project cannot pass (two reviewers, fuzzing) would stay
+# open there as alerts and turn the weekly alert check red for good.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays, 04:17 UTC
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write          # to publish the result to scorecard.dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.json
+          results_format: json
+          publish_results: true
+
+      - name: Show the score on the run's summary page
+        run: |
+          jq -r '"### OpenSSF Scorecard: \(.score) / 10", "", (.checks[] | "- **\(.name)**: \(.score) — \(.reason)")' results.json >> "$GITHUB_STEP_SUMMARY"

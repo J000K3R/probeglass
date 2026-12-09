@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/j000k3r/probeglass/actions/workflows/ci.yml"><img src="https://github.com/j000k3r/probeglass/actions/workflows/ci.yml/badge.svg" alt="CI" height="20"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/J000K3R/probeglass"><img src="https://api.scorecard.dev/projects/github.com/J000K3R/probeglass/badge" alt="OpenSSF Scorecard" height="20"></a>
   <a href="https://github.com/j000k3r/probeglass/releases"><img src="https://img.shields.io/github/v/release/j000k3r/probeglass?sort=semver" alt="Release" height="20"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" height="20"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/j000k3r/probeglass" alt="Go version" height="20"></a>

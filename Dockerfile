@@ -6,7 +6,7 @@
 # The builder is pinned to the same Go release the module declares, on the
 # build platform, and cross-compiles to the target. CGO is off, so no C
 # toolchain for the target is needed: the SQLite driver is pure Go.
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d AS build
 
 WORKDIR /src
 
@@ -87,7 +87,7 @@ RUN mkdir -p /out/data
 # owns a file. So the daemon hands the folder to PUID:PGID and becomes that user
 # before it opens the database or binds a port. It is what the LinuxServer images do,
 # and the reason an install of one of those needs no chown.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 LABEL org.opencontainers.image.title="ProbeGlass" \
       org.opencontainers.image.description="Lightweight self-hosted monitoring for the homelab: service sensors, a dashboard, long-term history and alerts." \

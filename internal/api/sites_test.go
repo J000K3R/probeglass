@@ -524,3 +524,37 @@ func TestASiteTheFileOwnsCannotBeEditedFromTheAPI(t *testing.T) {
 			resp.StatusCode, body)
 	}
 }
+
+// TestDashboardResponsesCarryTheSecurityHeaders pins the headers every
+// dashboard response is sent with, so that removing one is a failing test
+// rather than a quiet regression nobody notices in a browser.
+func TestDashboardResponsesCarryTheSecurityHeaders(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+
+	resp := h.do(http.MethodGet, "/api/settings", nil, nil)
+	readBody(t, resp)
+	want := map[string]string{
+		"X-Content-Type-Options":     "nosniff",
+		"X-Frame-Options":            "DENY",
+		"Referrer-Policy":            "same-origin",
+		"Cross-Origin-Opener-Policy": "same-origin",
+	}
+	for name, value := range want {
+		if got := resp.Header.Get(name); got != value {
+			t.Errorf("%s is %q, want %q", name, got, value)
+		}
+	}
+	pp := resp.Header.Get("Permissions-Policy")
+	for _, feature := range []string{"camera=()", "microphone=()", "geolocation=()"} {
+		if !strings.Contains(pp, feature) {
+			t.Errorf("Permissions-Policy %q does not switch off %s", pp, feature)
+		}
+	}
+	csp := resp.Header.Get("Content-Security-Policy")
+	for _, directive := range []string{"script-src 'self'", "frame-ancestors 'none'", "base-uri 'none'"} {
+		if !strings.Contains(csp, directive) {
+			t.Errorf("Content-Security-Policy %q lacks %s", csp, directive)
+		}
+	}
+}

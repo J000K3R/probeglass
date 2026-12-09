@@ -578,6 +578,12 @@ func setSecurityHeaders(w http.ResponseWriter, tileOrigin string) {
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	// The dashboard uses none of these, so no page it serves (and nothing a
+	// stray script could do on one) may ask for them. The clipboard is not on
+	// the list: copying a key or a link is a feature.
+	h.Set("Permissions-Policy",
+		"camera=(), microphone=(), geolocation=(), payment=(), usb=(), "+
+			"serial=(), bluetooth=(), hid=(), midi=(), display-capture=()")
 	// Inline styles are allowed because the dashboard writes bar widths and
 	// colours directly onto elements; scripts stay locked to same-origin files.
 	//

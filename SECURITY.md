@@ -389,6 +389,42 @@ start it with `--user 500:500` (or `user:` in compose) and hand the folder to th
 once, yourself. The daemon then logs that `PUID`, `PGID` and `UMASK` are set but cannot
 take effect, because that is exactly what is happening.
 
+## How the code and the image are checked
+
+- **Every push and pull request:** CodeQL (Go, JavaScript, the workflows),
+  golangci-lint with gosec, the race detector, govulncheck against the Go
+  vulnerability database (code and standard library, only what is reachable),
+  and a Grype scan of the built image that fails on any high or critical
+  finding with a fix. A pull request that adds a module with a known
+  vulnerability is stopped by dependency review.
+- **Every Monday:** the same scans again, since an advisory can appear without
+  a commit, plus a check that no code or secret scanning alert is open and the
+  OpenSSF Scorecard.
+- **Secret scanning with push protection** refuses a push that contains a
+  credential.
+- **Pinned supply chain:** every GitHub Action is pinned to a commit and both
+  base images to a digest; Dependabot moves the pins, waiting a few days after
+  an upstream release unless it is a security fix. Workflows get a read-only
+  token and ask per job for anything more.
+- **`main` cannot be force-pushed or deleted, and release tags cannot be
+  deleted.**
+
+## Verifying an image
+
+Every image, release and `:dev` alike, carries a signed build provenance
+attestation (SLSA) and a software bill of materials. To check that an image was
+built by this repository's workflow, from which commit:
+
+```sh
+gh attestation verify oci://ghcr.io/j000k3r/probeglass:0.7.0 -R J000K3R/probeglass
+```
+
+The SBOM can be read without pulling the image:
+
+```sh
+docker buildx imagetools inspect ghcr.io/j000k3r/probeglass:0.7.0 --format '{{ json .SBOM }}'
+```
+
 ## Scope
 
 In scope:
