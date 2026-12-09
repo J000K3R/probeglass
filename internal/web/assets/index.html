@@ -495,16 +495,25 @@
     <h2 id="catalog-title" data-i18n="catalog.title">Sensor catalogue</h2>
     <button class="icon-btn" type="button" data-close data-i18n-aria="common.close" aria-label="Close">&times;</button>
   </div>
+  <!-- A fresh "New sensor" starts with the three ways in drawn as large cards;
+       once one is chosen the same buttons shrink into tabs, so switching stays
+       one click. The network scan has its own dialog and is opened from here. -->
   <div class="catalog-tabs" role="tablist" data-i18n-aria="catalog.title">
-    <button type="button" class="chip chip-choice" role="tab" data-catalog-tab="templates"
-            aria-selected="true" data-i18n="catalog.templates"></button>
-    <button type="button" class="chip chip-choice" role="tab" data-catalog-tab="sensors"
-            aria-selected="false" data-i18n="catalog.sensors"></button>
-    <!-- The scan is a way into the catalogue rather than a source of templates:
-         it finds the devices first and then offers the checks. Its own tab keeps
-         it beside the other two entrances instead of hiding it behind a filter. -->
-    <button type="button" class="chip chip-choice" role="tab" data-catalog-tab="scan"
-            aria-selected="false" data-i18n="catalog.scan"></button>
+    <button type="button" class="catalog-tab" role="tab" data-catalog-tab="templates" aria-selected="false">
+      <span class="catalog-tab-icon" data-tab-icon="builtin:nas" aria-hidden="true"></span>
+      <span class="catalog-tab-text"><b data-i18n="catalog.templates"></b>
+        <small data-i18n="catalog.templatesHint"></small></span>
+    </button>
+    <button type="button" class="catalog-tab" role="tab" data-catalog-tab="sensors" aria-selected="false">
+      <span class="catalog-tab-icon" data-tab-icon="builtin:plug" aria-hidden="true"></span>
+      <span class="catalog-tab-text"><b data-i18n="catalog.sensors"></b>
+        <small data-i18n="catalog.sensorsHint"></small></span>
+    </button>
+    <button type="button" class="catalog-tab" role="tab" data-catalog-tab="scan" aria-selected="false">
+      <span class="catalog-tab-icon" data-tab-icon="builtin:wifi" aria-hidden="true"></span>
+      <span class="catalog-tab-text"><b data-i18n="catalog.scan"></b>
+        <small data-i18n="catalog.scanHintShort"></small></span>
+    </button>
   </div>
   <div class="sheet-body" id="catalog-body"></div>
   <p id="catalog-error" class="form-error" role="alert"></p>
@@ -535,6 +544,13 @@
       <div id="scan-options"></div>
       <p class="muted small" data-i18n="scan.snmpHint"></p>
     </details>
+    <div class="scan-progress" id="scan-progress" hidden>
+      <div class="scan-progress-track" id="scan-progress-bar" role="progressbar"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="scan.progress" aria-label="Scan progress">
+        <span class="scan-progress-fill" id="scan-progress-fill"></span>
+      </div>
+      <p class="scan-progress-text small"><span id="scan-progress-count"></span><span class="muted" id="scan-progress-eta"></span></p>
+    </div>
     <p class="muted small" id="scan-status" aria-live="polite"></p>
     <p class="form-error" id="scan-error" role="alert"></p>
   </div>

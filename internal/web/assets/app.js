@@ -4563,9 +4563,15 @@ async function openSensorCatalog(form) {
     }
   }
   applyTranslations(dialog);
-  setCatalogTab('templates');
+  for (const slot of dialog.querySelectorAll('[data-tab-icon]')) {
+    if (!slot.firstChild) slot.innerHTML = iconUI.iconMarkup(slot.dataset.tabIcon, { size: 26 }) || '';
+  }
+  dialog.querySelector('[data-catalog-tab="scan"]').hidden = !can('admin') || form !== null;
+  // A fresh "New sensor" asks first which way in; the type field of an open
+  // form goes straight to the templates, as it always has.
+  setCatalogTab(form === null ? null : 'templates');
   if (!dialog.open) dialog.showModal();
-  setTimeout(() => dialog.querySelector('[data-type-query]')?.focus(), 0);
+  setTimeout(() => (dialog.querySelector('[data-type-query]') || dialog.querySelector('[data-catalog-tab]'))?.focus(), 0);
 }
 
 /** closeCatalog puts the window away and forgets which form it belonged to. */
@@ -4581,35 +4587,27 @@ function setCatalogTab(tab) {
   catalogDetail = null;
   catalogChecks = [];
   const dialog = $('#modal-catalog');
+  if (tab === 'scan') {
+    // The scan is a dialog of its own. Closing this one first means it opens
+    // on the dashboard rather than on top of a half-filled form.
+    closeCatalog();
+    openScanDialog();
+    return;
+  }
   for (const button of dialog.querySelectorAll('[data-catalog-tab]')) {
     button.setAttribute('aria-selected', String(button.dataset.catalogTab === tab));
   }
-  $('#catalog-body').innerHTML = tab === 'templates'
-    ? catalogTemplatesMarkup()
-    : (tab === 'scan' ? catalogScanMarkup() : catalogSensorsMarkup());
+  dialog.classList.toggle('is-start', tab === null);
+  $('#catalog-title').textContent = catalogForm === null ? t('sensor.new') : t('catalog.title');
+  dialog.dataset.tab = tab || 'start';
+  $('#catalog-body').innerHTML = tab === null
+    ? `<p class="catalog-start-lead">${esc(t('catalog.startLead'))}</p>`
+    : (tab === 'templates' ? catalogTemplatesMarkup() : catalogSensorsMarkup());
   if (tab === 'templates') renderTemplateGrid();
   const add = $('#catalog-add');
   add.hidden = true;
   add.disabled = true;
   $('#catalog-error').textContent = '';
-}
-
-/**
- * catalogScanMarkup is the third way into a sensor: find the devices first.
- *
- * It is a card and one button rather than the scan form itself because the scan
- * form has its own footer and its own result list; two forms in one dialog would
- * need two footers. The button closes this window and opens that one, so after
- * the scan the person lands on the dashboard with the new sensors.
- */
-function catalogScanMarkup() {
-  return `
-    <div class="catalog-scan">
-      <span class="catalog-scan-icon" aria-hidden="true">${iconUI.iconMarkup('builtin:wifi', { size: 28 }) || ''}</span>
-      <h3>${esc(t('catalog.scanTitle'))}</h3>
-      <p class="muted">${esc(t('catalog.scanHint'))}</p>
-      <button type="button" class="btn btn-primary" data-scan-tab-start>${esc(t('catalog.scanStart'))}</button>
-    </div>`;
 }
 
 /** catalogSensorsMarkup is the old type panel, in the catalog window. */
@@ -4685,7 +4683,6 @@ function catalogFiltersMarkup() {
       </button>
       <button type="button" class="btn btn-small" data-template-sort
               title="${esc(t('catalog.sortAlphabetical'))}">A–Z</button>
-      ${can('admin') ? `<button type="button" class="btn btn-small" data-scan-open>${esc(t('scan.title'))}</button>` : ''}
     </div>
     <div class="catalog-filter-active" id="catalog-filter-active"></div>
     <div class="catalog-filter-panel" id="catalog-filter-panel" hidden>
@@ -4756,19 +4753,22 @@ function filteredTemplates() {
 
 /** templateCardMarkup is one device template in the grid. */
 function templateCardMarkup(template) {
-  const sub = [
+  const name = t(template.name_key);
+  // The maker and product repeat the name for most applications ("AdGuard
+  // Home · AdGuard Home"); a card says each thing once.
+  const sub = [...new Set([
     template.vendor, template.product,
     template.system ? t(`catalog.system.${template.system}`) : '',
-  ].filter(Boolean).join(' · ');
+  ].filter((v) => v && v !== name))];
+  sub.push(t('catalog.checks', { count: template.checks.length }));
   return `
     <button type="button" class="template-card" draggable="true" data-template-id="${esc(template.id)}">
-      <span class="template-icon">${iconUI.iconMarkup(template.icon, { size: 24 })}</span>
+      <span class="template-icon">${iconUI.iconMarkup(template.icon, { size: 26 })}</span>
       <span class="template-text">
-        <strong>${esc(t(template.name_key))}</strong>
-        <small>${esc(sub)}</small>
+        <strong>${esc(name)}</strong>
+        <small>${esc(sub.join(' · '))}</small>
         <span class="template-description">${esc(t(template.description_key))}</span>
       </span>
-      <span class="pill">${esc(t('catalog.checks', { count: template.checks.length }))}</span>
     </button>`;
 }
 
@@ -4835,10 +4835,10 @@ function openTemplateDetail(template) {
   const name = (standalone && catalogDevice.name) || t(template.name_key);
   const deviceTarget = standalone ? catalogDevice.target : '';
   const deviceGroup = standalone ? (catalogDevice.group || catalogDevice.name || name) : name;
-  const meta = [
+  const meta = [...new Set([
     template.system ? t(`catalog.system.${template.system}`) : '',
     ...(template.tags || []).map((tag) => t(`catalog.tag.${tag}`)),
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean))].join(' · ');
   const source = template.source
     ? `<p class="muted small">${esc(t('catalog.source'))}: <a href="${esc(template.source)}"
          target="_blank" rel="noopener noreferrer">${esc(template.source)}</a></p>`
@@ -4871,7 +4871,7 @@ function openTemplateDetail(template) {
         ${source}
       </div>
     </div>
-    <p class="muted small">${esc(t('catalog.templateNote'))}</p>
+    ${hasSNMP ? `<p class="muted small">${esc(t('catalog.templateNote'))}</p>` : ''}
     <div class="grid-2">
       <label class="field"><span>${esc(t('catalog.deviceName'))}</span>
         <input id="catalog-name" type="text" value="${esc(name)}" autocomplete="off"></label>
@@ -4879,8 +4879,8 @@ function openTemplateDetail(template) {
         <input id="catalog-target" type="text" value="${esc(deviceTarget)}" placeholder="192.168.1.2" autocomplete="off" spellcheck="false"></label>
     </div>
     <label class="field"><span>${esc(t('catalog.group'))}</span>
-      <input id="catalog-group" type="text" value="${esc(deviceGroup)}" autocomplete="off"></label>
-    <p class="muted small">${esc(t('catalog.groupHint'))}</p>
+      <input id="catalog-group" type="text" value="${esc(deviceGroup)}" autocomplete="off">
+      <small class="muted">${esc(t('catalog.groupHint'))}</small></label>
     <fieldset class="field catalog-checks" id="catalog-checks">
       <legend id="catalog-checks-legend">${esc(t('catalog.checks', { count: catalogChecks.length }))}</legend>
     </fieldset>
@@ -4889,7 +4889,7 @@ function openTemplateDetail(template) {
     ${snmp}
     <section class="catalog-device-check">
       <button type="button" class="btn" id="catalog-check-device">${esc(t('catalog.checkDevice'))}</button>
-      <p class="muted small" id="catalog-device-status">${esc(t('catalog.deviceHint'))}</p>
+      <p class="muted small" id="catalog-device-status">${esc(t(hasSNMP ? 'catalog.deviceHint' : 'catalog.deviceHintPlain'))}</p>
     </section>`;
   if (hasSNMP) syncConditionalOptions(catalogCredentialFields, $('#catalog-options'));
   renderCatalogChecks();
@@ -5093,14 +5093,6 @@ document.addEventListener('click', (event) => {
     setCatalogTab(tab.dataset.catalogTab);
     return;
   }
-  if (event.target.closest('[data-scan-open]') || event.target.closest('[data-scan-tab-start]')) {
-    // The catalogue is a modal and the scan is another one; closing this one
-    // first means the scan opens on the dashboard rather than on top of a form
-    // somebody has half filled in.
-    closeCatalog();
-    openScanDialog();
-    return;
-  }
   if (event.target.closest('[data-template-sort]')) {
     catalogTemplates = sortTemplates(catalogTemplates, '');
     renderTemplateGrid();
@@ -5270,9 +5262,9 @@ async function runScan() {
   $('#scan-status').textContent = t('scan.wait');
   try {
     const snmp = readOptionValues($('#scan-options'), scanCredentialFields);
-    const data = await api('/api/scan', {
-      method: 'POST', body: { cidr, snmp, deep: $('#scan-deep').checked }, timeout: 120000,
-    });
+    $('#scan-status').textContent = '';
+    showScanProgress(null);
+    const data = await streamScan({ cidr, snmp, deep: $('#scan-deep').checked }, showScanProgress);
     scanHosts = data.hosts || [];
     scanNotes = data.notes || [];
     if (!scanHosts.length) {
@@ -5291,8 +5283,110 @@ async function runScan() {
     $('#scan-error').textContent = err.message;
     $('#scan-status').textContent = '';
   } finally {
+    $('#scan-progress').hidden = true;
     button.disabled = false;
     button.textContent = t('scan.start');
+  }
+}
+
+/**
+ * streamScan runs the scan and hands each progress line to onProgress. The
+ * daemon answers ?stream=1 with one JSON object per line: progress while it
+ * dials, then the result or an error.
+ */
+async function streamScan(body, onProgress) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000);
+  try {
+    let res;
+    try {
+      res = await fetch('/api/scan?stream=1', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (controller.signal.aborted) throw new Error(t('common.timeout'));
+      throw err;
+    }
+    if (!res.ok || !res.body) {
+      let message = `${res.status} ${res.statusText}`;
+      try { message = (await res.json()).error || message; } catch { /* not JSON */ }
+      throw new Error(message);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let result = null;
+    const take = (line) => {
+      if (!line.trim()) return;
+      const msg = JSON.parse(line);
+      if (msg.progress) onProgress(msg.progress);
+      else if (msg.error) throw new Error(msg.error);
+      else result = msg;
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        take(buffer.slice(0, nl));
+        buffer = buffer.slice(nl + 1);
+      }
+    }
+    take(buffer);
+    if (!result) throw new Error(t('scan.broken'));
+    return result;
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error(t('common.timeout'));
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let scanStarted = 0;
+
+/**
+ * showScanProgress draws the bar under the form: how many addresses are done,
+ * how many devices answered, and a guess at the time left from the pace so
+ * far. null starts a new scan.
+ */
+function showScanProgress(p) {
+  const box = $('#scan-progress');
+  const bar = $('#scan-progress-bar');
+  const fill = $('#scan-progress-fill');
+  if (p === null) {
+    scanStarted = performance.now();
+    box.hidden = false;
+    box.classList.remove('is-finishing');
+    fill.style.width = '0%';
+    bar.setAttribute('aria-valuenow', '0');
+    $('#scan-progress-count').textContent = t('scan.progressStart');
+    $('#scan-progress-eta').textContent = '';
+    return;
+  }
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  fill.style.width = `${pct}%`;
+  bar.setAttribute('aria-valuenow', String(pct));
+  if (p.stage === 'identify') {
+    box.classList.add('is-finishing');
+    $('#scan-progress-count').textContent = t('scan.progressIdentify', { found: p.found });
+    $('#scan-progress-eta').textContent = '';
+    return;
+  }
+  $('#scan-progress-count').textContent = t('scan.progressCount', { done: p.done, total: p.total, found: p.found });
+  const elapsed = (performance.now() - scanStarted) / 1000;
+  // The first few addresses say little about the pace: the ones that answer
+  // come back at once, the silent ones only after their timeout.
+  if (p.done >= Math.min(32, p.total) && p.done < p.total && elapsed > 1) {
+    const left = Math.max(1, Math.round((elapsed / p.done) * (p.total - p.done)));
+    $('#scan-progress-eta').textContent = t('scan.progressEta', { time: left < 60 ? `${left} s` : `${Math.ceil(left / 60)} min` });
+  } else {
+    $('#scan-progress-eta').textContent = '';
   }
 }
 
@@ -5312,6 +5406,64 @@ const SCAN_KIND_ICONS = {
   hypervisor: 'builtin:cpu', printer: 'builtin:printer', ups: 'builtin:battery', smarthome: 'builtin:bulb',
   media: 'builtin:monitor', computer: 'builtin:laptop', phone: 'builtin:phone', unknown: 'builtin:help',
 };
+
+/** SCAN_BRANDS are the logos that ship in assets/brands. */
+const SCAN_BRANDS = new Set(['adguard','apc','audiobookshelf','bazarr','emby','esphome','frigate','gitea','grafana','home-assistant','homebridge','immich','influxdb','jellyfin','jellyseerr','kavita','lidarr','mikrotik','mos','mosquitto','navidrome','netdata','nextcloud','nginx-proxy-manager','node-red','octoprint','openmediavault','overseerr','paperless-ngx','pfsense','pi-hole','plex','portainer','prometheus','prowlarr','proxmox','qbittorrent','qnap','radarr','sabnzbd','seerr','shelly','sonarr','syncthing','synology','tasmota','tautulli','traefik','transmission','truenas','ubiquiti','unifi-protect','unifi','unraid','uptime-kuma','vaultwarden','zigbee2mqtt']);
+
+/**
+ * SCAN_BRAND_WORDS maps what a scan reads (a maker from the IEEE list, an
+ * operating system, a page title) to a logo, where the words and the file
+ * name differ. Anything else is tried as a file name itself.
+ */
+const SCAN_BRAND_WORDS = [
+  [/\bdiskstation\b|\bsynology\b/i, 'synology'],
+  [/\bqnap\b/i, 'qnap'],
+  [/\bunifi protect\b/i, 'unifi-protect'],
+  [/\bunifi\b/i, 'unifi'],
+  [/\bubiquiti\b|\bairmax\b|\bedgemax\b|\bedgerouter\b/i, 'ubiquiti'],
+  [/\bmikrotik\b|\brouterboard\b|\brouteros\b/i, 'mikrotik'],
+  [/\bapc\b|american power conversion/i, 'apc'],
+  [/\bproxmox\b/i, 'proxmox'],
+  [/\btruenas\b|\bfreenas\b/i, 'truenas'],
+  [/\bunraid\b/i, 'unraid'],
+  [/\bopenmediavault\b/i, 'openmediavault'],
+  [/\bpfsense\b/i, 'pfsense'],
+  [/\bshelly\b|\ballterco\b/i, 'shelly'],
+  [/\btasmota\b/i, 'tasmota'],
+  [/\besphome\b/i, 'esphome'],
+  [/\bhome ?assistant\b/i, 'home-assistant'],
+  [/\bpi-?hole\b/i, 'pi-hole'],
+  [/\bnginx proxy manager\b/i, 'nginx-proxy-manager'],
+  [/\buptime kuma\b/i, 'uptime-kuma'],
+  [/\bnode-?red\b/i, 'node-red'],
+  [/\bpaperless\b/i, 'paperless-ngx'],
+  [/\bmos\b/i, 'mos'],
+];
+
+/** scanBrand finds a logo for a piece of text, or ''. */
+function scanBrand(text) {
+  if (!text) return '';
+  for (const [re, brand] of SCAN_BRAND_WORDS) if (re.test(text)) return `brand:${brand}`;
+  const slug = String(text).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return SCAN_BRANDS.has(slug) ? `brand:${slug}` : '';
+}
+
+/**
+ * scanHostIcon is the symbol a found device gets: the logo of its system or
+ * maker when one ships, otherwise a drawing of its kind (router, phone, …).
+ */
+function scanHostIcon(host) {
+  for (const text of [host.os, host.model, host.title, host.vendor, host.sys_descr, host.name]) {
+    const brand = scanBrand(text);
+    if (brand) return brand;
+  }
+  return SCAN_KIND_ICONS[host.kind] || SCAN_KIND_ICONS.unknown;
+}
+
+/** scanSuggestionIcon is a new sensor's symbol: its template's, its application's, else its device's. */
+function scanSuggestionIcon(host, s) {
+  return s.icon || scanBrand(s.app) || scanHostIcon(host);
+}
 
 /** SCAN_PORT_NAMES says what a port is for, so a list of numbers reads as services. */
 const SCAN_PORT_NAMES = {
@@ -5393,7 +5545,7 @@ function scanSuggestionVisible(s) {
 /** scanHostMarkup is one found device: what it is, how to recognise it, and its checks. */
 function scanHostMarkup(host, hi) {
   const kind = host.kind || 'unknown';
-  const icon = iconUI.iconMarkup(SCAN_KIND_ICONS[kind] || SCAN_KIND_ICONS.unknown, { size: 22 }) || '';
+  const icon = iconUI.iconMarkup(scanHostIcon(host), { size: 22 }) || '';
   // A server running twenty applications is described by its first few; the
   // port table names the rest.
   const what = [...new Set([host.model, ...scanProducts(host)].filter(Boolean))];
@@ -5558,7 +5710,7 @@ async function applyScan() {
       retries: 1,
       enabled: true,
       group,
-      icon: suggestion.icon || '',
+      icon: scanSuggestionIcon(host, suggestion),
       options: suggestion.options || {},
     };
   });

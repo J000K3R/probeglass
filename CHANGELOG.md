@@ -52,6 +52,22 @@ here and what the release says are the same document.
   (`GET /api/scan/networks`). The second lists the devices with a search, filters
   for device types and kinds of check, a tick per device and a way back to the
   recommendation; what a filter hides is not created.
+- **A progress bar while it scans.** The dialog shows how many addresses are
+  checked, how many devices answered and about how long is left
+  (`POST /api/scan?stream=1` answers with one JSON line per update).
+- **Found devices come with their logo.** A device whose system or maker has a
+  logo in ProbeGlass (UniFi, Synology, Proxmox, MOS, Pi-hole, …) shows it, and
+  the sensors created for it carry it; any other device gets the symbol of its
+  kind: router, printer, phone, NAS and so on.
+
+### Changed
+
+- **New sensor starts by asking what to add:** a template, a single sensor or a
+  network scan, as three cards. Once one is chosen they become tabs. The network
+  scan is offered there only, no longer also as a button beside the template
+  search. The window keeps its height when the tabs change, template cards
+  say each thing once and show two lines of description, and a template without
+  SNMP no longer warns about SNMP OIDs.
 
 ## [0.6.0] - 2026-12-08
 

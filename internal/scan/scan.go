@@ -189,6 +189,22 @@ func uintToIP(v uint32) net.IP {
 //
 // deep dials DeepPorts as well on hosts that look like servers.
 func Scan(ctx context.Context, cidr string, snmpOptions model.Options, deep bool) ([]Host, []string, error) {
+	return ScanWithProgress(ctx, cidr, snmpOptions, deep, nil)
+}
+
+// Progress is how far a scan has got: addresses looked at out of all of them,
+// and how many of those answered. Stage is "hosts" while addresses are being
+// dialled and "identify" for the last pass over the neighbour table.
+type Progress struct {
+	Done  int    `json:"done"`
+	Total int    `json:"total"`
+	Found int    `json:"found"`
+	Stage string `json:"stage"`
+}
+
+// ScanWithProgress is Scan that reports each finished address to progress,
+// which may be nil. It is called from the scan's goroutines, one at a time.
+func ScanWithProgress(ctx context.Context, cidr string, snmpOptions model.Options, deep bool, progress func(Progress)) ([]Host, []string, error) {
 	ips, err := ValidateCIDR(cidr)
 	if err != nil {
 		return nil, nil, err
@@ -204,10 +220,25 @@ func Scan(ctx context.Context, cidr string, snmpOptions model.Options, deep bool
 	alive := make([]bool, len(ips))
 	sem := make(chan struct{}, 32)
 	var wg sync.WaitGroup
+	var progressMu sync.Mutex
+	done, found := 0, 0
+	report := func(answered bool) {
+		if progress == nil {
+			return
+		}
+		progressMu.Lock()
+		defer progressMu.Unlock()
+		done++
+		if answered {
+			found++
+		}
+		progress(Progress{Done: done, Total: len(ips), Found: found, Stage: "hosts"})
+	}
 	for i, ip := range ips {
 		wg.Add(1)
 		go func(index int, address net.IP) {
 			defer wg.Done()
+			defer func() { report(alive[index]) }()
 			select {
 			case sem <- struct{}{}:
 			case <-ctx.Done():
@@ -258,6 +289,9 @@ func Scan(ctx context.Context, cidr string, snmpOptions model.Options, deep bool
 	// the port scan's ARP requests, including the ones that refuse pings and
 	// open no port: a phone is in it even when it is in nobody's port list.
 	arp := arpTable()
+	if progress != nil {
+		progress(Progress{Done: len(ips), Total: len(ips), Found: found, Stage: "identify"})
+	}
 	var late sync.WaitGroup
 	for i, ip := range ips {
 		if alive[i] || arp[ip.String()] == "" {

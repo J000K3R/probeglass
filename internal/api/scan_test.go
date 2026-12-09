@@ -26,3 +26,32 @@ func TestScanRefusesPublicRanges(t *testing.T) {
 		t.Errorf("the scan answer has no hosts: %s", body)
 	}
 }
+
+func TestScanStreamsProgressThenTheResult(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+
+	resp := h.do(http.MethodPost, "/api/scan?stream=1", map[string]any{"cidr": "8.8.8.0/24"}, nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("a public range with stream=1: status = %d, want 400 before any line", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	resp = h.do(http.MethodPost, "/api/scan?stream=1", map[string]any{"cidr": "127.0.0.1/32"}, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("loopback scan: status = %d, body = %s", resp.StatusCode, readBody(t, resp))
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/x-ndjson" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	lines := strings.Split(strings.TrimSpace(readBody(t, resp)), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("want progress lines and a result, got %q", lines)
+	}
+	if !strings.Contains(lines[0], `"progress"`) || !strings.Contains(lines[0], `"total":1`) {
+		t.Errorf("first line is not progress: %s", lines[0])
+	}
+	if last := lines[len(lines)-1]; !strings.Contains(last, `"hosts"`) {
+		t.Errorf("last line is not the result: %s", last)
+	}
+}

@@ -1877,27 +1877,71 @@ button.widget-pick-label {
 /* The sensor catalogue: the type field's window. The tabs are buttons rather
    than radios, so the selected one needs the accent the chip group gets from its
    checked input. */
-#modal-catalog { width: min(980px, calc(100vw - 32px)); overflow-y: auto; }
+/* The window keeps one height while its tabs change, so the footer does not
+   jump; only the body scrolls. The start screen is as tall as its cards. */
+#modal-catalog {
+  width: min(980px, calc(100vw - 32px));
+  height: min(820px, calc(100dvh - 48px));
+  display: none; flex-direction: column; overflow: hidden;
+}
+#modal-catalog[open] { display: flex; }
+#modal-catalog.is-start { height: fit-content; }
+#modal-catalog > .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
 .catalog-tabs {
   display: flex;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4) 0;
+  gap: var(--sp-1);
+  margin: var(--sp-3) var(--sp-4) 0;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  align-self: flex-start;
 }
-.catalog-tabs .chip-choice[aria-selected='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+.catalog-tab {
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  padding: 6px 14px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--text-dim); font: inherit; cursor: pointer;
 }
-/* The scan is the third entrance to a sensor. It is a card rather than a form:
-   the form itself lives in its own dialog, with its own footer and results. */
-.catalog-scan {
-  display: grid; gap: var(--sp-3); justify-items: start;
-  padding: var(--sp-4); border: 1px solid var(--border);
-  border-radius: var(--radius); background: var(--surface-2);
+.catalog-tab:hover { color: var(--text); }
+.catalog-tab[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); }
+.catalog-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.catalog-tab-icon { display: inline-flex; }
+.catalog-tab-icon .icon { width: 16px !important; height: 16px !important; }
+.catalog-tab-text { display: grid; text-align: left; }
+.catalog-tab-text b { font-weight: 600; }
+.catalog-tab-text small { display: none; }
+
+/* The start screen: the same three buttons as large cards. */
+#modal-catalog.is-start .catalog-tabs {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-3); margin: 0 var(--sp-4) var(--sp-4); padding: 0;
+  background: none; border-radius: 0; align-self: stretch; order: 2;
 }
-.catalog-scan h3 { margin: 0; font-size: var(--text-2); }
-.catalog-scan p { margin: 0; max-width: 60ch; }
-.catalog-scan-icon { color: var(--accent); }
+#modal-catalog.is-start .catalog-tab {
+  display: grid; justify-items: start; align-content: start; gap: var(--sp-3);
+  padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-2); color: var(--text);
+  transition: border-color .15s ease, transform .15s ease;
+}
+#modal-catalog.is-start .catalog-tab:hover,
+#modal-catalog.is-start .catalog-tab:focus-visible { border-color: var(--accent); transform: translateY(-1px); }
+#modal-catalog.is-start .catalog-tab-icon {
+  width: 48px; height: 48px; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm); color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+#modal-catalog.is-start .catalog-tab-icon .icon { width: 26px !important; height: 26px !important; }
+#modal-catalog.is-start .catalog-tab-text { gap: 4px; }
+#modal-catalog.is-start .catalog-tab-text b { font-size: var(--text-2); }
+#modal-catalog.is-start .catalog-tab-text small { display: block; color: var(--text-dim); line-height: 1.45; }
+#modal-catalog.is-start > .sheet-body { order: 1; flex: 0 0 auto; padding-bottom: var(--sp-3); }
+#modal-catalog.is-start > .form-error { order: 3; }
+#modal-catalog.is-start > .sheet-foot { order: 4; }
+.catalog-start-lead { margin: 0; font-size: var(--text-2); }
+@media (prefers-reduced-motion: reduce) {
+  #modal-catalog.is-start .catalog-tab { transition: none; }
+  #modal-catalog.is-start .catalog-tab:hover { transform: none; }
+}
 
 .catalog-filters { display: grid; gap: var(--sp-2); }
 .catalog-filter-bar { display: flex; gap: var(--sp-2); align-items: center; }
@@ -1945,17 +1989,10 @@ button.widget-pick-label {
 }
 .template-meta { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
 .template-meta .pill { font-size: var(--text-4); }
-.catalog-device-check {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-1);
-  margin-top: var(--sp-2);
-}
 .template-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--gap);
+  gap: var(--sp-3);
 }
 .template-card {
   display: flex;
@@ -1993,12 +2030,29 @@ button.widget-pick-label {
 }
 .template-text { display: grid; gap: 3px; min-width: 0; }
 .template-text strong { font-size: var(--text-2); overflow-wrap: anywhere; }
-.template-description { color: var(--text-dim); font-size: var(--text-4); line-height: 1.35; }
+.template-text small { color: var(--text-faint); }
+/* Two lines of description: enough to tell the cards apart, and the grid's
+   rows line up. The whole text is in the detail view. */
+.template-description {
+  color: var(--text-dim); font-size: var(--text-4); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .template-detail-head { display: flex; gap: var(--sp-3); align-items: flex-start; }
 .template-detail-head .template-icon { width: 52px; height: 52px; border-radius: 14px; }
 .template-detail-head h3 { margin: 0 0 var(--sp-1); }
 .catalog-back { justify-self: start; }
 .catalog-checks { display: grid; gap: var(--sp-2); }
+fieldset.catalog-checks {
+  margin: 0; padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-2);
+}
+fieldset.catalog-checks > legend { padding: 0 var(--sp-1); font-weight: 600; }
+.catalog-device-check {
+  display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center;
+  padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--border-strong); border-radius: var(--radius);
+}
+.catalog-device-check p { margin: 0; flex: 1 1 260px; }
 .catalog-check { display: flex; gap: var(--sp-2); align-items: center; }
 .catalog-check small { margin-left: auto; }
 .catalog-credentials { display: grid; gap: var(--gap); }
@@ -2134,7 +2188,7 @@ button.widget-pick-label {
   margin: 0;
   font-size: var(--text-4);
 }
-.scan-facts dt { color: var(--muted); }
+.scan-facts dt { color: var(--text-dim); }
 .scan-facts dd { margin: 0; overflow-wrap: anywhere; }
 .scan-services { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .scan-services .pill { font-size: var(--text-4); }
@@ -2176,7 +2230,7 @@ button.widget-pick-label {
 .scan-host-all { margin-left: auto; display: flex; gap: var(--sp-1); align-items: center; white-space: nowrap; cursor: pointer; }
 .scan-ports > summary { cursor: pointer; color: var(--text-dim); }
 .scan-port-table { width: 100%; margin-top: var(--sp-2); border-collapse: collapse; font-size: var(--text-4); }
-.scan-port-table th { text-align: left; color: var(--muted); font-weight: 500; }
+.scan-port-table th { text-align: left; color: var(--text-dim); font-weight: 500; }
 .scan-port-table th, .scan-port-table td { padding: 2px var(--sp-3) 2px 0; border-bottom: 1px solid var(--border); }
 .scan-port-table td:first-child { font-variant-numeric: tabular-nums; }
 .scan-foot { align-items: end; }
@@ -4192,3 +4246,37 @@ a.btn { text-decoration: none; }
 .containers-table td { vertical-align: middle; }
 .containers-table .mono { font-family: var(--mono); }
 .results-table tr.row-warn { background: color-mix(in srgb, var(--warn) 7%, transparent); }
+
+/* The scan's progress: a bar that fills as addresses are checked, then
+   shimmers while the devices found are being identified. */
+.scan-progress { display: grid; gap: var(--sp-1); margin-top: var(--sp-2); }
+.scan-progress-track {
+  height: 8px; border-radius: 999px; overflow: hidden;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.scan-progress-fill {
+  display: block; height: 100%; width: 0; border-radius: inherit;
+  background: var(--accent); transition: width .3s ease;
+}
+.scan-progress.is-finishing .scan-progress-fill {
+  background-image: linear-gradient(90deg, transparent 0, color-mix(in srgb, white 35%, transparent) 50%, transparent 100%);
+  background-size: 40% 100%; background-repeat: no-repeat;
+  background-color: var(--accent);
+  animation: scan-shimmer 1.2s linear infinite;
+}
+.scan-progress-text { margin: 0; font-variant-numeric: tabular-nums; }
+@keyframes scan-shimmer { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .scan-progress-fill { transition: none; }
+  .scan-progress.is-finishing .scan-progress-fill { animation: none; }
+}
+
+/* On a phone the three tabs share the width and drop their symbols. */
+@media (max-width: 600px) {
+  #modal-catalog:not(.is-start) .catalog-tabs { align-self: stretch; margin-inline: var(--sp-3); }
+  #modal-catalog:not(.is-start) .catalog-tab {
+    flex: 1 1 0; justify-content: center; padding: 6px 8px; font-size: var(--text-4);
+  }
+  #modal-catalog:not(.is-start) .catalog-tab-icon { display: none; }
+  #modal-catalog:not(.is-start) .catalog-tab-text { text-align: center; }
+}

@@ -33,6 +33,8 @@ func TestASensorTemplateCreatesItsTickedChecks(t *testing.T) {
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-catalog-tab="templates"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
+			// A fresh "New sensor" starts on the three ways in.
+			chromedp.Click(`#modal-catalog [data-catalog-tab="templates"]`),
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-template-id="qnap"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
@@ -120,6 +122,8 @@ func TestTheTemplateCatalogueCanBeFiltered(t *testing.T) {
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-catalog-tab="templates"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
+			// A fresh "New sensor" starts on the three ways in.
+			chromedp.Click(`#modal-catalog [data-catalog-tab="templates"]`),
 			chromedp.Poll[chromedp.Void](
 				`document.querySelectorAll('#template-grid .template-card').length >= 10`,
 				chromedp.WithPollingTimeout(15*time.Second)),
@@ -205,6 +209,8 @@ func TestAnApplicationTemplateCreatesHTTPChecks(t *testing.T) {
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-catalog-tab="templates"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
+			// A fresh "New sensor" starts on the three ways in.
+			chromedp.Click(`#modal-catalog [data-catalog-tab="templates"]`),
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-template-id="mos"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
@@ -319,6 +325,7 @@ func TestMOSDiscoveryOffersThePartsOfTheNAS(t *testing.T) {
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Click(`#new-sensor`),
+			chromedp.Click(`#modal-catalog [data-catalog-tab="templates"]`),
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-template-id="mos"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
@@ -394,6 +401,7 @@ func TestTemplateOrderCanBeDraggedAndReset(t *testing.T) {
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Click(`#new-sensor`),
+			chromedp.Click(`#modal-catalog [data-catalog-tab="templates"]`),
 			chromedp.Poll[chromedp.Void](
 				`document.querySelectorAll('#template-grid .template-card').length >= 10`,
 				chromedp.WithPollingTimeout(15*time.Second)),
@@ -463,11 +471,12 @@ func TestNetworkScanDialogRefusesPublicRanges(t *testing.T) {
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-catalog-tab="templates"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
-			// The scan is one of the three entrances to a sensor, not a button
-			// hidden in the template filters.
+			// The scan is one of the three ways in on the start screen, and the
+			// only place it is offered: it opens its own dialog at once.
+			chromedp.Poll[chromedp.Void](
+				`document.querySelector('#modal-catalog').classList.contains('is-start') && !document.querySelector('[data-scan-open]')`,
+				chromedp.WithPollingTimeout(5*time.Second)),
 			chromedp.Click(`#modal-catalog [data-catalog-tab="scan"]`),
-			chromedp.WaitVisible(`#modal-catalog [data-scan-tab-start]`),
-			chromedp.Click(`#modal-catalog [data-scan-tab-start]`),
 			chromedp.WaitNotPresent(`#modal-catalog[open]`),
 			chromedp.WaitVisible(`#modal-scan[open]`),
 			chromedp.SetValue(`#scan-cidr`, "8.8.8.0/24"),
@@ -501,6 +510,7 @@ func TestTheCatalogueHasSeerrAndNotItsPredecessors(t *testing.T) {
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Click(`#new-sensor`),
+			chromedp.Click(`#modal-catalog [data-catalog-tab="templates"]`),
 			chromedp.Poll[chromedp.Void](
 				`!!document.querySelector('#modal-catalog [data-template-id="seerr"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
