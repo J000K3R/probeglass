@@ -11,7 +11,8 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | A network scan that says what each device is, sorts out what is worth watching, and names the application behind every port |
+| [Unreleased] | — | Nothing yet |
+| [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
 | [0.5.0] | 2026-12-08 | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
 | [0.4.0] | 2026-12-07 | The big redesign: a dashboard that says what is wrong in a sentence, every sensor a lamp in a rack, settings with an overview and visual pickers, and eight themes |
@@ -23,6 +24,8 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-11
 
 ### Added
 
@@ -1971,7 +1974,8 @@ it lands with, and every change made on the way to the tag.
 - The session cookie is `HttpOnly` and `SameSite=Strict` and deliberately omits
   `Secure`, because homelab installs commonly serve plain HTTP on the LAN.
 
-[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/j000k3r/probeglass/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/j000k3r/probeglass/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/j000k3r/probeglass/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/j000k3r/probeglass/compare/v0.3.0...v0.4.0

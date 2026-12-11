@@ -257,7 +257,16 @@ promises; the ordering is what the design already supports cheaply.
 - [x] **A smarter network scan**: names, HTTPS detection, the applications' own
   checks.
 
-## Next — 0.7.0
+## Done — 0.7.0, knows your network, guards itself
+
+- [x] **A network scan that says what each device is**, sorts out what is worth
+  watching and names the application behind every port.
+- [x] **Encrypted backups**, an **audit log** and a **security check** under
+  Settings → Security.
+- [x] **A hardened container**: root dropped after the start, capabilities
+  masked, pinned supply chain, more scanners and fuzzing in CI.
+
+## Next — 0.8.0
 
 - [ ] **A MOS sensor.** Array, disks, temperatures and SMART from the MOS API,
   with charts like the UPS.
