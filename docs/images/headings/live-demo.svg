@@ -10,10 +10,12 @@
   <text class="t" x="36" y="50" font-size="18" font-weight="500" fill="#3ddc97">● Try it in your browser</text>
   <text class="t" x="35" y="94" font-size="44" font-weight="740" fill="#eaf0f8" letter-spacing="-1.2">Live demo</text>
   <text class="t" x="36" y="124" font-size="18" font-weight="420" fill="#9eabc0">The real dashboard, no install</text>
-  <g transform="translate(372 26)">
-    <rect width="196" height="98" rx="18" fill="#ffffff" fill-opacity=".05" stroke="#a0b2d2" stroke-opacity=".22"/>
-    <rect x="22" y="24" width="18" height="18" rx="5" fill="#3ddc97"/><rect x="48" y="24" width="18" height="18" rx="5" fill="#3ddc97"/><rect x="74" y="24" width="18" height="18" rx="5" fill="#ff6b6b"/><rect x="100" y="24" width="18" height="18" rx="5" fill="#3ddc97"/><rect x="126" y="24" width="18" height="18" rx="5" fill="#ffb547"/><rect x="152" y="24" width="18" height="18" rx="5" fill="#3ddc97"/>
-    <path d="M22 78 L44 70 L62 74 L80 58 L98 66 L116 52 L134 60 L152 46 L174 54" fill="none" stroke="#8fb4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="174" cy="54" r="5" fill="#8fb4ff"/>
+  <g transform="translate(340 22)">
+    <rect width="228" height="106" rx="20" fill="#ffffff" fill-opacity=".05" stroke="#a0b2d2" stroke-opacity=".22"/>
+    <rect x="40" y="25" width="18" height="18" rx="5" fill="#3ddc97"/><rect x="66" y="25" width="18" height="18" rx="5" fill="#3ddc97"/><rect x="92" y="25" width="18" height="18" rx="5" fill="#ff6b6b"/><rect x="118" y="25" width="18" height="18" rx="5" fill="#3ddc97"/><rect x="144" y="25" width="18" height="18" rx="5" fill="#ffb547"/><rect x="170" y="25" width="18" height="18" rx="5" fill="#3ddc97"/>
+    <g transform="translate(18 1)">
+      <path d="M22 78 L44 70 L62 74 L80 58 L98 66 L116 52 L134 60 L152 46 L174 54" fill="none" stroke="#8fb4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="174" cy="54" r="5" fill="#8fb4ff"/>
+    </g>
   </g>
 </svg>

@@ -28,23 +28,28 @@ def card(slug, label, kicker, title, sub, col, art):
 '''
     open(os.path.join(out, slug + '.svg'), 'w').write(svg)
 
-# Live demo: a small glass panel with a rack of lamps and a latency curve.
-lamps = ''.join(f'<rect x="{22+i*26}" y="24" width="18" height="18" rx="5" fill="{c}"/>' for i, c in enumerate(['#3ddc97','#3ddc97','#ff6b6b','#3ddc97','#ffb547','#3ddc97']))
-demo_art = f'''<g transform="translate(372 26)">
-    <rect width="196" height="98" rx="18" fill="#ffffff" fill-opacity=".05" stroke="#a0b2d2" stroke-opacity=".22"/>
+# Live demo: a small glass panel with a rack of lamps and a latency curve. The panel has the
+# same size and place as the MOS Hub one (228x106 at 340,22), its content centred in it.
+lamps = ''.join(f'<rect x="{40+i*26}" y="25" width="18" height="18" rx="5" fill="{c}"/>' for i, c in enumerate(['#3ddc97','#3ddc97','#ff6b6b','#3ddc97','#ffb547','#3ddc97']))
+demo_art = f'''<g transform="translate(340 22)">
+    <rect width="228" height="106" rx="20" fill="#ffffff" fill-opacity=".05" stroke="#a0b2d2" stroke-opacity=".22"/>
     {lamps}
-    <path d="M22 78 L44 70 L62 74 L80 58 L98 66 L116 52 L134 60 L152 46 L174 54" fill="none" stroke="#8fb4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="174" cy="54" r="5" fill="#8fb4ff"/>
+    <g transform="translate(18 1)">
+      <path d="M22 78 L44 70 L62 74 L80 58 L98 66 L116 52 L134 60 L152 46 L174 54" fill="none" stroke="#8fb4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="174" cy="54" r="5" fill="#8fb4ff"/>
+    </g>
   </g>'''
 card('live-demo', 'Open the live demo', '● Try it in your browser', 'Live demo', 'The real dashboard, no install', '#3ddc97', demo_art)
 
-# MOS Hub: the hub cube beside the ProbeGlass gauge.
-hub_art = '''<g transform="translate(400 22)">
-    <rect width="168" height="106" rx="20" fill="#ffffff" fill-opacity=".05" stroke="#a0b2d2" stroke-opacity=".22"/>
-    <g transform="translate(22 25) scale(2.5)" fill="none" stroke="#8fb4ff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M11 1.5 20 6.5v9L11 20.5 2 15.5v-9Z"/><path d="M2 6.5 11 11.5l9-5M11 11.5v9"/>
-    </g>
-    <g transform="translate(104 34) scale(1.5)" fill="none" stroke-width="3.6" stroke-linecap="round">
+# MOS Hub: the original MOS logo (white, from mos-official.net) beside the ProbeGlass gauge.
+mos = base64.b64encode(open(os.path.join(repo, 'docs/images/brand/mos-white.png'), 'rb').read()).decode()
+# Both marks are 44 high so they read as equals: the logo (521x236) is 97 wide; the gauge's
+# visible strokes span 23x20.5 units, so scale 2.146 makes it 44 high and 49 wide. The pair
+# (97 + 20 gap + 49) sits centred in the 228-wide panel.
+hub_art = f'''<g transform="translate(340 22)">
+    <rect width="228" height="106" rx="20" fill="#ffffff" fill-opacity=".05" stroke="#a0b2d2" stroke-opacity=".22"/>
+    <image x="30.8" y="31" width="97" height="44" href="data:image/png;base64,{mos}"/>
+    <g transform="translate(138.1 22.8) scale(2.146)" fill="none" stroke-width="3.6" stroke-linecap="round">
       <path d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" stroke="#8fb4ff" opacity=".35"/>
       <path d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" stroke="#8fb4ff" opacity=".65"/>
       <path d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5" stroke="#8fb4ff"/>
