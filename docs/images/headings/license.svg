@@ -14,7 +14,7 @@
   <rect x=".5" y=".5" width="1279" height="131" rx="23.5" fill="none" stroke="#a0b2d2" stroke-opacity=".16"/>
   <g transform="translate(32 30)">
     <rect width="72" height="72" rx="20" fill="#9eabc0" fill-opacity=".14" stroke="#9eabc0" stroke-opacity=".35"/>
-    <g transform="translate(-6 -6)"><g transform="translate(30 30) scale(1.5)" fill="none" stroke="#9eabc0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0ZM19 7l-3 7a3.5 3.5 0 0 0 6 0Z"/></g></g>
+    <g transform="translate(18 18) scale(1.5)" fill="none" stroke="#9eabc0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0ZM19 7l-3 7a3.5 3.5 0 0 0 6 0Z"/></g>
   </g>
   <text class="t" x="130" y="72" font-size="46" font-weight="720" fill="#eaf0f8" letter-spacing="-1.2">License</text>
   <text class="t" x="131" y="104" font-size="21" font-weight="420" fill="#9eabc0">MIT, with no tier above it</text>

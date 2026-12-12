@@ -29,7 +29,7 @@ ICONS = {
   'scale': '<path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0ZM19 7l-3 7a3.5 3.5 0 0 0 6 0Z"/>',
   'question': '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.6M12 17h.01"/>',
 }
-GAUGE = ('<g fill="none" stroke-width="3.6" stroke-linecap="round" transform="translate(-2 -1) scale(1.2)">'
+GAUGE = ('<g fill="none" stroke-width="3.6" stroke-linecap="round" transform="scale(1.2)">'
   '<path d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" stroke="{c}" opacity=".35"/>'
   '<path d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" stroke="{c}" opacity=".65"/>'
   '<path d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5" stroke="{c}"/>'
@@ -55,9 +55,11 @@ LAMP = {'o': '#3ddc97', 'w': '#ffb547', 'x': '#ff6b6b', 'p': '#7d8899'}
 W, H = 1280, 132
 for slug, title, sub, icon, col, lamps in SECTIONS:
     if icon == 'gauge':
-        glyph = f'<g transform="translate(30 30)">{GAUGE.format(c=col)}</g>'
+        # The gauge's centre is (16, 14) in its own 32-unit box; put it at the tile's centre (36, 36).
+        glyph = f'<g transform="translate(16.8 19.2)">{GAUGE.format(c=col)}</g>'
     else:
-        glyph = (f'<g transform="translate(30 30) scale(1.5)" fill="none" stroke="{col}" stroke-width="1.8" '
+        # A 24-unit icon at 1.5x is 36 wide; (72 - 36) / 2 = 18 centres it in the 72-unit tile.
+        glyph = (f'<g transform="translate(18 18) scale(1.5)" fill="none" stroke="{col}" stroke-width="1.8" '
                  f'stroke-linecap="round" stroke-linejoin="round">{ICONS[icon]}</g>')
     n = len(lamps)
     lx0 = W - 48 - n * 30
@@ -82,7 +84,7 @@ for slug, title, sub, icon, col, lamps in SECTIONS:
   <rect x=".5" y=".5" width="{W-1}" height="{H-1}" rx="23.5" fill="none" stroke="#a0b2d2" stroke-opacity=".16"/>
   <g transform="translate(32 30)">
     <rect width="72" height="72" rx="20" fill="{col}" fill-opacity=".14" stroke="{col}" stroke-opacity=".35"/>
-    <g transform="translate(-6 -6)">{glyph}</g>
+    {glyph}
   </g>
   <text class="t" x="130" y="72" font-size="46" font-weight="720" fill="#eaf0f8" letter-spacing="-1.2">{t}</text>
   <text class="t" x="131" y="104" font-size="21" font-weight="420" fill="#9eabc0">{s}</text>

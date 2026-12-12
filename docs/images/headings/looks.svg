@@ -14,7 +14,7 @@
   <rect x=".5" y=".5" width="1279" height="131" rx="23.5" fill="none" stroke="#a0b2d2" stroke-opacity=".16"/>
   <g transform="translate(32 30)">
     <rect width="72" height="72" rx="20" fill="#8fb4ff" fill-opacity=".14" stroke="#8fb4ff" stroke-opacity=".35"/>
-    <g transform="translate(-6 -6)"><g transform="translate(30 30) scale(1.5)" fill="none" stroke="#8fb4ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.4-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></g></g>
+    <g transform="translate(18 18) scale(1.5)" fill="none" stroke="#8fb4ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.4-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></g>
   </g>
   <text class="t" x="130" y="72" font-size="46" font-weight="720" fill="#eaf0f8" letter-spacing="-1.2">What it looks like</text>
   <text class="t" x="131" y="104" font-size="21" font-weight="420" fill="#9eabc0">The real dashboard, filled with demo data</text>

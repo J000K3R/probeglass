@@ -14,7 +14,7 @@
   <rect x=".5" y=".5" width="1279" height="131" rx="23.5" fill="none" stroke="#a0b2d2" stroke-opacity=".16"/>
   <g transform="translate(32 30)">
     <rect width="72" height="72" rx="20" fill="#3ddc97" fill-opacity=".14" stroke="#3ddc97" stroke-opacity=".35"/>
-    <g transform="translate(-6 -6)"><g transform="translate(30 30) scale(1.5)" fill="none" stroke="#3ddc97" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></g></g>
+    <g transform="translate(18 18) scale(1.5)" fill="none" stroke="#3ddc97" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></g>
   </g>
   <text class="t" x="130" y="72" font-size="46" font-weight="720" fill="#eaf0f8" letter-spacing="-1.2">Sensors</text>
   <text class="t" x="131" y="104" font-size="21" font-weight="420" fill="#9eabc0">What it can check, and how it decides up or down</text>

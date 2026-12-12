@@ -14,7 +14,7 @@
   <rect x=".5" y=".5" width="1279" height="131" rx="23.5" fill="none" stroke="#a0b2d2" stroke-opacity=".16"/>
   <g transform="translate(32 30)">
     <rect width="72" height="72" rx="20" fill="#ff8f7a" fill-opacity=".14" stroke="#ff8f7a" stroke-opacity=".35"/>
-    <g transform="translate(-6 -6)"><g transform="translate(30 30) scale(1.5)" fill="none" stroke="#ff8f7a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/></g></g>
+    <g transform="translate(18 18) scale(1.5)" fill="none" stroke="#ff8f7a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/></g>
   </g>
   <text class="t" x="130" y="72" font-size="46" font-weight="720" fill="#eaf0f8" letter-spacing="-1.2">Security</text>
   <text class="t" x="131" y="104" font-size="21" font-weight="420" fill="#9eabc0">Hardened by default, and it checks itself</text>

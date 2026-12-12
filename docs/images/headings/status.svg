@@ -14,7 +14,7 @@
   <rect x=".5" y=".5" width="1279" height="131" rx="23.5" fill="none" stroke="#a0b2d2" stroke-opacity=".16"/>
   <g transform="translate(32 30)">
     <rect width="72" height="72" rx="20" fill="#8fb4ff" fill-opacity=".14" stroke="#8fb4ff" stroke-opacity=".35"/>
-    <g transform="translate(-6 -6)"><g transform="translate(30 30)"><g fill="none" stroke-width="3.6" stroke-linecap="round" transform="translate(-2 -1) scale(1.2)"><path d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" stroke="#8fb4ff" opacity=".35"/><path d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" stroke="#8fb4ff" opacity=".65"/><path d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5" stroke="#8fb4ff"/><path d="M16 19.5 21.2 12.4" stroke="#eaf0f8" stroke-width="3"/><circle cx="16" cy="19.5" r="3.1" fill="#3ddc97" stroke="none"/></g></g></g>
+    <g transform="translate(16.8 19.2)"><g fill="none" stroke-width="3.6" stroke-linecap="round" transform="scale(1.2)"><path d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" stroke="#8fb4ff" opacity=".35"/><path d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" stroke="#8fb4ff" opacity=".65"/><path d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5" stroke="#8fb4ff"/><path d="M16 19.5 21.2 12.4" stroke="#eaf0f8" stroke-width="3"/><circle cx="16" cy="19.5" r="3.1" fill="#3ddc97" stroke="none"/></g></g>
   </g>
   <text class="t" x="130" y="72" font-size="46" font-weight="720" fill="#eaf0f8" letter-spacing="-1.2">Status</text>
   <text class="t" x="131" y="104" font-size="21" font-weight="420" fill="#9eabc0">Where it stands and where it is going</text>
