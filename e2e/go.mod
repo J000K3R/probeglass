@@ -20,8 +20,8 @@ go 1.27.1
 replace github.com/j000k3r/probeglass => ../
 
 require (
-	github.com/chromedp/cdproto v0.160.13
-	github.com/chromedp/chromedp v0.24.2
+	github.com/chromedp/cdproto v0.161.2
+	github.com/chromedp/chromedp v0.24.3
 	github.com/j000k3r/probeglass v0.0.0-00010101000000-000000000000
 )
 
