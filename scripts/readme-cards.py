@@ -2,8 +2,9 @@
 """The live demo and MOS Hub cards for the README, the website and the docs.
 
 Usage: python3 scripts/readme-cards.py . docs/images/headings
-Copy live-demo.svg and mos-hub-card.svg to probeglass-website/site/img and
-probeglass-docs/static/img after a change, so all three stay the same.
+Copy live-demo.svg and mos-hub-card.svg to probeglass-website/site/img,
+probeglass-homeassistant/docs/images/headings and
+probeglass-docs/static/img after a change, so all four stay the same.
 """
 import base64, os, sys
 repo, out = sys.argv[1], sys.argv[2]

@@ -17,7 +17,8 @@
   <a href="https://j000k3r.github.io/probeglass-website/"><b>Website</b></a> ·
   <a href="https://j000k3r.github.io/probeglass-website/demo.html"><b>Live demo</b></a> ·
   <a href="https://j000k3r.github.io/probeglass-docs/"><b>Documentation</b></a> ·
-  <a href="https://mos-official.net/de/apps.html?search=probeglass"><b>MOS Hub</b></a>
+  <a href="https://mos-official.net/de/apps.html?search=probeglass"><b>MOS Hub</b></a> ·
+  <a href="https://github.com/J000K3R/probeglass-homeassistant"><b>Home Assistant</b></a>
 </p>
 
 **ProbeGlass** watches your servers, services and network, and tells you the
@@ -63,6 +64,8 @@ Five views of the same sensors — **cards, list, tree, wall and map** — and
 - **A public status page** for the people who use your homelab.
 - **Accounts** with viewer, operator and admin roles, optional two-factor sign-in
   and read-only API keys.
+- **Home Assistant**: every sensor as an entity, through the
+  [ProbeGlass integration](https://github.com/J000K3R/probeglass-homeassistant) in HACS.
 - **Backups** on a schedule, optionally encrypted, restored in one step.
 - **English and German**, a simple and an advanced interface, and search across
   everything.
@@ -149,7 +152,7 @@ is exact, `0.7` follows patch releases, `latest` the newest release. More in
 | **Getting started** | [Install](https://j000k3r.github.io/probeglass-docs/getting-started/install) · [First sensor](https://j000k3r.github.io/probeglass-docs/getting-started/first-sensor) · [Demo data](https://j000k3r.github.io/probeglass-docs/getting-started/demo-data) |
 | **Concepts** | [Sensors](https://j000k3r.github.io/probeglass-docs/concepts/sensors) · [Alerts](https://j000k3r.github.io/probeglass-docs/concepts/alerts) · [History](https://j000k3r.github.io/probeglass-docs/concepts/history) · [Security](https://j000k3r.github.io/probeglass-docs/concepts/security) |
 | **Configuration** | [Overview](https://j000k3r.github.io/probeglass-docs/configuration/) · [YAML file](https://j000k3r.github.io/probeglass-docs/configuration/file) · [Environment](https://j000k3r.github.io/probeglass-docs/configuration/environment) |
-| **Operations** | [Backup](https://j000k3r.github.io/probeglass-docs/operations/backup) · [Upgrading](https://j000k3r.github.io/probeglass-docs/operations/upgrading) · [Reverse proxy](https://j000k3r.github.io/probeglass-docs/operations/reverse-proxy) · [Network scan](https://j000k3r.github.io/probeglass-docs/operations/network-scan) · [Troubleshooting](https://j000k3r.github.io/probeglass-docs/operations/troubleshooting) |
+| **Operations** | [Backup](https://j000k3r.github.io/probeglass-docs/operations/backup) · [Upgrading](https://j000k3r.github.io/probeglass-docs/operations/upgrading) · [Reverse proxy](https://j000k3r.github.io/probeglass-docs/operations/reverse-proxy) · [Network scan](https://j000k3r.github.io/probeglass-docs/operations/network-scan) · [Home Assistant](https://j000k3r.github.io/probeglass-docs/operations/home-assistant) · [Troubleshooting](https://j000k3r.github.io/probeglass-docs/operations/troubleshooting) |
 | **Reference** | [HTTP API](https://j000k3r.github.io/probeglass-docs/reference/api) · [CLI](https://j000k3r.github.io/probeglass-docs/reference/cli) · [FAQ](https://j000k3r.github.io/probeglass-docs/reference/faq) |
 
 <a name="security"></a>

@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Generate the README section headings in the dashboard's look.
 
-Usage: python3 scripts/readme-headings.py . docs/images/headings
-The font is embedded, so the headings look the same on GitHub for everyone.
+Usage: python3 scripts/readme-headings.py . docs/images/headings [set]
+The set is "probeglass" (default) or "homeassistant", for the README of
+J000K3R/probeglass-homeassistant: every ProbeGlass repo draws its headings here,
+so they all look alike. The font is embedded, so the headings look the same on
+GitHub for everyone.
 """
 import base64, os, sys, html
 
 repo = sys.argv[1]
 out = sys.argv[2]
+which = sys.argv[3] if len(sys.argv) > 3 else 'probeglass'
 os.makedirs(out, exist_ok=True)
 font = base64.b64encode(open(os.path.join(repo, 'internal/web/assets/fonts/bricolage-grotesque.woff2'), 'rb').read()).decode()
 
@@ -37,7 +41,7 @@ GAUGE = ('<g fill="none" stroke-width="3.6" stroke-linecap="round" transform="sc
   '<circle cx="16" cy="19.5" r="3.1" fill="#3ddc97" stroke="none"/></g>')
 
 # slug, title, subline, icon, colour, lamps (ok/warn/down/paused per lamp)
-SECTIONS = [
+SETS = {'probeglass': [
   ('looks', 'What it looks like', 'The real dashboard, filled with demo data', 'look', '#8fb4ff', 'ooooo'),
   ('features', 'What it does', 'Everything ships in the one image', 'widgets', '#5cc8ff', 'oooooo'),
   ('sensors', 'Sensors', 'What it can check, and how it decides up or down', 'monitor', '#3ddc97', 'oooxo'),
@@ -49,7 +53,17 @@ SECTIONS = [
   ('status', 'Status', 'Where it stands and where it is going', 'gauge', '#8fb4ff', 'oow'),
   ('development', 'Development', 'Build it, test it, send a change', 'code', '#9eabc0', 'ooo'),
   ('license', 'License', 'MIT, with no tier above it', 'scale', '#9eabc0', 'o'),
-]
+], 'homeassistant': [
+  ('get', 'What you get', 'Every ProbeGlass sensor as a device in Home Assistant', 'widgets', '#5cc8ff', 'oooooo'),
+  ('requirements', 'Requirements', 'ProbeGlass 0.5.0 and a current Home Assistant', 'sliders', '#8fb4ff', 'oo'),
+  ('install', 'Install', 'Search for ProbeGlass in HACS', 'rocket', '#3ddc97', 'ooo'),
+  ('automation', 'Example automation', 'Hear about it when the NAS goes quiet', 'channels', '#ffb547', 'owx'),
+  ('how', 'How it works', 'One read-only call every 30 seconds', 'monitor', '#7ee0c8', 'oooo'),
+  ('related', 'The ProbeGlass family', 'The monitor, its website, demo and documentation', 'home', '#8fb4ff', 'ooo'),
+  ('development', 'Development', 'Lint, format and test', 'code', '#9eabc0', 'ooo'),
+  ('license', 'License', 'MIT, with no tier above it', 'scale', '#9eabc0', 'o'),
+]}
+SECTIONS = SETS[which]
 LAMP = {'o': '#3ddc97', 'w': '#ffb547', 'x': '#ff6b6b', 'p': '#7d8899'}
 
 W, H = 1280, 132
