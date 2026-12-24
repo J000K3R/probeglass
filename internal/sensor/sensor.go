@@ -80,6 +80,7 @@ var registry = map[model.SensorType]Prober{
 	model.SensorDuplicati:     DuplicatiProber{},
 	model.SensorNUT:           NUTProber{},
 	model.SensorDockerUpdates: DockerUpdatesProber{},
+	model.SensorMOS:           MOSProber{},
 }
 
 // Get returns the prober for a type.

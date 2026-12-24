@@ -287,6 +287,38 @@ func upsMessage(name string) func(map[string]float64) string {
 	}
 }
 
+// mosMetrics invents the numbers one probe of the demo MOS NAS stores: the
+// temperature of its hottest disk and of the system around it, which follow the
+// day, and a power draw that peaks in the evening. The rest are steady: no SMART
+// warning, no reported errors, both pools mounted. One of the four disks (sdb)
+// is asleep — a backup disk that spins down when idle — and the prober names it
+// in the message instead of asking for its temperatures, which the message below
+// does too.
+func mosMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
+	hour := demoHour(age)
+	temp := 38 + 3*math.Cos((hour-16)/24*2*math.Pi) + rng.NormFloat64()*0.6
+	sysTemp := 34 + 1.5*math.Cos((hour-15)/24*2*math.Pi) + rng.NormFloat64()*0.3
+	power := 36 + 7*math.Cos((hour-19)/24*2*math.Pi) + rng.NormFloat64()*2
+	return map[string]float64{
+		"temp":           math.Max(0, math.Round(temp)),
+		"sys_temp":       math.Round(sysTemp*10) / 10,
+		"power":          math.Max(0, math.Round(power)),
+		"smart_warning":  0,
+		"errors":         0,
+		"power_on_hours": 23104,
+		"pool_problem":   0,
+	}
+}
+
+// mosMessage writes a MOS NAS's summary the way the sensor does: the numbers in
+// the text agree with the ones beside it, and the sleeping disk is named the way
+// the prober names it. The story around the numbers — four disks, two pools, one
+// of them asleep — belongs to the dataset, not to this probe.
+func mosMessage(m map[string]float64) string {
+	return fmt.Sprintf("4 disks · hottest %.0f °C · SMART ok · system %.0f °C · %.0f W · 2/2 pools mounted (sdb sleeping)",
+		m["temp"], m["sys_temp"], m["power"])
+}
+
 // containerReport is what the demo container-update sensor found: two images
 // with a newer build, one built locally, the rest current.
 func containerReport(now time.Time) model.ContainerReport {
