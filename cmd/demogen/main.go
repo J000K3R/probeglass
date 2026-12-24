@@ -475,6 +475,12 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 					extra = append(extra, "/api/sensors/"+id+"/metrics?range="+rng)
 				}
 			}
+		case model.SensorMOS:
+			// The window charts the NAS's stored metrics across every range, the
+			// way a UPS's and a value sensor's are.
+			for _, rng := range ranges {
+				extra = append(extra, "/api/sensors/"+id+"/metrics?range="+rng)
+			}
 		case model.SensorDockerUpdates:
 			extra = append(extra, "/api/sensors/"+id+"/containers")
 		default:

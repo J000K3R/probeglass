@@ -25,6 +25,22 @@ here and what the release says are the same document.
 
 ## [Unreleased]
 
+### Added
+
+- **A sensor for NASes running MOS.** It reads the MOS admin API on `/api/v1` —
+  the disks with their live temperatures and SMART status, the temperature and
+  power sensors mapped in MOS, and the storage pools — and says what it found in
+  one sentence: "4 disks · hottest 41 °C · SMART ok · system 35 °C · 38 W · 2/2
+  pools mounted". A disk that sleeps is named instead of woken: MOS reports its
+  power status without asking the disk to spin up, and ProbeGlass never does.
+  The card shows the hottest disk's temperature; the detail window charts disk
+  and system temperatures, power draw and reported errors over time, the way a
+  UPS's does. `token` is an admin API token created under Settings → Network →
+  Token in MOS; `disks` and `smart` are watched unless turned off, and
+  `temperature`, `power` and `pools` are opt-in. A SMART failure or a pool that
+  is not mounted brings the sensor down; reported disk errors and sensor groups
+  MOS leaves unmapped are notes rather than verdicts.
+
 ## [0.7.0] - 2026-12-11
 
 ### Added

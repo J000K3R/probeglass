@@ -2562,6 +2562,7 @@ async function loadDetailBody(id) {
     const sensor = state.sensors.find((c) => c.id === id);
     const nut = C.isUPSSensor(sensor);
     const value = C.isValueSensor(sensor) && sensor.unit !== 'duration';
+    const mos = sensor?.type === 'mos';
     const [series, uptime, results, backups, ups, metrics, containers] = await Promise.all([
       api(`/api/sensors/${id}/series?range=${range}`),
       api(`/api/sensors/${id}/uptime?range=${range}`),
@@ -2570,13 +2571,14 @@ async function loadDetailBody(id) {
       // The live read can fail while the stored history is fine; the window
       // shows what it has rather than nothing.
       nut ? api(`/api/sensors/${id}/ups`).catch((err) => ({ error: err.message })) : null,
-      nut || value ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
+      nut || value || mos ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
       sensor?.type === 'docker_updates' ? api(`/api/sensors/${id}/containers`) : null,
     ]);
     if (state.detail !== id) return;
     body.innerHTML = detailMarkup(id, series, uptime, results, backups,
       nut ? { live: ups, points: metrics?.points || [], range } : null,
-      { containers, values: value ? { points: metrics?.points || [], range } : null });
+      { containers, values: value ? { points: metrics?.points || [], range } : null,
+        mos: mos ? { points: metrics?.points || [], range } : null });
     // Everything that had accumulated is on screen now.
     detailProbes = 0;
     hideDetailNotice();
@@ -2692,6 +2694,7 @@ function detailMarkup(id, series, uptime, results, backups, ups, extra = {}) {
   // that reads a value, a whole UPS or a list of containers.
   const updates = sensor.type === 'docker_updates';
   const valued = !!extra.values;
+  const mosData = extra.mos;
   const noLatency = !!ups || updates || valued || C.isValueSensor(sensor);
   const resultWord = (r) => (updates && r.success
     ? C.updatesText(r.status_code || 0)
@@ -2712,6 +2715,7 @@ function detailMarkup(id, series, uptime, results, backups, ups, extra = {}) {
     ${ups ? upsMarkup(sensor, ups, width) : ''}
     ${updates ? containersMarkup(sensor, extra.containers) : ''}
     ${valued ? valueMarkup(sensor, extra.values, width) : ''}
+    ${mosData ? mosMarkup(sensor, mosData, width) : ''}
     ${ups || valued ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
     ${updates ? '' : `<div class="detail-stats">
       <div class="stat"><span class="stat-label">${esc(t('detail.uptime'))}</span><span class="stat-value">${esc(C.fmtPct(stats.percent))}</span></div>
@@ -2850,7 +2854,9 @@ function upsDate(v) {
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(locale(), { day: '2-digit', month: 'short', year: 'numeric' }) : v;
 }
 
-function upsFacts(list) {
+/** A definition list of readings, empty rows left out. The UPS and the MOS
+ *  windows both draw their facts this way, so the class is named for the shape. */
+function factsDl(list) {
   const rows = list.filter(([, v]) => v);
   if (!rows.length) return '';
   return `<dl class="ups-facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
@@ -2886,7 +2892,7 @@ function upsMarkup(sensor, ups, width) {
         ${watts === null ? '' : `<span class="muted small">${esc(wattsMax ? t('ups.wattsOf', { w: Math.round(watts), max: Math.round(wattsMax) }) : `${Math.round(watts)} W`)}</span>`}</div>
     </div>`;
 
-  const power = upsFacts([
+  const power = factsDl([
     [t('ups.input'), [upsUnit(v['input.voltage'], 'V', 1), upsUnit(v['input.frequency'], 'Hz', 1)].filter(Boolean).join(' · ')],
     [t('ups.output'), [upsUnit(v['output.voltage'], 'V', 1), upsUnit(v['output.current'], 'A', 2), upsUnit(v['output.frequency'], 'Hz', 1)].filter(Boolean).join(' · ')],
     [t('ups.power'), [upsUnit(v['ups.realpower'], 'W', 0), upsUnit(v['ups.power'], 'VA', 0),
@@ -2909,7 +2915,7 @@ function upsMarkup(sensor, ups, width) {
   const testResult = v['ups.test.result'] && t(testKey) !== testKey ? t(testKey) : v['ups.test.result'];
   const testLine = [testResult, upsDate(v['ups.test.date']),
     interval ? t('ups.testEvery', { n: Math.round(interval / 86400) }) : ''].filter(Boolean).join(' · ');
-  const device = upsFacts([
+  const device = factsDl([
     [t('ups.mfr'), v['device.mfr'] || v['ups.mfr']],
     [t('ups.model'), v['device.model'] || v['ups.model']],
     [t('ups.type'), v['device.type'] === 'ups' ? v['ups.type'] : (v['ups.type'] || v['device.type'])],
@@ -2970,6 +2976,72 @@ function upsMarkup(sensor, ups, width) {
     ${noHistory}
     ${rawNote}
     ${allVars}`;
+}
+
+// ---------------------------------------------------------------------------
+// MOS storage overview, in a MOS sensor's detail window
+// ---------------------------------------------------------------------------
+
+/**
+ * The storage a MOS NAS reported: the temperatures it reads, its power draw,
+ * whether SMART or a pool has something to say, and how they moved. Which
+ * figures exist depends on the areas the sensor watches and on what the NAS
+ * maps, so every one is drawn only when the last probe actually read it.
+ */
+function mosMarkup(sensor, data, width) {
+  const m = sensor.metrics || {};
+  const num = (k) => (Number.isFinite(m[k]) ? m[k] : null);
+  const temp = num('temp');
+  const sysTemp = num('sys_temp');
+  const power = num('power');
+  const warning = num('smart_warning');
+  const poolProblem = num('pool_problem');
+  const errors = num('errors');
+  const hours = num('power_on_hours');
+
+  const smartPill = warning === null
+    ? `<span class="pill st-muted">${esc(t('mos.unknown'))}</span>`
+    : warning > 0
+      ? `<span class="pill st-warn">${esc(t('mos.smartWarned'))}</span>`
+      : `<span class="pill st-up">${esc(t('mos.smartOk'))}</span>`;
+
+  const hero = `
+    <div class="ups-hero">
+      <div class="stat"><span class="stat-label">${esc(t('mos.diskTemp'))}</span>
+        <span class="stat-value">${temp === null ? '—' : esc(C.fmtUnit(temp, '°C'))}</span></div>
+      ${sysTemp === null ? '' : `<div class="stat"><span class="stat-label">${esc(t('mos.sysTemp'))}</span>
+        <span class="stat-value">${esc(C.fmtUnit(sysTemp, '°C'))}</span></div>`}
+      ${power === null ? '' : `<div class="stat"><span class="stat-label">${esc(t('mos.powerNow'))}</span>
+        <span class="stat-value">${Math.round(power)} W</span></div>`}
+      <div class="stat"><span class="stat-label">${esc(t('mos.smart'))}</span>
+        <span class="ups-pills">${smartPill}</span></div>
+    </div>`;
+
+  const facts = factsDl([
+    [t('mos.pools'), poolProblem === null ? '' : poolProblem > 0 ? t('mos.poolProblem') : t('mos.poolsOk')],
+    [t('mos.errors'), errors === null ? '' : String(Math.round(errors))],
+    [t('mos.powerOnHours'), hours === null ? '' : C.fmtUnit(hours, 'h')],
+  ]);
+
+  const to = new Date();
+  const from = new Date(to.getTime() - (RANGE_MS[data.range] || RANGE_MS['24h']));
+  const pts = data.points || [];
+  const opts = { width, height: 150, from, to, emptyText: t('mos.noHistory') };
+  const charts = [
+    [t('mos.chartTemp'), C.metricChart(pts, [
+      { key: 'temp', label: t('mos.diskTemp'), cls: 'm-1' },
+      { key: 'sys_temp', label: t('mos.sysTemp'), cls: 'm-2' },
+    ], { ...opts, fmt: (n) => C.fmtUnit(n, '°C') })],
+    [t('mos.chartPower'), C.metricChart(pts, [{ key: 'power', label: t('mos.powerNow'), cls: 'm-3' }],
+      { ...opts, min: 0, fmt: (w) => `${Math.round(w)} W` })],
+    [t('mos.chartErrors'), C.metricChart(pts, [{ key: 'errors', label: t('mos.errors'), cls: 'm-1' }],
+      { ...opts, min: 0, fmt: (n) => String(Math.round(n)) })],
+  ].filter(([, markup]) => !markup.includes('chart-empty'));
+
+  return `
+    ${hero}
+    ${facts}
+    ${charts.map(([title, markup]) => `<h3 class="section-title">${esc(title)}</h3><div class="ups-chart">${markup}</div>`).join('')}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -3693,6 +3765,30 @@ const SENSOR_TYPES = [
       { key: 'ignore_on_battery', type: 'bool' },
       { key: 'nut_user', type: 'text' },
       { key: 'nut_password', type: 'password' },
+    ],
+  },
+  {
+    // Asks a MOS NAS how its storage is doing: disk temperatures, SMART
+    // health, pool status and — when the administrator mapped them in MOS —
+    // the system's temperature sensors and its power readings.
+    value: 'mos',
+    group: 'infra',
+    icon: 'brand:mos',
+    labelKey: 'type.mos',
+    targetLabelKey: 'type.mos.target',
+    placeholder: 'nas.local',
+    // Temperatures drift slowly and SMART health changes over weeks; five
+    // minutes is plenty, and a NAS that cannot answer an API call within half
+    // a minute has other problems to show.
+    interval: 300,
+    timeout: 30,
+    fields: [
+      { key: 'token', type: 'password' },
+      { key: 'disks', type: 'bool' },
+      { key: 'smart', type: 'bool' },
+      { key: 'temperature', type: 'bool' },
+      { key: 'power', type: 'bool' },
+      { key: 'pools', type: 'bool' },
     ],
   },
   {

@@ -326,6 +326,28 @@ var sensors = []sensor{
 		outages: []Outage{},
 	},
 	{
+		// The second NAS of the house — the one the backups call "NAS 2" — running
+		// MOS, watched through its API rather than through SNMP: disks, SMART, the
+		// temperatures and power draw around them, and the pools. One disk sleeps
+		// at night and is named in the message instead of contributing a reading.
+		name: "NAS 2: disks", sensorType: model.SensorMOS, target: "192.168.1.40",
+		group: "Homelab", site: "Homelab", paused: true, tags: []string{"storage"}, icon: "brand:mos",
+		baseMS: 30, jitterMS: 8, intervalS: 300,
+		options: model.Options{
+			"token":       "9f4d2a7c1e8b",
+			"disks":       true,
+			"smart":       true,
+			"temperature": true,
+			"power":       true,
+			"pools":       true,
+		},
+		successMsg: "4 disks · hottest 41 °C · SMART ok · system 35 °C · 38 W · 2/2 pools mounted (sdb sleeping)",
+		failMsg:    "could not read the disk list: connection refused",
+		metrics:    mosMetrics,
+		message:    mosMessage,
+		outages:    []Outage{},
+	},
+	{
 		name: "Printer: toner level", sensorType: model.SensorSNMP, target: "192.168.1.20",
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"snmp"}, icon: icon.BuiltinRef("printer"),
 		baseMS: 17, jitterMS: 6, intervalS: 900,

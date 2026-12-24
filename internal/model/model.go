@@ -94,6 +94,8 @@ const (
 	SensorNUT SensorType = "nut"
 	// SensorDockerUpdates reports containers whose image has a newer build.
 	SensorDockerUpdates SensorType = "docker_updates"
+	// SensorMOS asks a MOS NAS about its disks, pools and sensors.
+	SensorMOS SensorType = "mos"
 )
 
 // SensorTypes lists every supported sensor type. Valid uses it, and a test walks
@@ -101,7 +103,7 @@ const (
 // list, because it needs a label and a set of form fields for each type as well.
 var SensorTypes = []SensorType{
 	SensorHTTP, SensorTCP, SensorPing, SensorDNS, SensorTLS, SensorDocker, SensorSNMP,
-	SensorSSH, SensorSMTP, SensorIMAP, SensorUDP, SensorRedirect, SensorHop, SensorSyslog, SensorDuplicati, SensorNUT, SensorDockerUpdates,
+	SensorSSH, SensorSMTP, SensorIMAP, SensorUDP, SensorRedirect, SensorHop, SensorSyslog, SensorDuplicati, SensorNUT, SensorDockerUpdates, SensorMOS,
 }
 
 // Valid reports whether t is a known sensor type.
