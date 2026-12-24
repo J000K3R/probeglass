@@ -1391,6 +1391,25 @@ func TestSitesReachEveryViewAndTheMapIsHonest(t *testing.T) {
 
 	// --- and stays honest with the tile server broken -----------------------
 
+	// Typing and saving in one polled expression, for the reason
+	// openSettingsCategory spells out: the settings page is rebuilt on every
+	// poll and route change, so a Wait-then-Set-then-Click sequence can find
+	// the field, lose it to a rebuild between two actions, and fail with "No
+	// node with given id found". One expression re-finds the field on every
+	// pass. saveMap reads the value when the button is pressed, so setting it
+	// from here does what typing into it would have done; pressing save again
+	// after a rebuild that ate the first press changes nothing, because the
+	// value saved is the same value.
+	fillAndSave := fmt.Sprintf(`(() => {
+  const input = document.querySelector('#map-panel [name="tile_url"]');
+  if (!input) return false;
+  if (input.value !== %s) input.value = %s;
+  const save = document.querySelector('#map-panel [data-action="map-save"]');
+  if (!save) return false;
+  save.click();
+  return true;
+})()`, strconv.Quote(deadTileURL), strconv.Quote(deadTileURL))
+
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Evaluate[chromedp.Void](`location.hash = '#/settings'`),
@@ -1398,9 +1417,8 @@ func TestSitesReachEveryViewAndTheMapIsHonest(t *testing.T) {
 			// remembers which category it was on. The map panel is in Look, so it
 			// has to be chosen back before its field can be typed into.
 			openSettingsCategory("look"),
-			chromedp.WaitVisible(`#map-panel [name="tile_url"]`),
-			chromedp.SetValue(`#map-panel [name="tile_url"]`, deadTileURL),
-			chromedp.Click(`#map-panel [data-action="map-save"]`),
+			chromedp.Poll[chromedp.Void](fillAndSave,
+				chromedp.WithPollingTimeout(15*time.Second)),
 			chromedp.Poll[chromedp.Void](
 				fmt.Sprintf(`fetch('/api/settings').then(r => r.json())`+
 					`.then(s => !!(s.map && s.map.tile_url === %q))`, deadTileURL),
