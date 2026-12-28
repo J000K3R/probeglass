@@ -55,6 +55,9 @@ const (
 	speedtestMaxTime = 10 * time.Second // per direction
 	speedtestWarmUp  = 128 << 10        // bytes per upload stream
 	speedtestMB      = 1_000_000
+	// Cloudflare refuses a request for 100 MB with 403, so more than this is
+	// moved in several, one after the other on the same connection.
+	speedtestRequest = 48 * libreSpeedChunk
 	libreSpeedChunk  = 1 << 20 // what one ckSize unit stands for
 )
 
@@ -503,23 +506,8 @@ func speedtestDownload(ctx context.Context, client *http.Client, srv speedtestSe
 	meter := &speedtestMeter{warm: budget / 10, start: time.Now()}
 	err := eachStream(func() error {
 		defer meter.finish()
-		resp, err := speedtestDo(timed, client, http.MethodGet, srv.download(share), nil)
-		if err != nil {
-			return err
-		}
-		defer resp.Body.Close()
-		if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
-			return errors.New("the server answered with a web page instead of test data; is this a LibreSpeed server?")
-		}
-		buf := make([]byte, 64<<10)
-		for left := share; left > 0; {
-			n, err := resp.Body.Read(buf[:min(left, int64(len(buf)))])
-			meter.add(n)
-			left -= int64(n)
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err != nil {
+		for left := share; left > 0; left -= speedtestRequest {
+			if err := speedtestFetch(timed, client, srv, min(left, speedtestRequest), meter); err != nil {
 				return err
 			}
 		}
@@ -538,6 +526,32 @@ func speedtestDownload(ctx context.Context, client *http.Client, srv speedtestSe
 	return rate, moved, err
 }
 
+// speedtestFetch makes one download request for size bytes and counts them as they
+// arrive.
+func speedtestFetch(ctx context.Context, client *http.Client, srv speedtestServer, size int64, meter *speedtestMeter) error {
+	resp, err := speedtestDo(ctx, client, http.MethodGet, srv.download(size), nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		return errors.New("the server answered with a web page instead of test data; is this a LibreSpeed server?")
+	}
+	buf := make([]byte, 64<<10)
+	for left := size; left > 0; {
+		n, err := resp.Body.Read(buf[:min(left, int64(len(buf)))])
+		meter.add(n)
+		left -= int64(n)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // speedtestUpload sends up to budget bytes over parallel connections. What a
 // client has written is not yet what has arrived, so only whole requests count,
 // from the first byte to the answer. A small first round opens the connections
@@ -552,26 +566,29 @@ func speedtestUpload(ctx context.Context, client *http.Client, srv speedtestServ
 		)
 		start := time.Now()
 		err = eachStream(func() error {
-			resp, err := speedtestDo(ctx, client, http.MethodPost, srv.upload, &speedtestBody{left: size})
-			if err != nil {
-				return err
-			}
-			defer resp.Body.Close()
-			_, _ = io.CopyN(io.Discard, resp.Body, 64<<10)
+			for left := size; left > 0; left -= speedtestRequest {
+				part := min(left, speedtestRequest)
+				resp, err := speedtestDo(ctx, client, http.MethodPost, srv.upload, &speedtestBody{left: part})
+				if err != nil {
+					return err
+				}
+				_, _ = io.CopyN(io.Discard, resp.Body, 64<<10)
+				_ = resp.Body.Close()
 
-			mu.Lock()
-			defer mu.Unlock()
-			took := time.Since(start)
-			// The way there and back is not transfer time.
-			if ping < took/2 {
-				took -= ping
+				took := time.Since(start)
+				// The way there and back is not transfer time.
+				if ping < took/2 {
+					took -= ping
+				}
+				// Everything answered so far has arrived by now, so this is never
+				// more than the line carries. The best of them is taken because the
+				// last one is wrong when a single connection hangs: it then divides
+				// by a wait during which the line was idle.
+				mu.Lock()
+				done += part
+				rate = max(rate, mbits(done, took))
+				mu.Unlock()
 			}
-			// Everything answered so far has arrived by now, so this is never more
-			// than the line carries. The best of the four is taken because the last
-			// one is wrong when a single connection hangs: it then divides by a
-			// wait during which the line was idle.
-			done += size
-			rate = max(rate, mbits(done, took))
 			return nil
 		}, cancel)
 		return rate, time.Since(start), err

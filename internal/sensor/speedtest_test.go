@@ -204,6 +204,55 @@ func TestSpeedtestMeasuresAllThree(t *testing.T) {
 	}
 }
 
+// Cloudflare answers a request for 100 MB with 403, while up to 1000 MB may be set.
+func TestSpeedtestSplitsLargeTransfers(t *testing.T) {
+	const most = 60 * speedtestMB
+	var served, received atomic.Int64
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /__down", func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.ParseInt(r.URL.Query().Get("bytes"), 10, 64)
+		if n > most {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.FormatInt(n, 10))
+		chunk := make([]byte, 1<<20)
+		for n > 0 {
+			k, err := w.Write(chunk[:min(n, int64(len(chunk)))])
+			if err != nil {
+				return
+			}
+			n -= int64(k)
+			served.Add(int64(k))
+		}
+	})
+	mux.HandleFunc("POST /__up", func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > most {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		n, _ := io.Copy(io.Discard, r.Body)
+		received.Add(n)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client, done := speedtestClient(false)
+	defer done()
+
+	const budget = 280 * speedtestMB // 70 for each stream
+	target := cloudflareServer(srv.URL)
+	if _, moved, err := speedtestDownload(context.Background(), client, target, budget, time.Minute); err != nil {
+		t.Errorf("download: %v", err)
+	} else if moved != budget || served.Load() != budget {
+		t.Errorf("downloaded %d of %d bytes, the server sent %d", moved, int64(budget), served.Load())
+	}
+	if _, moved, err := speedtestUpload(context.Background(), client, target, budget, time.Minute, 0); err != nil {
+		t.Errorf("upload: %v", err)
+	} else if moved != budget || received.Load() != budget {
+		t.Errorf("uploaded %d of %d bytes, the server got %d", moved, int64(budget), received.Load())
+	}
+}
+
 func TestSpeedtestCloudflareEndpoints(t *testing.T) {
 	srv := newSpeedServer(t, speedServerOptions{cloudflare: true})
 	client, done := speedtestClient(false)
