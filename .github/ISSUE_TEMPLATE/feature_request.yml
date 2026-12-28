@@ -6,8 +6,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping improve ProbeGlass. Please describe the problem
-        you want solved before describing the solution.
+        Thanks for helping improve ProbeGlass. Please look through the
+        [requests that are already there](https://github.com/J000K3R/probeglass/issues?q=is%3Aissue+label%3Aenhancement+sort%3Areactions-%2B1-desc)
+        first. If yours is among them, a 👍 on it counts for more than a second issue.
+
+        Your request appears on the
+        [public roadmap](https://j000k3r.github.io/probeglass-website/roadmap.html#vote),
+        with its title and the first lines of the problem. Please describe the
+        problem you want solved before describing the solution.
 
   - type: textarea
     id: problem

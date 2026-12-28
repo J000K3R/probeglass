@@ -38,7 +38,13 @@ Search existing issues first — the problem may already be reported.
 
 ## Suggesting features
 
-Open an issue using the **Feature request** form. Describe the problem or
+Look through the
+[roadmap](https://j000k3r.github.io/probeglass-website/roadmap.html#vote) first:
+it lists every request with its votes. If yours is there, open it and leave a 👍
+on the first post; the number of 👍 is what counts when the next release is
+planned.
+
+If it is not, open an issue using the **Feature request** form. Describe the problem or
 motivation first, then the proposed solution, then any alternatives you
 considered. Features that fit ProbeGlass's scope — small, self-hosted,
 single-container monitoring — are the most likely to be accepted.
