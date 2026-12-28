@@ -111,7 +111,8 @@ inside `raw`, hourly when it fits inside `hourly`, daily otherwise — so no pro
 is ever counted twice. Rollups are built with an upsert and are safe to run
 again; only complete hours and days are rolled up, so the hour you are living in
 is never summarised half-finished. Raw rows older than `retention.raw` are
-deleted, and the rollups they fed stay behind.
+deleted a whole UTC day at a time, so they stay up to a day longer than the
+setting says, and the rollups they fed stay behind.
 
 ## Declarative sensors, sites and channels
 

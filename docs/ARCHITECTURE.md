@@ -101,7 +101,9 @@ Rollups are idempotent. The insert is an
 rewrites the same bucket rather than accumulating it. Only *complete* hours and
 days are rolled up — the boundary is the start of the current hour or day — which
 is why the hour you are currently in is never summarised half-finished. Raw
-pruning deletes rows below the raw window; the rollups they fed stay.
+pruning deletes whole UTC days below the raw window, so a bucket that is rebuilt
+always has all of its rows, and a bucket is never replaced by one with fewer
+samples; the rollups they fed stay.
 
 Charts therefore render a gap as a gap. A bucket with no samples is returned as
 empty rather than as a zero, because "we did not probe" and "the probe failed"

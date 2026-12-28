@@ -1190,6 +1190,12 @@ func restoreAll(ctx context.Context, tx *sql.Tx, doc BackupDoc) (Counts, bool, e
 			return counts, false, err
 		}
 	}
+	// A backup written before 0.8.0 carries the days that version cut short.
+	if doc.Daily != nil {
+		if _, err := repairDailyRollups(ctx, tx); err != nil {
+			return counts, false, fmt.Errorf("repair daily rollups: %w", err)
+		}
+	}
 
 	return counts, notice, nil
 }
