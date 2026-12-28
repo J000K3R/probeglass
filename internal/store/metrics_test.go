@@ -45,3 +45,34 @@ func TestResultMetricsRoundTripAndSeries(t *testing.T) {
 		t.Fatalf("series = %+v", pts)
 	}
 }
+
+// A speed test's readings outlive raw retention, and end with the hourly one.
+func TestSpeedtestReadingsAreKeptLonger(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	speed := mustSensor(t, st, model.Sensor{Name: "internet", Type: model.SensorSpeedtest, Target: "cloudflare", Interval: 21600, Timeout: 60, Enabled: true})
+	ups := mustSensor(t, st, model.Sensor{Name: "ups", Type: model.SensorNUT, Target: "nas", Interval: 60, Timeout: 5, Enabled: true})
+
+	now := time.Now().UTC()
+	raw, hourly := st.Retention()
+	for _, id := range []int64{speed.ID, ups.ID} {
+		for _, age := range []time.Duration{time.Hour, raw + 24*time.Hour, hourly + 24*time.Hour} {
+			r := model.Result{SensorID: id, TS: now.Add(-age), Success: true, Metrics: map[string]float64{"download": 100}}
+			if err := st.InsertResult(ctx, &r); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := st.Maintain(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]int{speed.ID: 2, ups.ID: 1} {
+		pts, err := st.MetricSeries(ctx, id, now.Add(-2*hourly), now, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pts) != want {
+			t.Errorf("sensor %d keeps %d readings, want %d", id, len(pts), want)
+		}
+	}
+}

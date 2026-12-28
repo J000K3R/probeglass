@@ -462,7 +462,7 @@ func (s *Scheduler) loop(ctx context.Context, c model.Sensor) {
 		interval = time.Minute
 	}
 
-	jitter := time.Duration(rand.Int64N(int64(maxStartupJitter) + 1))
+	jitter := time.Duration(rand.Int64N(int64(maxStartupJitter)+1)) + s.notBefore(c, interval, time.Now())
 	select {
 	case <-ctx.Done():
 		return
@@ -484,6 +484,25 @@ func (s *Scheduler) loop(ctx context.Context, c model.Sensor) {
 	}
 }
 
+// notBefore is how long a sensor's first probe has to wait after its loop starts.
+//
+// A loop starts with the daemon and again whenever the sensor is edited, and every
+// other probe is cheap enough to run at once. A speed test is not: a container that
+// restarts in a loop would download its budget every few seconds. So one that was
+// measured within its interval waits for the rest of it.
+func (s *Scheduler) notBefore(c model.Sensor, interval time.Duration, now time.Time) time.Duration {
+	if c.Type != model.SensorSpeedtest {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.states[c.ID]
+	if st == nil || st.lastResult == nil {
+		return 0
+	}
+	return min(max(interval-now.Sub(st.lastResult.TS), 0), interval)
+}
+
 func applyJitter(d time.Duration) time.Duration {
 	spread := float64(d) * intervalJitter
 	if spread < 1 {
@@ -494,11 +513,23 @@ func applyJitter(d time.Duration) time.Duration {
 
 // execute runs one probe, stores the result and drives the state machine.
 func (s *Scheduler) execute(ctx context.Context, c model.Sensor) {
+	done, err := sensor.SpeedtestTurn(ctx, c)
+	if err != nil {
+		return // the loop was stopped while it waited
+	}
+	defer done()
 	probeCtx, cancel := context.WithTimeout(ctx, time.Duration(c.Timeout)*time.Second)
 	defer cancel()
 
 	started := time.Now()
 	out := s.probe(ctx, probeCtx, c)
+	if ctx.Err() != nil {
+		// The loop was stopped under the probe, by a shutdown or an edit. What came
+		// back is the cancellation and says nothing about the target; taken as a
+		// result it would announce an outage. A probe that runs for twenty seconds
+		// makes that likely rather than theoretical.
+		return
+	}
 	latency := out.Latency
 	if latency <= 0 {
 		latency = time.Since(started)
@@ -853,6 +884,11 @@ func (s *Scheduler) ProbeNow(ctx context.Context, sensorID int64) (model.Result,
 	if err != nil {
 		return model.Result{}, err
 	}
+	done, err := sensor.SpeedtestTurn(ctx, c)
+	if err != nil {
+		return model.Result{}, err
+	}
+	defer done()
 	probeCtx, cancel := context.WithTimeout(ctx, time.Duration(c.Timeout)*time.Second)
 	defer cancel()
 
