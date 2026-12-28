@@ -150,7 +150,9 @@ func TestAMaintenanceWindowSurvivesTheRollup(t *testing.T) {
 			"maintenance, want %d and %d", raw.Total, raw.Excused, perWindow, perWindow)
 	}
 
-	if err := st.Maintain(ctx, time.Now().UTC()); err != nil {
+	// Noon today rather than now: raw rows leave by the whole day, and in the first
+	// hour after midnight an hour of retention still reaches into yesterday.
+	if err := st.Maintain(ctx, base.Add(24*time.Hour)); err != nil {
 		t.Fatalf("maintain: %v", err)
 	}
 	var remaining int

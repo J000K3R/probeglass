@@ -959,6 +959,19 @@ CREATE TABLE IF NOT EXISTS mos_reports (
 );
 `,
 	},
+	{
+		version: 23,
+		name:    "repair-daily-rollups",
+		// No schema change: the days that maintenance cut short are rebuilt from the
+		// hourly rollups that still cover them.
+		after: func(ctx context.Context, tx *sql.Tx) (string, error) {
+			n, err := repairDailyRollups(ctx, tx)
+			if err != nil || n == 0 {
+				return "", err
+			}
+			return fmt.Sprintf("rebuilt %d daily rollups from the hourly ones", n), nil
+		},
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

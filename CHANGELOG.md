@@ -52,6 +52,15 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **Long-term uptime counts every probe again.** Clearing out old readings
+  rewrote a day's summary from what was still left of it, hour by hour, until only
+  the end of its last hour counted, so every period longer than 90 days was
+  answered from a sliver of each day. Hourly summaries lost part of each hour
+  the same way. Readings now leave by the whole UTC day, up to a day later than
+  `retention.raw`, and a summary is never replaced by one with fewer probes. On
+  the first start, days still covered by hourly summaries (90 days by default)
+  are rebuilt from them as far as those go. Older days stay as they are: their
+  readings no longer exist.
 - **The Test button's answer stays where it can be read.** In the sensor and
   channel forms it now stands in the footer beside the button until the next
   press. A passed test used to be a strip that vanished after four seconds, and

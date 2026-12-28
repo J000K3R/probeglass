@@ -150,7 +150,9 @@ func TestDailyRollupSurvivesRawPruning(t *testing.T) {
 			t.Fatalf("insert: %v", err)
 		}
 	}
-	if err := st.Maintain(ctx, time.Now().UTC()); err != nil {
+	// Noon today rather than now: raw rows leave by the whole day, and in the first
+	// hour after midnight an hour of retention still reaches into yesterday.
+	if err := st.Maintain(ctx, old.Add(24*time.Hour)); err != nil {
 		t.Fatalf("maintain: %v", err)
 	}
 

@@ -689,7 +689,14 @@ func (s *Store) Maintain(ctx context.Context, now time.Time) error {
 		return fmt.Errorf("daily rollup: %w", err)
 	}
 
-	rawCutoff := fmtTime(now.Add(-s.rawRetention))
+	// Raw rows leave by the whole UTC day, up to a day later than retention.raw
+	// says. The rollups above are rebuilt from the raw rows on every pass, so a
+	// bucket that is still being rebuilt must still have all of its rows: cutting
+	// at the exact minute left the day at the edge a little shorter every hour, and
+	// what stayed on record forever was the end of its last hour. A whole day is
+	// also what lets retention.raw be shorter than one.
+	rawCutoff := fmtTime(startOfDay(now.Add(-s.rawRetention)))
+	speedtestCutoff := fmtTime(startOfDay(now.Add(-s.hourlyRetention)))
 	hourlyCutoff := fmtTime(now.Add(-s.hourlyRetention))
 
 	// A speed test's download and upload exist only on its raw rows, and at a few
@@ -698,7 +705,7 @@ func (s *Store) Maintain(ctx context.Context, now time.Time) error {
 	if _, err := s.db.ExecContext(ctx, `
 		DELETE FROM results WHERE ts < ?1 AND (ts < ?2 OR sensor_id NOT IN
 			(SELECT id FROM sensors WHERE type = ?3))`,
-		rawCutoff, hourlyCutoff, string(model.SensorSpeedtest)); err != nil {
+		rawCutoff, speedtestCutoff, string(model.SensorSpeedtest)); err != nil {
 		return fmt.Errorf("prune raw results: %w", err)
 	}
 	if _, err := s.db.ExecContext(ctx,
@@ -715,11 +722,19 @@ func (s *Store) Maintain(ctx context.Context, now time.Time) error {
 	return nil
 }
 
+// startOfDay is midnight UTC, which is where a daily bucket begins.
+func startOfDay(t time.Time) time.Time { return t.UTC().Truncate(24 * time.Hour) }
+
 func (s *Store) rollup(ctx context.Context, table, bucketExpr string, cutoff time.Time) error {
 	// The bucket expression builds a fixed-width key from the ISO timestamp:
 	// substr('2026-10-08T19:50:01.000000000Z',1,13) => '2026-10-08T19'.
 	// Only rows from *complete* buckets pass the cutoff, and the upsert replaces
 	// the aggregate rather than accumulating, which keeps this idempotent.
+	//
+	// A bucket is never replaced by one with fewer probes. Raw rows are only ever
+	// taken away by retention, so fewer of them means part of the bucket is gone
+	// and the row on record is the better one: a database that an older version
+	// pruned mid-day, or a restored backup, is where that happens.
 	//
 	// The two excused columns are aggregated here and nowhere else. This is the only
 	// moment at which both the raw rows and the bucket they belong to are in hand,
@@ -740,9 +755,41 @@ func (s *Store) rollup(ctx context.Context, table, bucketExpr string, cutoff tim
 	    latency_min   = excluded.latency_min,
 	    latency_max   = excluded.latency_max,
 	    excused_samples = excluded.excused_samples,
-	    excused_ok      = excluded.excused_ok`
+	    excused_ok      = excluded.excused_ok
+	WHERE excluded.samples >= ` + table + `.samples`
 	_, err := s.db.ExecContext(ctx, q, fmtTime(cutoff))
 	return err
+}
+
+// repairDailyRollups rebuilds each daily rollup from the hourly ones wherever the
+// hours of that day know of more probes than the day does.
+//
+// Versions before 0.8.0 rewrote a day while its raw rows were being pruned and left
+// it with the end of its last hour. The hourly rollups lost far less to the same
+// mistake, so for as long as they are kept they can give most of the day back. Days
+// older than that stay as they are; nothing is deleted.
+func repairDailyRollups(ctx context.Context, db execer) (int64, error) {
+	res, err := db.ExecContext(ctx, `
+		UPDATE results_daily SET
+		    samples         = h.samples,
+		    ok              = h.ok,
+		    latency_sum     = h.latency_sum,
+		    latency_min     = h.latency_min,
+		    latency_max     = h.latency_max,
+		    excused_samples = h.excused_samples,
+		    excused_ok      = h.excused_ok
+		FROM (SELECT sensor_id, substr(bucket,1,10) AS day,
+		             SUM(samples) AS samples, SUM(ok) AS ok, SUM(latency_sum) AS latency_sum,
+		             MIN(latency_min) AS latency_min, MAX(latency_max) AS latency_max,
+		             SUM(excused_samples) AS excused_samples, SUM(excused_ok) AS excused_ok
+		      FROM results_hourly GROUP BY sensor_id, day) AS h
+		WHERE h.sensor_id = results_daily.sensor_id
+		  AND h.day = results_daily.bucket
+		  AND h.samples > results_daily.samples`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // ProbeCount reports how many raw results are stored, for the settings page.
