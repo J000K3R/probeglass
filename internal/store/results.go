@@ -692,7 +692,13 @@ func (s *Store) Maintain(ctx context.Context, now time.Time) error {
 	rawCutoff := fmtTime(now.Add(-s.rawRetention))
 	hourlyCutoff := fmtTime(now.Add(-s.hourlyRetention))
 
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM results WHERE ts < ?`, rawCutoff); err != nil {
+	// A speed test's download and upload exist only on its raw rows, and at a few
+	// tests a day a week of them is no history. They stay as long as the hourly
+	// rollups do. Nothing counts them twice: a window is answered from one resolution.
+	if _, err := s.db.ExecContext(ctx, `
+		DELETE FROM results WHERE ts < ?1 AND (ts < ?2 OR sensor_id NOT IN
+			(SELECT id FROM sensors WHERE type = ?3))`,
+		rawCutoff, hourlyCutoff, string(model.SensorSpeedtest)); err != nil {
 		return fmt.Errorf("prune raw results: %w", err)
 	}
 	if _, err := s.db.ExecContext(ctx,
@@ -765,7 +771,8 @@ func (s *Store) DataSpan(ctx context.Context) (oldest, newest time.Time, err err
 
 // MetricSeries returns a sensor's metrics between from and to, averaged into at
 // most buckets points, oldest first. Only raw results carry metrics, so the
-// series reaches back no further than raw retention; buckets without a probe
+// series reaches back no further than raw retention (hourly retention for a speed
+// test, see Maintain); buckets without a probe
 // are left out.
 func (s *Store) MetricSeries(ctx context.Context, sensorID int64, from, to time.Time, buckets int) ([]model.MetricPoint, error) {
 	if buckets <= 0 {

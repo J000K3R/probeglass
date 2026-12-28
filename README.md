@@ -79,6 +79,7 @@ Five views of the same sensors — **cards, list, tree, wall and map** — and
 | `tcp` | A port accepts a connection, optionally over TLS or with send/expect |
 | `tls` | A certificate's days left, name and chain |
 | `ping` | ICMP round trip |
+| `speedtest` | Download, upload and ping of your connection, over Cloudflare or your own LibreSpeed |
 | `dns` | A name resolves against the resolver you name |
 | `ssh`, `smtp`, `imap` | The server answers with its greeting line |
 | `udp` | A datagram gets the expected reply |

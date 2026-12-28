@@ -1321,8 +1321,12 @@ function connectEvents() {
 
   stream.addEventListener('settings', async () => {
     const fresh = await api('/api/session');
+    const layout = ui.layout;
     Object.assign(ui, fresh.ui || {});
     applyUIPreferences();
+    // The switcher has just been marked; the sensors have to follow it, or a view
+    // changed in another tab is named here and not drawn.
+    if (ui.layout !== layout && state.route === 'dashboard') renderDashboard();
     renderSettings();
   });
 
@@ -1698,11 +1702,13 @@ async function openTour() {
     // there is no panel and both of these do nothing.
     setPanel: (on) => (on ? openTopbarMenu() : closeTopbarMenu()),
     onFinish: async (reached) => {
-      await rememberTour(reached);
+      // Given back before the server is told, not after: whoever picks a view while
+      // that request is on its way would have it taken off them by the answer.
       ui.layout = previous;
       applyUIPreferences();
       showSettingsCategory(previousCategory);
       repaint();
+      await rememberTour(reached);
     },
   });
 }
@@ -2428,7 +2434,12 @@ $('#groups').addEventListener('click', async (event) => {
     switch (action.dataset.action) {
       case 'probe': {
         action.disabled = true;
-        const result = await api(`/api/sensors/${id}/probe`, { method: 'POST' });
+        // A speed test runs for longer than the ordinary request may take, and may
+        // have to wait for another one first.
+        const result = await api(`/api/sensors/${id}/probe`, {
+          method: 'POST',
+          timeout: Math.max(API_TIMEOUT_MS, sensor.type === 'speedtest' ? sensor.timeout * 2000 : 0),
+        });
         toast(`${sensor.name}: ${result.success ? t('sensor.testOk') : t('sensor.testFail')} · ${C.fmtLatency(result.latency_ms)}`, result.success ? 'ok' : 'error');
         await refresh({ background: true });
         break;
@@ -2563,6 +2574,7 @@ async function loadDetailBody(id) {
     const nut = C.isUPSSensor(sensor);
     const value = C.isValueSensor(sensor) && sensor.unit !== 'duration';
     const mos = sensor?.type === 'mos';
+    const speed = sensor?.type === 'speedtest';
     const [series, uptime, results, backups, ups, metrics, containers] = await Promise.all([
       api(`/api/sensors/${id}/series?range=${range}`),
       api(`/api/sensors/${id}/uptime?range=${range}`),
@@ -2571,14 +2583,15 @@ async function loadDetailBody(id) {
       // The live read can fail while the stored history is fine; the window
       // shows what it has rather than nothing.
       nut ? api(`/api/sensors/${id}/ups`).catch((err) => ({ error: err.message })) : null,
-      nut || value || mos ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
+      nut || value || mos || speed ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
       sensor?.type === 'docker_updates' ? api(`/api/sensors/${id}/containers`) : null,
     ]);
     if (state.detail !== id) return;
     body.innerHTML = detailMarkup(id, series, uptime, results, backups,
       nut ? { live: ups, points: metrics?.points || [], range } : null,
       { containers, values: value ? { points: metrics?.points || [], range } : null,
-        mos: mos ? { points: metrics?.points || [], range } : null });
+        mos: mos ? { points: metrics?.points || [], range } : null,
+        speed: speed ? { points: metrics?.points || [], range } : null });
     // Everything that had accumulated is on screen now.
     detailProbes = 0;
     hideDetailNotice();
@@ -2695,7 +2708,9 @@ function detailMarkup(id, series, uptime, results, backups, ups, extra = {}) {
   const updates = sensor.type === 'docker_updates';
   const valued = !!extra.values;
   const mosData = extra.mos;
-  const noLatency = !!ups || updates || valued || C.isValueSensor(sensor);
+  // A speed test's latency is its ping, which has a chart of its own.
+  const speed = extra.speed;
+  const noLatency = !!ups || updates || valued || !!speed || C.isValueSensor(sensor);
   const resultWord = (r) => (updates && r.success
     ? C.updatesText(r.status_code || 0)
     : r.success ? t('status.up') : t('status.down'));
@@ -2716,7 +2731,8 @@ function detailMarkup(id, series, uptime, results, backups, ups, extra = {}) {
     ${updates ? containersMarkup(sensor, extra.containers) : ''}
     ${valued ? valueMarkup(sensor, extra.values, width) : ''}
     ${mosData ? mosMarkup(sensor, mosData, width) : ''}
-    ${ups || valued ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
+    ${speed ? speedMarkup(sensor, speed, width) : ''}
+    ${ups || valued || speed ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
     ${updates ? '' : `<div class="detail-stats">
       <div class="stat"><span class="stat-label">${esc(t('detail.uptime'))}</span><span class="stat-value">${esc(C.fmtPct(stats.percent))}</span></div>
       ${noLatency ? '' : `<div class="stat"><span class="stat-label">${esc(t('detail.avg'))}</span><span class="stat-value">${esc(C.fmtLatency(stats.latency_ms))}</span></div>`}
@@ -3045,6 +3061,60 @@ function mosMarkup(sensor, data, width) {
     ${hero}
     ${facts}
     ${charts.map(([title, markup]) => `<h3 class="section-title">${esc(title)}</h3><div class="ups-chart">${markup}</div>`).join('')}`;
+}
+
+// ---------------------------------------------------------------------------
+// a speed test's measurements, in its detail window
+// ---------------------------------------------------------------------------
+
+/**
+ * Download, upload and ping of the last test, the limits they are held to, what
+ * the tests cost in data at this interval, and how the three moved.
+ */
+function speedMarkup(sensor, data, width) {
+  const m = sensor.metrics || {};
+  const o = sensor.options || {};
+  const limit = (key) => {
+    const n = Number.parseFloat(o[key]);
+    return n > 0 ? n : null;
+  };
+  const stat = (label, v, unit) => (Number.isFinite(v)
+    ? `<div class="stat"><span class="stat-label">${esc(label)}</span>
+        <span class="stat-value">${esc(C.fmtUnit(v, unit))}</span></div>` : '');
+  const hero = [
+    stat(t('speed.download'), m.download, 'Mbit/s'),
+    stat(t('speed.upload'), m.upload, 'Mbit/s'),
+    stat(t('speed.ping'), m.ping, 'ms'),
+    stat(t('speed.jitter'), m.jitter, 'ms'),
+  ].join('');
+
+  const limits = [
+    limit('min_download') && `${t('speed.download')} ${t('value.below', { v: C.fmtUnit(limit('min_download'), 'Mbit/s') })}`,
+    limit('min_upload') && `${t('speed.upload')} ${t('value.below', { v: C.fmtUnit(limit('min_upload'), 'Mbit/s') })}`,
+    limit('max_ping') && `${t('speed.ping')} ${t('value.above', { v: C.fmtUnit(limit('max_ping'), 'ms') })}`,
+  ].filter(Boolean).join(' · ');
+  const monthGB = Number.isFinite(m.data_mb) && sensor.interval > 0
+    ? (m.data_mb * 30 * 86400) / sensor.interval / 1000 : null;
+  const cost = monthGB === null ? '' : t('speed.cost', { test: C.fmtUnit(m.data_mb, 'MB'), month: C.fmtUnit(monthGB, 'GB') });
+
+  const to = new Date();
+  const from = new Date(to.getTime() - (RANGE_MS[data.range] || RANGE_MS['24h']));
+  const pts = data.points || [];
+  const opts = { width, from, to, min: 0, emptyText: t('speed.noHistory') };
+  return `
+    ${hero ? `<div class="ups-hero">${hero}</div>` : ''}
+    ${limits ? `<p class="muted small">${esc(t('value.alarm'))}: ${esc(limits)}</p>` : ''}
+    ${cost ? `<p class="muted small">${esc(cost)}</p>` : ''}
+    <h3 class="section-title">${esc(t('speed.chartSpeed'))}</h3>
+    <div class="ups-chart">${C.metricChart(pts, [
+      { key: 'download', label: t('speed.download'), cls: 'm-1' },
+      { key: 'upload', label: t('speed.upload'), cls: 'm-3' },
+    ], { ...opts, height: 170, fmt: (n) => C.fmtUnit(n) })}</div>
+    <h3 class="section-title">${esc(t('speed.chartPing'))}</h3>
+    <div class="ups-chart">${C.metricChart(pts, [
+      { key: 'ping', label: t('speed.ping'), cls: 'm-1' },
+      { key: 'jitter', label: t('speed.jitter'), cls: 'm-2' },
+    ], { ...opts, height: 150, fmt: (n) => C.fmtUnit(n, 'ms') })}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -3717,6 +3787,26 @@ const SENSOR_TYPES = [
     targetLabelKey: 'type.hop.target',
     placeholder: '1.1.1.1',
     fields: [{ key: 'ttl', type: 'number', placeholder: '1' }],
+  },
+  {
+    // Measures download, upload and ping against a speed test server.
+    value: 'speedtest',
+    group: 'network',
+    icon: 'builtin:globe',
+    labelKey: 'type.speedtest',
+    targetLabelKey: 'type.speedtest.target',
+    placeholder: 'cloudflare',
+    // Every test moves real data: four a day at 35 MB are about 4 GB a month.
+    interval: 21600,
+    timeout: 60,
+    fields: [
+      { key: 'min_download', type: 'number', placeholder: '0' },
+      { key: 'min_upload', type: 'number', placeholder: '0' },
+      { key: 'max_ping', type: 'number', placeholder: '0' },
+      { key: 'download_mb', type: 'number', placeholder: '25' },
+      { key: 'upload_mb', type: 'number', placeholder: '10' },
+      { key: 'insecure_skip_verify', type: 'bool' },
+    ],
   },
   {
     // Asks a Duplicati server when each backup job last finished.
@@ -4476,6 +4566,13 @@ function applySensorType(form, value) {
   if (targetLabel) targetLabel.innerHTML = withHelp(t(next.targetLabelKey), 'help.sensor.target');
   const target = form.elements.target;
   if (target) target.placeholder = next.placeholder;
+
+  // An interval or timeout nobody has touched follows the type: the minute that
+  // suits a ping is refused for a speed test.
+  for (const [key, fallback] of [['interval', 60], ['timeout', 10]]) {
+    const el = form.elements[key];
+    if (el && Number(el.value) === (previous[key] || fallback)) el.value = next[key] || fallback;
+  }
 
   const fields = $('#option-fields');
   if (fields) {

@@ -96,6 +96,8 @@ const (
 	SensorDockerUpdates SensorType = "docker_updates"
 	// SensorMOS asks a MOS NAS about its disks, pools and sensors.
 	SensorMOS SensorType = "mos"
+	// SensorSpeedtest measures the download, upload and ping of a connection.
+	SensorSpeedtest SensorType = "speedtest"
 )
 
 // SensorTypes lists every supported sensor type. Valid uses it, and a test walks
@@ -104,6 +106,7 @@ const (
 var SensorTypes = []SensorType{
 	SensorHTTP, SensorTCP, SensorPing, SensorDNS, SensorTLS, SensorDocker, SensorSNMP,
 	SensorSSH, SensorSMTP, SensorIMAP, SensorUDP, SensorRedirect, SensorHop, SensorSyslog, SensorDuplicati, SensorNUT, SensorDockerUpdates, SensorMOS,
+	SensorSpeedtest,
 }
 
 // Valid reports whether t is a known sensor type.
