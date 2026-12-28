@@ -33,13 +33,24 @@ here and what the release says are the same document.
   one sentence: "4 disks · hottest 41 °C · SMART ok · system 35 °C · 38 W · 2/2
   pools mounted". A disk that sleeps is named instead of woken: MOS reports its
   power status without asking the disk to spin up, and ProbeGlass never does.
-  The card shows the hottest disk's temperature; the detail window charts disk
-  and system temperatures, power draw and reported errors over time, the way a
-  UPS's does. `token` is an admin API token created under User Settings →
-  Admin API Tokens in MOS; `disks` and `smart` are watched unless turned off, and
+  The card shows the hottest disk's temperature; the detail window lists every
+  disk, the sleeping ones included, and every pool with its usage, and charts
+  disk and system temperatures, power draw and reported errors over time.
+  `token` is an admin API token created under Settings → Token → MOS Admin API
+  Token in MOS; `disks` and `smart` are watched unless turned off, and
   `temperature`, `power` and `pools` are opt-in. A SMART failure or a pool that
   is not mounted brings the sensor down; reported disk errors and sensor groups
-  MOS leaves unmapped are notes rather than verdicts.
+  MOS leaves unmapped are notes rather than verdicts. A token MOS refuses is
+  always a failure, and the message says so.
+
+### Fixed
+
+- **The Test button's answer stays where it can be read.** In the sensor and
+  channel forms it now stands in the footer beside the button until the next
+  press. A passed test used to be a strip that vanished after four seconds, and
+  the line that stayed was below the edge of the window.
+- **Testing a saved sensor uses its stored credentials.** The form holds a marker
+  in place of a password or token, and the test sent that marker to the device.
 
 ## [0.7.0] - 2026-12-11
 

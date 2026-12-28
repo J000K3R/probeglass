@@ -947,6 +947,18 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
 `,
 	},
+	{
+		version: 22,
+		name:    "mos-reports",
+		sql: `
+-- What a MOS sensor read on its last probe: every disk, the sleeping ones
+-- included, and every pool. JSON, read back whole, replaced on every probe.
+CREATE TABLE IF NOT EXISTS mos_reports (
+    sensor_id INTEGER PRIMARY KEY REFERENCES sensors(id) ON DELETE CASCADE,
+    data      TEXT    NOT NULL
+);
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

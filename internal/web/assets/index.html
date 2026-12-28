@@ -408,8 +408,10 @@
       <button class="icon-btn" id="modal-x" type="button" data-close data-i18n-aria="common.close" aria-label="Close">&times;</button>
     </div>
     <div id="modal-body" class="sheet-body"></div>
-    <p id="modal-error" class="form-error" role="alert"></p>
     <div class="sheet-foot">
+      <!-- In the footer, which stays on screen: above it the line sat at the end
+           of a form taller than the window, where nobody saw it. -->
+      <p id="modal-error" class="form-error" role="alert"></p>
       <button class="btn" type="button" id="modal-cancel" data-close data-i18n="common.cancel">Cancel</button>
       <button class="btn btn-ghost" type="button" id="modal-test" data-i18n="sensor.test">Test</button>
       <button class="btn btn-primary" type="submit" id="modal-save" data-i18n="common.save">Save</button>
