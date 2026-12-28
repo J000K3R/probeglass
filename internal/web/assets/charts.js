@@ -536,6 +536,13 @@ export function updatesText(n) {
 export function sensorReading(sensor) {
   if (!sensor || !sensor.last_sensor) return '';
   if (isUPSSensor(sensor)) return upsShort(sensor.metrics);
+  // The MOS sensor's number is the temperature of its hottest disk. A NAS
+  // whose disks all sleep, or one watched only for its pools, has none to
+  // show and falls back to what latency says.
+  if (sensor.type === 'mos') {
+    const m = sensor.metrics;
+    return m && Number.isFinite(m.temp) ? fmtUnit(m.temp, '°C') : '';
+  }
   if (sensor.type === 'docker_updates') {
     return sensor.status === 'down' && !sensor.status_code ? '' : updatesText(sensor.status_code || 0);
   }

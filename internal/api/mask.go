@@ -24,6 +24,9 @@ var secretOptionKeys = map[model.SensorType][]string{
 	// The Duplicati password opens the whole backup server, restores included.
 	model.SensorDuplicati: {"password", "preauth_token"},
 	model.SensorNUT:       {"nut_password"},
+	// The MOS API token reads the whole NAS — disks, pools, shares, sensors —
+	// and is minted in its web UI, so it is a credential like any other.
+	model.SensorMOS: {"token"},
 }
 
 func sensorSecretKeys(t model.SensorType) []string { return secretOptionKeys[t] }

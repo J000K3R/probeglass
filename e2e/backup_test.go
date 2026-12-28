@@ -105,23 +105,31 @@ func TestTheBackupButtonAsksForWhatTheMenusSay(t *testing.T) {
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Evaluate[chromedp.Void](installBackupRecorder),
-			chromedp.Evaluate[chromedp.Void](`
-				(() => {
+			// Both menus and the button in one expression, for the reason
+			// openSettingsCategory spells out: a rebuild of the settings page between
+			// two browser actions puts the menus back to their defaults, or takes away
+			// the button that was about to be clicked.
+			chromedp.Poll[chromedp.Void](`(() => {
 				  const scope = document.querySelector('#backup-scope');
+				  const days = document.querySelector('#backup-days');
+				  const button = document.querySelector('[data-action="backup-download"]');
+				  if (!scope || !days || !button) return false;
 				  scope.value = 'history';
 				  scope.dispatchEvent(new Event('change', { bubbles: true }));
-				  const days = document.querySelector('#backup-days');
 				  days.value = '7';
 				  days.dispatchEvent(new Event('change', { bubbles: true }));
-				})()`),
-			chromedp.Click(`[data-action="backup-download"]`),
+				  button.click();
+				  return true;
+				})()`, chromedp.WithPollingTimeout(10*time.Second)),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "backup-click")
 		t.Fatalf("could not press Download: %v", err)
 	}
 
-	eventually(t, ctx, `window.__backup !== null && window.__backup.body !== ''`,
+	// The recorder reads the body on its own copy of the response, so it can finish
+	// before the page has named the file. The download is done when both are there.
+	eventually(t, ctx, `window.__backup !== null && window.__backup.body !== '' && window.__backup.filename !== ''`,
 		"pressing Download never produced a backup", dir, "backup-no-file", 20*time.Second)
 	got := read[backupDownload](t, ctx, `window.__backup`, "the download")
 

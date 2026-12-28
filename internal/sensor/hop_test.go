@@ -55,7 +55,7 @@ func TestHopProberReachesLoopback(t *testing.T) {
 	if !got.Success {
 		t.Fatalf("loopback did not answer: %s", got.Message)
 	}
-	if !strings.Contains(got.Message, "reached") {
+	if !strings.Contains(got.Message, "is the target") {
 		t.Errorf("message %q does not say the destination answered", got.Message)
 	}
 }
