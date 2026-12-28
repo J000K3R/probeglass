@@ -489,6 +489,23 @@
   </form>
 </dialog>
 
+<!-- -------------------------------------------------------------- mail editor -->
+<!-- Opened from the channel form, which stays behind it and gets the result. -->
+<dialog id="modal-mail" class="sheet sheet-mail">
+  <form id="mail-form" method="dialog">
+    <div class="sheet-head">
+      <h2 id="mail-heading"></h2>
+      <button class="icon-btn" id="mail-x" type="button" data-close data-i18n-aria="common.close" aria-label="Close">&times;</button>
+    </div>
+    <div id="mail-editor" class="sheet-body"></div>
+    <p id="mail-error" class="form-error" role="alert"></p>
+    <div class="sheet-foot">
+      <button class="btn" type="button" id="mail-cancel" data-close data-i18n="common.cancel">Cancel</button>
+      <button class="btn btn-primary" type="submit" id="mail-save" data-i18n="common.save">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- ------------------------------------------------------------ sensor catalogue -->
 <!-- The type field opens this instead of a corner panel. It is the whole list of
      sensors — grouped and searchable — plus the device templates, which add a

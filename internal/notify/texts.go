@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
@@ -89,17 +90,20 @@ func customText(cfg map[string]string, key string, ev Event) string {
 
 // textKeys lists every configuration key that holds a text.
 func textKeys() []string {
-	keys := []string{TemplateTitleKey, TemplateBodyKey}
+	keys := []string{TemplateTitleKey, TemplateBodyKey, HeadlineKey, mailButtonKey, mailFooterKey}
 	for _, ev := range Events {
-		keys = append(keys, TemplateTitleKey+"_"+string(ev), TemplateBodyKey+"_"+string(ev))
+		keys = append(keys, TemplateTitleKey+"_"+string(ev), TemplateBodyKey+"_"+string(ev), HeadlineKey+"_"+string(ev))
 	}
 	return keys
 }
 
-// validateTexts checks the language and that every text parses.
+// validateTexts checks the language, the look of a mail and that every text parses.
 func validateTexts(cfg map[string]string) error {
 	if code := FieldValue(cfg, LanguageKey); code != "" && !lang.Known(code) {
 		return fmt.Errorf("language must be one of %s", strings.Join(lang.Codes, ", "))
+	}
+	if err := validateMailDesign(cfg); err != nil {
+		return err
 	}
 	for _, key := range textKeys() {
 		if raw := strings.TrimSpace(cfg[key]); raw != "" {
@@ -141,36 +145,69 @@ func (d *Dispatcher) Language(ctx context.Context, ch model.Channel) string {
 	return d.DashboardLanguage(ctx)
 }
 
-// Preview renders the texts of a configuration for one event against an example, so
-// that somebody writing one can read it before anything breaks. The report is the real
-// one, since there is always a week to write about.
-func Preview(cfg map[string]string, ev Event, code, baseURL string, report *Report, now time.Time) (title, body string, err error) {
-	if !slices.Contains(Events, ev) {
-		return "", "", fmt.Errorf("unknown message %q", ev)
+// Example is what a preview is about: a message for an event that has not happened.
+type Example struct {
+	Type    string // of the channel
+	Config  map[string]string
+	Event   Event
+	Lang    string
+	BaseURL string
+	Report  *Report // the real one, since there is always a week to write about
+	Images  func(id int64) (string, []byte, error)
+	Now     time.Time
+}
+
+// Previewed is a message as its reader would get it. HTML is set for a mail.
+type Previewed struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	HTML  string `json:"html,omitempty"`
+}
+
+// Preview renders one message of a configuration against an example, so that
+// somebody writing a text can read it before anything breaks. The rest of the
+// configuration may still be incomplete.
+func Preview(ex Example) (Previewed, error) {
+	var out Previewed
+	if !slices.Contains(Events, ex.Event) {
+		return out, fmt.Errorf("unknown message %q", ex.Event)
 	}
-	if err := validateTexts(cfg); err != nil {
-		return "", "", err
+	if err := validateTexts(ex.Config); err != nil {
+		return out, err
 	}
-	url := strings.TrimRight(baseURL, "/")
+	if ex.Event == EventReport && ex.Report == nil {
+		return out, errors.New("there is no report to show")
+	}
+	url := strings.TrimRight(ex.BaseURL, "/")
 	if url == "" {
 		url = "http://probeglass.local:8080"
 	}
-	if ev == EventReport && report == nil {
-		return "", "", errors.New("there is no report to show")
-	}
-	msg := Message{Event: ev, Lang: code, URL: url, Time: now}
-	if ev == EventReport {
-		msg.Report = report
+	msg := Message{Event: ex.Event, Lang: ex.Lang, URL: url, Time: ex.Now, Images: ex.Images}
+	if ex.Event == EventReport {
+		msg.Report = ex.Report
 	} else {
 		msg.URL += "/#/sensor/1"
 		msg.Sensor = model.Sensor{Name: "NAS", Type: model.SensorHTTP, Target: "http://192.168.1.10",
 			Group: "Homelab", Tags: []string{"storage"}}
 		msg.Result = model.Result{Message: "connection refused"}
-		msg.Incident = &model.Incident{StartedAt: now.Add(-12 * time.Minute)}
-		if ev == EventUp || ev == EventTest {
+		msg.Incident = &model.Incident{StartedAt: ex.Now.Add(-12 * time.Minute)}
+		if ex.Event == EventUp || ex.Event == EventTest {
 			msg.Result = model.Result{Success: true, StatusCode: 200, LatencyMS: 42, Message: "HTTP 200 OK"}
 		}
 	}
-	title, body = render(msg, cfg, now)
-	return title, body, nil
+	msg.Title, msg.Body = render(msg, ex.Config, ex.Now)
+	out.Title, out.Body = msg.Title, msg.Body
+	if ex.Type == "email" {
+		e := &emailNotifier{cfg: ex.Config, host: firstNonEmpty(ex.Config["host"], "smtp.example.org"),
+			port: 587, security: firstNonEmpty(ex.Config["security"], "starttls")}
+		if n, err := strconv.Atoi(FieldValue(ex.Config, "port")); err == nil {
+			e.port = n
+		}
+		page, err := e.html(msg, msg.Title, &images{load: ex.Images, address: inPage})
+		if err != nil {
+			return out, err
+		}
+		out.HTML = string(page)
+	}
+	return out, nil
 }

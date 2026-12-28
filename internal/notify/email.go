@@ -177,7 +177,7 @@ func (e *emailNotifier) Send(ctx context.Context, msg Message) error {
 }
 
 // compose builds the RFC 5322 message: the text every channel gets, and the same
-// as HTML with the logo it shows. A message whose HTML cannot be drawn goes out as
+// as HTML with the pictures it shows. A message whose HTML cannot be drawn goes out as
 // text alone, because an alert that looks plain is better than none.
 func (e *emailNotifier) compose(msg Message) []byte {
 	subject := strings.Join(strings.Fields(msg.Title), " ")
@@ -204,12 +204,22 @@ func (e *emailNotifier) compose(msg Message) []byte {
 	h("Auto-Submitted", "auto-generated")
 	h("X-ProbeGlass-Event", string(msg.Event))
 
-	page, err := e.html(msg, subject)
+	pics := &images{load: msg.Images, address: inMail}
+	page, err := e.html(msg, subject, pics)
+	text := msg.Body
+	if own := customText(e.cfg, TemplateBodyKey, msg.Event); own != "" {
+		if rich := msg.rich(own); rich != "" {
+			text = plainText(rich)
+			if msg.Report != nil {
+				text = strings.ReplaceAll(text, reportMark, msg.Report.Body)
+			}
+		}
+	}
 	if err != nil {
 		h("Content-Type", "text/plain; charset=utf-8")
 		h("Content-Transfer-Encoding", "quoted-printable")
 		buf.WriteString("\r\n")
-		writeQuoted(&buf, msg.Body)
+		writeQuoted(&buf, text)
 		buf.WriteString("\r\n")
 		return buf.Bytes()
 	}
@@ -218,16 +228,19 @@ func (e *emailNotifier) compose(msg Message) []byte {
 	alt := multipart.NewWriter(&buf)
 	h("Content-Type", mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": alt.Boundary()}))
 	buf.WriteString("\r\n")
-	part(alt, func(w io.Writer) { writeQuoted(w, msg.Body) },
+	part(alt, func(w io.Writer) { writeQuoted(w, text) },
 		"Content-Type", "text/plain; charset=utf-8", "Content-Transfer-Encoding", "quoted-printable")
 
 	var inner bytes.Buffer
 	rel := multipart.NewWriter(&inner)
 	part(rel, func(w io.Writer) { writeQuoted(w, string(page)) },
 		"Content-Type", "text/html; charset=utf-8", "Content-Transfer-Encoding", "quoted-printable")
-	part(rel, func(w io.Writer) { writeBase64(w, mailLogo) },
-		"Content-Type", "image/png", "Content-Transfer-Encoding", "base64",
-		"Content-ID", "<"+mailLogoID+">", "Content-Disposition", `inline; filename="probeglass.png"`)
+	for i, img := range pics.list {
+		name := fmt.Sprintf("image%d.%s", i+1, strings.TrimPrefix(img.MediaType, "image/"))
+		part(rel, func(w io.Writer) { writeBase64(w, img.Data) },
+			"Content-Type", img.MediaType, "Content-Transfer-Encoding", "base64",
+			"Content-ID", "<"+img.ID+">", "Content-Disposition", `inline; filename="`+name+`"`)
+	}
 	_ = rel.Close()
 	part(alt, func(w io.Writer) { _, _ = w.Write(inner.Bytes()) },
 		"Content-Type", mime.FormatMediaType("multipart/related", map[string]string{"boundary": rel.Boundary(), "type": "text/html"}))

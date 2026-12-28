@@ -41,6 +41,12 @@ here and what the release says are the same document.
   for down, recovered, reminder, escalation, test and the weekly report, with
   variables such as `%NAME%` that the form lists and inserts, and a preview. The
   existing `title_template` and `body_template` keep working, Go templates included.
+- **An editor for the e-mails, with the finished mail beside it.** Six templates,
+  each shown as a small preview in the dashboard's language, and everything on them
+  can be changed: logo, name, colours, font, light or dark, the button, the table of
+  details and the last line. Subject, headline and text are written per message, with
+  bold, lists, links, emojis and pictures uploaded from the computer or phone. The
+  preview is drawn by the code that sends the mail.
 - **A sensor for NASes running MOS.** It reads the MOS admin API on `/api/v1` —
   the disks with their live temperatures and SMART status, the temperature and
   power sensors mapped in MOS, and the storage pools — and says what it found in

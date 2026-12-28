@@ -117,11 +117,16 @@ const uploadSlack = 8 << 10
 // what refuses an SVG and a file that is not an image at all.
 func (s *Server) handleUploadIcon(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	// A picture for an e-mail comes in through the same door under larger limits.
+	lim := icon.IconLimits
+	if r.URL.Query().Get("purpose") == "mail" {
+		lim = icon.PictureLimits
+	}
 	// The cap is a little over the real one so that the readable refusal below can
 	// happen; a body that busts this one is not an icon by any measure.
-	r.Body = http.MaxBytesReader(w, r.Body, int64(icon.MaxBytes)+uploadSlack)
-	if err := r.ParseMultipartForm(int64(icon.MaxBytes) + uploadSlack); err != nil {
-		writeError(w, http.StatusBadRequest, "the upload could not be read: %s", parseErrText(err))
+	r.Body = http.MaxBytesReader(w, r.Body, int64(lim.MaxBytes)+uploadSlack)
+	if err := r.ParseMultipartForm(int64(lim.MaxBytes) + uploadSlack); err != nil {
+		writeError(w, http.StatusBadRequest, "the upload could not be read: %s", parseUploadErrText(err, lim.MaxBytes, lim.Noun))
 		return
 	}
 	defer func() {
@@ -136,7 +141,7 @@ func (s *Server) handleUploadIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, int64(icon.MaxBytes)+1))
+	data, err := io.ReadAll(io.LimitReader(file, int64(lim.MaxBytes)+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "the upload could not be read: %s", err.Error())
 		return
@@ -149,7 +154,7 @@ func (s *Server) handleUploadIcon(w http.ResponseWriter, r *http.Request) {
 		// all about the file.
 		ic.Name = strings.TrimSuffix(header.Filename, filepath.Ext(header.Filename))
 	}
-	if err := s.store.CreateIcon(ctx, &ic, data); err != nil {
+	if err := s.store.CreatePicture(ctx, &ic, data, lim); err != nil {
 		if isValidationError(err) {
 			writeError(w, http.StatusBadRequest, "%s", err.Error())
 			return
@@ -181,9 +186,9 @@ func (s *Server) handleDeleteIcon(w http.ResponseWriter, r *http.Request) {
 	var inUse *store.IconInUseError
 	if errors.As(err, &inUse) {
 		writeError(w, http.StatusConflict,
-			"this icon is still used by %d sensor(s), %d site(s) and %d group(s): "+
+			"this icon is still used by %d sensor(s), %d site(s), %d group(s) and %d alert channel(s): "+
 				"take it off them first, or delete it with clear=1 to empty those fields",
-			inUse.Sensors, inUse.Sites, inUse.Groups)
+			inUse.Sensors, inUse.Sites, inUse.Groups, inUse.Channels)
 		return
 	}
 	if errors.Is(err, store.ErrNotFound) {
@@ -621,15 +626,8 @@ func (s *Server) handleForgetTag(w http.ResponseWriter, r *http.Request) {
 // helpers
 // ---------------------------------------------------------------------------
 
-// parseErrText says what was wrong with the multipart body in words that make
-// sense to whoever sent it. The MaxBytesError is the one worth naming: its own
-// message is about an HTTP body, and the sentence a person gets should be about
-// their file.
-func parseErrText(err error) string {
-	return parseUploadErrText(err, icon.MaxBytes, "an icon")
-}
-
-// parseUploadErrText is the sentence for a multipart body over its cap. The noun
+// parseUploadErrText is the sentence for a multipart body over its cap: the error's
+// own message is about an HTTP body, and a person's is about their file. The noun
 // is the caller's: "an icon", "a background image".
 func parseUploadErrText(err error, maxBytes int, noun string) string {
 	var tooLarge *http.MaxBytesError
