@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -765,7 +766,24 @@ func (s *Server) handleValidateSensor(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body: %s", err.Error())
 		return
 	}
-	c := in.toSensor(model.Sensor{Enabled: true})
+	base := model.Sensor{Enabled: true}
+	// ?id= names the sensor being edited. Its form holds a marker where a stored
+	// credential is, and without the sensor behind it the test would send that
+	// marker to the device as the password.
+	if raw := r.URL.Query().Get("id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid id")
+			return
+		}
+		existing, err := s.store.GetSensor(r.Context(), id)
+		if err != nil {
+			s.fail(w, err, statusForStoreError(err), "%s", err.Error())
+			return
+		}
+		base = existing
+	}
+	c := unmaskSensor(in.toSensor(base), base)
 	store.NormaliseSensor(&c)
 
 	resp := map[string]any{"valid": true}

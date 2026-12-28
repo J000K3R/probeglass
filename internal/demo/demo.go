@@ -752,8 +752,8 @@ func Seed(ctx context.Context, st *store.Store, days int) (Result, error) {
 		}
 	}
 
-	// The Duplicati sensor's jobs and runs, and the container-update sensor's
-	// list, which their cards and windows are drawn from.
+	// The Duplicati sensor's jobs and runs, the container-update sensor's list
+	// and the MOS sensor's disks and pools, which their cards and windows are drawn from.
 	for _, c := range created {
 		switch c.Type {
 		case model.SensorDuplicati:
@@ -763,6 +763,10 @@ func Seed(ctx context.Context, st *store.Store, days int) (Result, error) {
 		case model.SensorDockerUpdates:
 			if err := st.SaveContainerReport(ctx, c.ID, containerReport(now)); err != nil {
 				return Result{}, fmt.Errorf("write the container report for %q: %w", c.Name, err)
+			}
+		case model.SensorMOS:
+			if err := st.SaveMOSReport(ctx, c.ID, mosReport(now)); err != nil {
+				return Result{}, fmt.Errorf("write the NAS report for %q: %w", c.Name, err)
 			}
 		default:
 		}

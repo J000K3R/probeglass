@@ -320,6 +320,32 @@ func mosMessage(m map[string]float64) string {
 		m["temp"], m["sys_temp"], m["power"])
 }
 
+// mosReport is the disks and pools behind the demo MOS NAS's message: four
+// disks, one of them asleep, in two mounted pools.
+func mosReport(now time.Time) model.MOSReport {
+	num := func(v float64) *float64 { return &v }
+	const tb = 1_000_000_000_000
+	awake := func(name, disk, kind string, size int64, temp, hours float64) model.MOSDisk {
+		return model.MOSDisk{Name: name, Model: disk, Kind: kind, Size: size,
+			State: model.MOSDiskActive, Smart: model.MOSSmartOK,
+			Temperature: num(temp), Errors: num(0), PowerOnHours: num(hours)}
+	}
+	return model.MOSReport{
+		Checked: now.UTC(),
+		Disks: []model.MOSDisk{
+			awake("sda", "WDC WD80EFZZ", "hdd", 8*tb, 38, 23104),
+			{Name: "sdb", Model: "WDC WD80EFZZ", Kind: "hdd", Size: 8 * tb, State: model.MOSDiskSleeping},
+			awake("sdc", "WDC WD80EFZZ", "hdd", 8*tb, 37, 23098),
+			awake("nvme0n1", "Samsung SSD 980 1TB", "nvme", tb, 36, 9120),
+		},
+		Pools: []model.MOSPool{
+			{Name: "storage", Kind: "mergerfs", Mounted: true, Total: 16 * tb, Used: 10 * tb,
+				Data: []string{"sda", "sdc"}, Parity: []string{"sdb"}},
+			{Name: "cache", Kind: "btrfs", Mounted: true, Total: tb, Used: tb / 5, Data: []string{"nvme0n1"}},
+		},
+	}
+}
+
 // speedMetrics invents one speed test: a 250/40 line that slows down a little when
 // everybody is home in the evening.
 func speedMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {

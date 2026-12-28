@@ -583,6 +583,11 @@ func (s *Scheduler) probe(ctx, probeCtx context.Context, c model.Sensor) sensor.
 			s.log.Error("store container report", "sensor", c.Name, "error", err)
 		}
 	}
+	if out.MOS != nil {
+		if err := s.store.SaveMOSReport(ctx, c.ID, *out.MOS); err != nil {
+			s.log.Error("store MOS report", "sensor", c.Name, "error", err)
+		}
+	}
 	return out
 }
 

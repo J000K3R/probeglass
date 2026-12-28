@@ -39,6 +39,9 @@ type Outcome struct {
 	// Containers is what a container-update sensor found, container by
 	// container. Nil when the Docker socket could not be read.
 	Containers *model.ContainerReport
+	// MOS is what a MOS sensor read, disk by disk and pool by pool. Nil when the
+	// NAS could not be read.
+	MOS *model.MOSReport
 }
 
 // Failed reports whether the probe failed.

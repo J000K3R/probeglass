@@ -477,7 +477,10 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 			}
 		case model.SensorMOS, model.SensorSpeedtest:
 			// The window charts the stored metrics across every range, the way a
-			// UPS's and a value sensor's are.
+			// UPS's and a value sensor's are; a NAS adds its disks and pools.
+			if s.Type == model.SensorMOS {
+				extra = append(extra, "/api/sensors/"+id+"/mos")
+			}
 			for _, rng := range ranges {
 				extra = append(extra, "/api/sensors/"+id+"/metrics?range="+rng)
 			}

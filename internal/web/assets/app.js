@@ -303,6 +303,7 @@ function sheet({ dialog, form, title, body, error, save, cancel, x, test, footer
       el.dataset.locked = locked ? '1' : '';
       $(body).innerHTML = markup;
       $(error).textContent = '';
+      $(error).classList.remove('is-ok');
       $(title).textContent = heading;
       applyTranslations($(dialog));
       // After applyTranslations, not before: the save button carries the generic
@@ -2575,7 +2576,7 @@ async function loadDetailBody(id) {
     const value = C.isValueSensor(sensor) && sensor.unit !== 'duration';
     const mos = sensor?.type === 'mos';
     const speed = sensor?.type === 'speedtest';
-    const [series, uptime, results, backups, ups, metrics, containers] = await Promise.all([
+    const [series, uptime, results, backups, ups, metrics, containers, nas] = await Promise.all([
       api(`/api/sensors/${id}/series?range=${range}`),
       api(`/api/sensors/${id}/uptime?range=${range}`),
       api(`/api/sensors/${id}/results?limit=40`),
@@ -2585,12 +2586,13 @@ async function loadDetailBody(id) {
       nut ? api(`/api/sensors/${id}/ups`).catch((err) => ({ error: err.message })) : null,
       nut || value || mos || speed ? api(`/api/sensors/${id}/metrics?range=${range}`) : null,
       sensor?.type === 'docker_updates' ? api(`/api/sensors/${id}/containers`) : null,
+      mos ? api(`/api/sensors/${id}/mos`).catch(() => null) : null,
     ]);
     if (state.detail !== id) return;
     body.innerHTML = detailMarkup(id, series, uptime, results, backups,
       nut ? { live: ups, points: metrics?.points || [], range } : null,
       { containers, values: value ? { points: metrics?.points || [], range } : null,
-        mos: mos ? { points: metrics?.points || [], range } : null,
+        mos: mos ? { points: metrics?.points || [], range, report: nas } : null,
         speed: speed ? { points: metrics?.points || [], range } : null });
     // Everything that had accumulated is on screen now.
     detailProbes = 0;
@@ -2710,7 +2712,7 @@ function detailMarkup(id, series, uptime, results, backups, ups, extra = {}) {
   const mosData = extra.mos;
   // A speed test's latency is its ping, which has a chart of its own.
   const speed = extra.speed;
-  const noLatency = !!ups || updates || valued || !!speed || C.isValueSensor(sensor);
+  const noLatency = !!ups || updates || valued || !!mosData || !!speed || C.isValueSensor(sensor);
   const resultWord = (r) => (updates && r.success
     ? C.updatesText(r.status_code || 0)
     : r.success ? t('status.up') : t('status.down'));
@@ -2732,7 +2734,7 @@ function detailMarkup(id, series, uptime, results, backups, ups, extra = {}) {
     ${valued ? valueMarkup(sensor, extra.values, width) : ''}
     ${mosData ? mosMarkup(sensor, mosData, width) : ''}
     ${speed ? speedMarkup(sensor, speed, width) : ''}
-    ${ups || valued || speed ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
+    ${ups || valued || mosData || speed ? `<h3 class="section-title">${esc(t('ups.availability'))}</h3>` : ''}
     ${updates ? '' : `<div class="detail-stats">
       <div class="stat"><span class="stat-label">${esc(t('detail.uptime'))}</span><span class="stat-value">${esc(C.fmtPct(stats.percent))}</span></div>
       ${noLatency ? '' : `<div class="stat"><span class="stat-label">${esc(t('detail.avg'))}</span><span class="stat-value">${esc(C.fmtLatency(stats.latency_ms))}</span></div>`}
@@ -2999,53 +3001,36 @@ function upsMarkup(sensor, ups, width) {
 // ---------------------------------------------------------------------------
 
 /**
- * The storage a MOS NAS reported: the temperatures it reads, its power draw,
- * whether SMART or a pool has something to say, and how they moved. Which
- * figures exist depends on the areas the sensor watches and on what the NAS
- * maps, so every one is drawn only when the last probe actually read it.
+ * The storage a MOS NAS reported: a few figures for the whole box, then every
+ * disk and every pool on a row of its own, then how the readings moved. Which of
+ * them exist depends on the areas the sensor watches and on what the NAS maps,
+ * so each is drawn only when the last probe read it.
  */
 function mosMarkup(sensor, data, width) {
   const m = sensor.metrics || {};
   const num = (k) => (Number.isFinite(m[k]) ? m[k] : null);
+  const { disks, pools, checked } = data.report || {};
+  const stat = (label, value, sub = '') => `<div class="stat"><span class="stat-label">${esc(label)}</span>
+    <span class="stat-value">${esc(value)}</span>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}</div>`;
+
+  const asleep = (disks || []).filter((d) => d.state === 'sleeping').length;
+  const mounted = (pools || []).filter((p) => p.mounted).length;
   const temp = num('temp');
-  const sysTemp = num('sys_temp');
-  const power = num('power');
-  const warning = num('smart_warning');
-  const failed = num('smart_failed');
-  const poolProblem = num('pool_problem');
-  const errors = num('errors');
-  const hours = num('power_on_hours');
-
-  const smartPill = warning === null
-    ? `<span class="pill st-muted">${esc(t('mos.unknown'))}</span>`
-    : failed > 0
-      ? `<span class="pill st-down">${esc(t('mos.smartFailed'))}</span>`
-      : warning > 0
-        ? `<span class="pill st-warn">${esc(t('mos.smartWarned'))}</span>`
-        : `<span class="pill st-up">${esc(t('mos.smartOk'))}</span>`;
-
-  const hero = `
-    <div class="ups-hero">
-      <div class="stat"><span class="stat-label">${esc(t('mos.diskTemp'))}</span>
-        <span class="stat-value">${temp === null ? '—' : esc(C.fmtUnit(temp, '°C'))}</span></div>
-      ${sysTemp === null ? '' : `<div class="stat"><span class="stat-label">${esc(t('mos.sysTemp'))}</span>
-        <span class="stat-value">${esc(C.fmtUnit(sysTemp, '°C'))}</span></div>`}
-      ${power === null ? '' : `<div class="stat"><span class="stat-label">${esc(t('mos.powerNow'))}</span>
-        <span class="stat-value">${Math.round(power)} W</span></div>`}
-      <div class="stat"><span class="stat-label">${esc(t('mos.smart'))}</span>
-        <span class="ups-pills">${smartPill}</span></div>
-    </div>`;
-
-  const facts = factsDl([
-    [t('mos.pools'), poolProblem === null ? '' : poolProblem > 0 ? t('mos.poolProblem') : t('mos.poolsOk')],
-    [t('mos.errors'), errors === null ? '' : String(Math.round(errors))],
-    [t('mos.powerOnHours'), hours === null ? '' : C.fmtUnit(hours, 'h')],
-  ]);
+  const hottest = temp === null ? '' : (disks || []).find((d) => d.temperature === temp)?.name || '';
+  const hero = [
+    disks ? stat(t('mos.disks'), String(disks.length), asleep ? t('mos.asleepCount', { n: asleep }) : t('mos.noneAsleep')) : '',
+    pools ? stat(t('mos.pools'), `${mounted}/${pools.length}`, t('mos.poolsMounted')) : '',
+    temp === null ? '' : stat(t('mos.diskTemp'), C.fmtUnit(temp, '°C'), hottest),
+    num('sys_temp') === null ? '' : stat(t('mos.sysTemp'), C.fmtUnit(num('sys_temp'), '°C')),
+    num('power') === null ? '' : stat(t('mos.powerNow'), `${Math.round(num('power'))} W`),
+  ].join('');
 
   const to = new Date();
   const from = new Date(to.getTime() - (RANGE_MS[data.range] || RANGE_MS['24h']));
   const pts = data.points || [];
   const opts = { width, height: 150, from, to, emptyText: t('mos.noHistory') };
+  // A line that never left zero says nothing the table has not said.
+  const hadErrors = pts.some((p) => p.values?.errors > 0) || num('errors') > 0;
   const charts = [
     [t('mos.chartTemp'), C.metricChart(pts, [
       { key: 'temp', label: t('mos.diskTemp'), cls: 'm-1' },
@@ -3053,14 +3038,76 @@ function mosMarkup(sensor, data, width) {
     ], { ...opts, fmt: (n) => C.fmtUnit(n, '°C') })],
     [t('mos.chartPower'), C.metricChart(pts, [{ key: 'power', label: t('mos.powerNow'), cls: 'm-3' }],
       { ...opts, min: 0, fmt: (w) => `${Math.round(w)} W` })],
-    [t('mos.chartErrors'), C.metricChart(pts, [{ key: 'errors', label: t('mos.errors'), cls: 'm-1' }],
-      { ...opts, min: 0, fmt: (n) => String(Math.round(n)) })],
+    [t('mos.chartErrors'), hadErrors ? C.metricChart(pts, [{ key: 'errors', label: t('mos.errors'), cls: 'm-1' }],
+      { ...opts, min: 0, fmt: (n) => String(Math.round(n)) }) : 'chart-empty'],
   ].filter(([, markup]) => !markup.includes('chart-empty'));
 
   return `
-    ${hero}
-    ${facts}
+    ${hero ? `<div class="ups-hero">${hero}</div>` : ''}
+    ${disks || pools ? `<p class="muted small">${esc(t('mos.checked', { ago: C.fmtAgo(checked) }))}</p>` : `<p class="muted">${esc(t('mos.notYet'))}</p>`}
+    ${disks ? mosDisksMarkup(disks) : ''}
+    ${pools ? mosPoolsMarkup(pools) : ''}
     ${charts.map(([title, markup]) => `<h3 class="section-title">${esc(title)}</h3><div class="ups-chart">${markup}</div>`).join('')}`;
+}
+
+/** Disk makers count in thousands, so a 12 TB disk has to read "12 TB". */
+function mosSize(bytes) {
+  if (!bytes) return '';
+  const units = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log10(bytes) / 3));
+  return C.fmtUnit(bytes / 1000 ** i, units[i]);
+}
+
+function mosDisksMarkup(disks) {
+  const title = `<h3 class="section-title">${esc(t('mos.disks'))}</h3>`;
+  if (!disks.length) return `${title}<p class="muted">${esc(t('mos.noDisks'))}</p>`;
+  const none = '<span class="muted">—</span>';
+  const pill = (cls, text) => `<span class="pill ${cls}">${esc(text)}</span>`;
+  const state = { active: ['st-up', 'mos.active'], sleeping: ['st-paused', 'mos.sleeping'] };
+  const smart = { ok: ['st-up', 'mos.smartOk'], warning: ['st-warn', 'mos.smartWarned'], failed: ['st-down', 'mos.smartFailed'] };
+  const rows = disks.map((d) => {
+    const [stateCls, stateKey] = state[d.state] || ['st-muted', 'mos.unknown'];
+    const [smartCls, smartKey] = smart[d.smart] || [];
+    const sub = [d.model, (d.kind || '').toUpperCase(), mosSize(d.size)].filter((v) => v && v !== 'UNKNOWN').join(' · ');
+    const row = d.smart === 'failed' ? 'row-crit' : d.smart === 'warning' ? 'row-warn' : d.state === 'sleeping' ? 'is-asleep' : '';
+    return `
+      <tr class="${row}">
+        <td><b>${esc(d.name)}</b><span class="mos-sub">${esc(sub)}</span></td>
+        <td>${pill(stateCls, t(stateKey))}</td>
+        <td class="num">${Number.isFinite(d.temperature) ? esc(C.fmtUnit(d.temperature, '°C')) : none}</td>
+        <td>${smartKey ? pill(smartCls, t(smartKey)) : none}</td>
+        <td class="num">${Number.isFinite(d.errors) ? Math.round(d.errors) : none}</td>
+        <td class="num">${Number.isFinite(d.power_on_hours) ? esc(C.fmtUnit(d.power_on_hours, 'h')) : none}</td>
+      </tr>`;
+  }).join('');
+  return `${title}
+    <div class="table-wrap"><table class="results-table mos-table" data-mos="disks">
+      <thead><tr><th>${esc(t('mos.disk'))}</th><th>${esc(t('mos.state'))}</th><th class="num">${esc(t('mos.chartTemp'))}</th><th>${esc(t('mos.smart'))}</th><th class="num">${esc(t('mos.errors'))}</th><th class="num">${esc(t('mos.powerOnHours'))}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${disks.some((d) => d.state === 'sleeping') ? `<p class="muted small">${esc(t('mos.sleepingHint'))}</p>` : ''}`;
+}
+
+function mosPoolsMarkup(pools) {
+  const title = `<h3 class="section-title">${esc(t('mos.pools'))}</h3>`;
+  if (!pools.length) return `${title}<p class="muted">${esc(t('mos.noPools'))}</p>`;
+  const rows = pools.map((p) => {
+    const pct = p.total ? Math.round((p.used / p.total) * 100) : null;
+    const sub = [p.kind, p.raid].filter(Boolean).join(' · ');
+    return `
+      <tr class="${p.mounted ? '' : 'row-crit'}">
+        <td><b>${esc(p.name)}</b><span class="mos-sub">${esc(sub)}</span></td>
+        <td><span class="pill ${p.mounted ? 'st-up' : 'st-down'}">${esc(t(p.mounted ? 'mos.mounted' : 'mos.notMounted'))}</span></td>
+        <td>${pct === null ? '<span class="muted">—</span>' : `${esc(t('mos.usedOf', { used: mosSize(p.used) || '0', total: mosSize(p.total), pct }))}
+          <span class="level"><i style="width:${Math.min(100, pct)}%"></i></span>`}</td>
+        <td>${esc((p.data || []).join(', ')) || '<span class="muted">—</span>'}${p.parity?.length ? `<span class="mos-sub">${esc(t('mos.parity', { disks: p.parity.join(', ') }))}</span>` : ''}</td>
+      </tr>`;
+  }).join('');
+  return `${title}
+    <div class="table-wrap"><table class="results-table mos-table" data-mos="pools">
+      <thead><tr><th>${esc(t('mos.pool'))}</th><th>${esc(t('mos.state'))}</th><th>${esc(t('mos.usage'))}</th><th>${esc(t('mos.disks'))}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -3876,12 +3923,12 @@ const SENSOR_TYPES = [
     interval: 300,
     timeout: 30,
     fields: [
-      { key: 'token', type: 'password' },
-      { key: 'disks', type: 'bool' },
-      { key: 'smart', type: 'bool' },
-      { key: 'temperature', type: 'bool' },
-      { key: 'power', type: 'bool' },
-      { key: 'pools', type: 'bool' },
+      { key: 'token', type: 'password', required: true },
+      { key: 'disks', type: 'bool', default: true },
+      { key: 'smart', type: 'bool', default: true },
+      { key: 'temperature', type: 'bool', default: false },
+      { key: 'power', type: 'bool', default: false },
+      { key: 'pools', type: 'bool', default: false },
     ],
   },
   {
@@ -4035,9 +4082,13 @@ function optionField(field, options) {
 
   switch (field.type) {
     case 'bool': {
-      const current = value === undefined || value === null ? '' : String(value);
+      const unset = value === undefined || value === null;
+      // A field that names its default shows it as chosen; "optional" would leave
+      // the reader to find out whether it is on.
+      const known = field.default !== undefined;
+      const current = unset ? (known ? String(field.default) : '') : String(value);
       return choiceGroup(name, current, [
-        { value: '', label: t('common.optional') },
+        ...(known ? [] : [{ value: '', label: t('common.optional') }]),
         { value: 'true', label: t('common.yes') },
         { value: 'false', label: t('common.no') },
       ], label);
@@ -4581,7 +4632,18 @@ function applySensorType(form, value) {
     syncConditionalOptions(next.fields);
   }
   const summary = $('#option-summary');
-  if (summary) summary.textContent = t(next.labelKey);
+  if (summary) {
+    summary.textContent = t(next.labelKey);
+    const group = summary.closest('details');
+    group.classList.toggle('adv-hide', !needsOptions(next));
+    if (needsOptions(next)) group.open = true;
+  }
+}
+
+/** needsOptions: a type that cannot work without one of its options, so they are
+ *  shown in the simple interface too and never folded away. */
+function needsOptions(def) {
+  return def.fields.some((f) => f.required);
 }
 
 /**
@@ -6554,7 +6616,7 @@ function sensorFormMarkup(sensor) {
     <label class="field adv-hide"><span>${withHelp(t('sensor.reminder'), 'help.sensor.reminder')}</span>
       <input name="reminder_every" type="number" min="0" value="${sensor?.reminder_every || 0}"></label>
 
-    <details class="options adv-hide"${isNew ? ' open' : ''}>
+    <details class="options${needsOptions(def) ? '' : ' adv-hide'}"${isNew || needsOptions(def) ? ' open' : ''}>
       <summary id="option-summary">${esc(t(def.labelKey))}</summary>
       <div id="option-fields" class="grid-2">${def.fields.map((f) => `
         <div class="option-slot" data-option-key="${esc(f.key)}">${optionField(f, sensor?.options)}</div>`).join('')}</div>
@@ -6690,11 +6752,36 @@ document.addEventListener('click', (event) => {
 // form of its own, and its submit handler is below.
 const USER_MODES = new Set(['user', 'user-password', 'totp', 'totp-off', 'totp-codes', 'recovery']);
 
+/**
+ * fieldError says what is wrong with one field, at that field, and takes the
+ * reader there: the form is taller than the window, and the field can be out of
+ * sight when Save is pressed. It goes as soon as the field is changed.
+ */
+function fieldError(input, message) {
+  input.closest('.field, .field-row').querySelector('.field-error')?.remove();
+  const note = document.createElement('p');
+  note.className = 'form-error field-error';
+  note.id = `${input.name}-field-error`;
+  note.setAttribute('role', 'alert');
+  note.textContent = message;
+  (input.closest('.field-row-input') || input).after(note);
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', note.id);
+  input.addEventListener('input', () => {
+    note.remove();
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  }, { once: true });
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: 'center' });
+}
+
 $('#modal-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.target;
   const error = $('#modal-error');
   error.textContent = '';
+  error.classList.remove('is-ok');
   const save = $('#modal-save');
   save.disabled = true;
   try {
@@ -6716,7 +6803,12 @@ $('#modal-form').addEventListener('submit', async (event) => {
     }
     if (done) modal.close();
   } catch (err) {
-    error.textContent = err.message;
+    const name = form.elements.name;
+    if (err.status === 409 && name && /already exists/.test(err.message)) {
+      fieldError(name, t('common.nameTaken', { name: name.value.trim() }));
+    } else {
+      error.textContent = err.message;
+    }
   } finally {
     save.disabled = false;
   }
@@ -6786,22 +6878,18 @@ $('#group-form').addEventListener('submit', async (event) => {
 
 $('#modal-test').addEventListener('click', async () => {
   const form = $('#modal-form');
-  const error = $('#modal-error');
-  error.textContent = '';
+  const line = $('#modal-error');
+  line.textContent = '';
   const button = $('#modal-test');
   button.disabled = true;
   button.textContent = t('sensor.testing');
 
-  // say writes a result down where it can still be read afterwards, and
-  // announces it once. Both, because the two are read at different moments: the
-  // footer line stands beside the button that was just pressed and stays until
-  // the next press, and the message is a strip that takes itself away. A result
-  // written in one place only is a result somebody misses, and that is what "the
-  // Test button does nothing" was — the form was incomplete, the server answered
-  // with the reason, and the answer went into one thin line nobody noticed.
-  const say = (text, kind) => {
-    error.textContent = text;
-    toast(text, kind);
+  // The answer goes into the footer, beside the button that was just pressed, and
+  // stays until the next press. It used to be a strip that took itself away after
+  // four seconds, and that is what "the Test button does nothing" was.
+  const say = (text, ok) => {
+    line.textContent = text;
+    line.classList.toggle('is-ok', ok);
   };
 
   // Test what is on screen, not what is saved: the point is to catch a typo
@@ -6812,26 +6900,23 @@ $('#modal-test').addEventListener('click', async () => {
       const body = readChannelForm(form);
       const id = form.dataset.id;
       await api(id ? `/api/channels/test?id=${id}` : '/api/channels/test', { method: 'POST', body });
-      toast(t('channels.testOk'));
+      say(t('channels.testOk'), true);
     } else {
-      const result = await api('/api/sensors/validate', { method: 'POST', body: { ...sensor, probe: true } });
+      // The id lets the server put a stored credential back in place of its
+      // marker; the form never holds the credential itself.
+      const id = form.dataset.id;
+      const result = await api(`/api/sensors/validate${id ? `?id=${id}` : ''}`, { method: 'POST', body: { ...sensor, probe: true } });
       if (!result.valid) {
-        say(result.error, 'error');
+        say(result.error, false);
       } else if (result.result) {
-        const line = `${result.result.success ? t('sensor.testOk') : t('sensor.testFail')} · ${C.fmtLatency(result.result.latency_ms)} · ${result.result.message}`;
-        // Why the probe failed is the whole value of having pressed the button;
-        // a strip that leaves after four seconds would take it with it.
-        if (result.result.success) {
-          toast(line);
-        } else {
-          say(line, 'error');
-        }
+        const { success, latency_ms: latency, message } = result.result;
+        say(`${success ? t('sensor.testOk') : t('sensor.testFail')} · ${C.fmtLatency(latency)} · ${message}`, success);
       } else {
-        toast(t('sensor.testOk'));
+        say(t('sensor.testOk'), true);
       }
     }
   } catch (err) {
-    say(err.message, 'error');
+    say(err.message, false);
   } finally {
     button.disabled = false;
     button.textContent = t('sensor.test');

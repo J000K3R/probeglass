@@ -1879,6 +1879,21 @@ button.widget-pick-label {
   border-top: 1px solid var(--border);
 }
 
+/* What Test or Save answered, on a line of its own above the buttons. */
+.sheet-foot > .form-error {
+  flex: 1 0 100%;
+  order: -1;
+  margin: 0;
+  max-height: 6em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.sheet-foot:has(> .form-error) { flex-wrap: wrap; }
+.sheet-foot > .form-error:empty { display: none; }
+.form-error.is-ok { color: var(--ok); }
+.field-error { margin: 0; }
+input[aria-invalid='true'] { border-color: var(--crit); }
+
 /* The sensor catalogue: the type field's window. The tabs are buttons rather
    than radios, so the selected one needs the accent the chip group gets from its
    checked input. */
@@ -4280,6 +4295,10 @@ a.btn { text-decoration: none; }
 .value-big { font-size: var(--text-1); font-weight: 700; font-variant-numeric: tabular-nums; }
 .st-text-down { color: var(--crit); }
 .containers-table td { vertical-align: middle; }
+.mos-table td { vertical-align: middle; font-variant-numeric: tabular-nums; }
+.mos-table .mos-sub { display: block; color: var(--text-dim); font-size: var(--text-5); }
+.mos-table .level { min-width: 120px; margin-top: 5px; }
+.mos-table .is-asleep td { color: var(--text-dim); }
 .containers-table .mono { font-family: var(--mono); }
 .results-table tr.row-warn { background: color-mix(in srgb, var(--warn) 7%, transparent); }
 

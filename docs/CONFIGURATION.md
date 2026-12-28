@@ -501,7 +501,7 @@ sensors:
     interval: 5m
     timeout: 30s
     options:
-      token: "..."          # MOS: User Settings → Admin API Tokens
+      token: "..."          # MOS: Settings → Token → MOS Admin API Token
       temperature: true
       power: true
       pools: true
@@ -509,7 +509,7 @@ sensors:
 
 | Option | Default | Notes |
 |---|---|---|
-| `token` | — | admin API token, required; create it in MOS under **User Settings → Admin API Tokens**; masked in the API |
+| `token` | — | admin API token, required; create it in MOS under **Settings → Token → MOS Admin API Token**; masked in the API |
 | `disks` | `true` | the disks' live temperatures |
 | `smart` | `true` | each disk's SMART status, reported errors and power-on hours |
 | `temperature` | `false` | the temperature sensors mapped in MOS; the highest one is reported |
@@ -521,17 +521,20 @@ and timeout of the example; a sensor in this file that leaves them out gets the
 usual 60s and 10s.
 
 What brings the sensor down: a disk whose SMART status is `FAILED` or carries a
-warning, a pool that is not mounted, and a disk list or pool list that cannot be
-read. What is only noted in the message: reported disk errors, a disk without SMART
+warning, a pool that is not mounted, a disk list or pool list that cannot be read,
+and an API token MOS refuses. Mapped sensors that cannot be read bring it down too
+when they are all it watches. What is only noted in the message: reported disk errors, a disk without SMART
 data, and mapped sensors that are missing or cannot be read. No temperature is a
 failure on its own — there is no limit to set here.
 
 A sleeping disk is never woken. It is named in the message and contributes no
-values until it is awake again. USB and other removable disks, the boot stick among
-them, are left out.
+values until it is awake again. A hard disk in a USB case or a hot-swap bay is
+watched like any other; sticks and cards, the boot stick among them, are left out.
 
-Every probe stores what it read, and the detail window charts temperatures, power
-and errors from it:
+The detail window lists every disk, the sleeping ones included, with its state,
+temperature, SMART status, errors and power-on hours, and every pool with its state,
+usage and disks. Every probe also stores these numbers, and the window charts
+temperatures, power and errors from them:
 
 | Metric | Meaning |
 |---|---|

@@ -409,7 +409,7 @@ func TestDashboardIsActuallyUsable(t *testing.T) {
 	err = withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Click(`#modal-test`),
-			chromedp.WaitVisible(`#modal .toast`),
+			chromedp.WaitVisible(`#modal-error`),
 		)
 	})
 	if err != nil {
@@ -417,43 +417,30 @@ func TestDashboardIsActuallyUsable(t *testing.T) {
 		t.Fatalf("the sensor form's Test button produced no message: %v", err)
 	}
 
-	toastShown := `(() => {
-		const n = document.querySelector('#modal .toast');
-		if (!n) return 'no message was built inside the dialog';
-		if (n.getClientRects().length === 0) return 'the message has no box on screen';
+	// In sight without scrolling, and still there when a message that fades would
+	// have gone: the form is taller than the window, and the line was once below it.
+	answerShown := `(() => {
+		const n = document.querySelector('#modal-error');
+		if (n.textContent.trim() === '') return 'the message is empty';
 		const r = n.getBoundingClientRect();
 		const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
 		if (at !== n && !n.contains(at)) {
-			return 'the message is painted over by ' + (at ? at.tagName + '.' + at.className : 'nothing');
+			return 'the message is not on screen; there is ' + (at ? at.tagName + '.' + at.className : 'nothing') + ' in its place';
 		}
-		if (n.textContent.trim() === '') return 'the message is empty';
 		return '';
 	})()`
-	if problem, err := chromedp.Run(ctx, chromedp.Evaluate[string](toastShown)); err != nil {
-		t.Errorf("could not inspect the test message: %v", err)
-	} else if problem != "" {
-		capture(t, ctx, screenshotDir, "test-toast-behind-dialog")
-		t.Errorf("the result of the Test button is not readable: %s.\n"+
-			"The toast is built in app.js; while a dialog is open it has to be appended "+
-			"inside it, because a modal dialog paints its backdrop over anything left on "+
-			"the page.", problem)
+	for _, wait := range []time.Duration{0, 5 * time.Second} {
+		time.Sleep(wait)
+		if problem, err := chromedp.Run(ctx, chromedp.Evaluate[string](answerShown)); err != nil {
+			t.Errorf("could not inspect the test message: %v", err)
+		} else if problem != "" {
+			capture(t, ctx, screenshotDir, "test-answer-unreadable")
+			t.Errorf("the result of the Test button is not readable after %s: %s", wait, problem)
+		}
 	}
 
-	// And the same button on a form the server will not probe at all. This is the
-	// case that was reported as "the Test button does nothing": the form was
-	// incomplete, the server answered with the reason, and the reason was written
-	// into one thin line at the bottom of a long dialog — the one place in it
-	// nobody looks. Every outcome now writes that line *and* raises a message.
-	//
-	// The message from the run above is waited out rather than assumed away. It
-	// stays on screen for a few seconds, and a check that matched it would pass
-	// with the second press having done nothing whatever.
-	if err := chromedp.Do(ctx, chromedp.Poll[chromedp.Void](
-		`document.querySelectorAll('#modal .toast').length === 0`,
-		chromedp.WithPollingTimeout(10*time.Second))); err != nil {
-		t.Logf("the message from the first press never went away: %v", err)
-	}
-
+	// And the same button on a form the server will not probe at all, which has to
+	// answer in the same place with the reason.
 	unfillable := `(() => {
 		const field = document.querySelector('#modal [name="target"]');
 		if (!field) return 'the form has no target field';
@@ -470,7 +457,7 @@ func TestDashboardIsActuallyUsable(t *testing.T) {
 	err = withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Click(`#modal-test`),
-			chromedp.WaitVisible(`#modal .toast`),
+			chromedp.WaitVisible(`#modal-error`),
 		)
 	})
 	if err != nil {
@@ -481,19 +468,39 @@ func TestDashboardIsActuallyUsable(t *testing.T) {
 			"the window.", err)
 	}
 
-	refused := `(() => {
-		const said = document.querySelector('#modal .toast');
-		const line = document.querySelector('#modal-error');
-		if (said.textContent.trim() === '') return 'the message is empty';
-		if (said.getClientRects().length === 0) return 'the message has no box on screen';
-		if (line.textContent.trim() === '') return 'the dialog left its own error line empty';
-		return '';
-	})()`
-	if problem, err := chromedp.Run(ctx, chromedp.Evaluate[string](refused)); err != nil {
+	if problem, err := chromedp.Run(ctx, chromedp.Evaluate[string](answerShown)); err != nil {
 		t.Errorf("could not inspect the refusal: %v", err)
 	} else if problem != "" {
 		capture(t, ctx, screenshotDir, "test-refusal-unreadable")
 		t.Errorf("the refusal of an incomplete form is not readable: %s", problem)
+	}
+
+	// Saving under a name that is taken: the reader is at the bottom of the form,
+	// where Save is, and the field that is wrong is at the top.
+	taken := `(async () => {
+		const sensors = await fetch('/api/sensors').then((r) => r.json());
+		const modal = document.querySelector('#modal');
+		modal.querySelector('[name="name"]').value = sensors[0].name;
+		modal.querySelector('[name="target"]').value = 'http://127.0.0.1:9/';
+		modal.scrollTop = modal.scrollHeight;
+		document.querySelector('#modal-save').click();
+		return true;
+	})()`
+	if err := withTimeout(ctx, func(tctx context.Context) error {
+		return chromedp.Do(tctx,
+			chromedp.Poll[chromedp.Void](taken),
+			chromedp.WaitVisible(`#modal .field-error`),
+		)
+	}); err != nil {
+		capture(t, ctx, screenshotDir, "name-taken-silent")
+		t.Fatalf("saving a sensor under a taken name said nothing at the name field: %v", err)
+	}
+	if problem, err := chromedp.Run(ctx, chromedp.Evaluate[string](
+		strings.ReplaceAll(answerShown, "#modal-error", "#modal .field-error"))); err != nil {
+		t.Errorf("could not inspect the name error: %v", err)
+	} else if problem != "" {
+		capture(t, ctx, screenshotDir, "name-taken-unreadable")
+		t.Errorf("the error at the name field is not readable: %s", problem)
 	}
 
 	if err := chromedp.Do(ctx, chromedp.Click(`#modal [data-close]`)); err != nil {

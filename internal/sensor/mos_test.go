@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/j000k3r/probeglass/internal/model"
 )
@@ -551,5 +553,107 @@ func TestMOSRunRejectsBadConfig(t *testing.T) {
 	out = MOSProber{}.Run(context.Background(), mosSensor("nas.local", model.Options{"token": "  "}))
 	if out.Success || !strings.Contains(out.Message, "an API token is required") {
 		t.Errorf("got %v %q, want the missing token rejected", out.Success, out.Message)
+	}
+}
+
+func TestMOSReportListsEveryDiskAndPool(t *testing.T) {
+	f := newFakeMOS(t)
+	sda := mosDiskBody("sda", "active", f64(40))
+	sda["type"], sda["model"], sda["size"] = "hdd", "WDC WD80", 8e12
+	sdb := mosDiskBody("sdb", "standby", nil)
+	sdb["type"], sdb["model"], sdb["size"] = "hdd", "Unknown", 8e12
+	ram := mosDiskBody("zram0", "active", nil)
+	ram["type"] = "ramdisk"
+	f.disksBody = []any{sda, sdb, ram}
+	smart := mosSmartBody(f64(40), f64(2), f64(1000))
+	smart["smartStatus"] = "FAILED"
+	f.smartBody = map[string]any{"sda": smart}
+	f.poolsBody = []any{
+		map[string]any{"id": "p1", "name": "array", "type": "mergerfs", "raid_level": nil,
+			"status":         map[string]any{"mounted": true, "totalSpace": 100, "usedSpace": 25},
+			"data_devices":   []any{map[string]any{"device": "/dev/sda1"}, map[string]any{"device": "/dev/sdab1"}},
+			"parity_devices": []any{map[string]any{"device": "/dev/sdb1"}}},
+		map[string]any{"id": "p2", "name": "cold", "type": "btrfs", "raid_level": "raid1",
+			"status": map[string]any{"mounted": false, "totalSpace": 0, "usedSpace": 0}},
+	}
+
+	out := MOSProber{}.Run(context.Background(), mosSensor(f.srv.URL, model.Options{"pools": true}))
+	if out.MOS == nil {
+		t.Fatalf("no report beside %q", out.Message)
+	}
+	out.MOS.Checked = time.Time{}
+	want := &model.MOSReport{
+		Disks: []model.MOSDisk{
+			{Name: "sda", Model: "WDC WD80", Kind: "hdd", Size: 8e12, State: model.MOSDiskActive,
+				Smart: model.MOSSmartFailed, Temperature: f64(40), Errors: f64(2), PowerOnHours: f64(1000)},
+			{Name: "sdb", Kind: "hdd", Size: 8e12, State: model.MOSDiskSleeping},
+		},
+		Pools: []model.MOSPool{
+			// sdab is a disk of its own, not a partition of sda.
+			{Name: "array", Kind: "mergerfs", Mounted: true, Total: 100, Used: 25,
+				Data: []string{"sda", "sdab1"}, Parity: []string{"sdb"}},
+			{Name: "cold", Kind: "btrfs", Raid: "raid1"},
+		},
+	}
+	if !reflect.DeepEqual(out.MOS, want) {
+		got, _ := json.MarshalIndent(out.MOS, "", " ")
+		t.Errorf("report = %s", got)
+	}
+}
+
+func TestMOSRefusedTokenIsAFailureThatSaysSo(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		code int
+		opts model.Options
+		want string
+	}{
+		{"the default areas", 401, nil, "could not read the disk list: MOS rejected the API token: it is wrong or lacks the permission (HTTP 401)"},
+		{"temperature alone", 403, model.Options{"disks": false, "smart": false, "temperature": true},
+			"could not read the sensors: MOS rejected the API token: it is wrong or lacks the permission (HTTP 403)"},
+		{"no permission", 403, model.Options{"disks": false, "smart": false, "pools": true},
+			"could not read the pools: MOS rejected the API token: it is wrong or lacks the permission (HTTP 403)"},
+		// Not the token, but the only thing asked: green would hide a dead NAS.
+		{"the only area fails", 500, model.Options{"disks": false, "smart": false, "power": true},
+			"could not read the sensors: HTTP 500"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.code)
+			}))
+			defer srv.Close()
+			out := MOSProber{}.Run(context.Background(), mosSensor(srv.URL, tc.opts))
+			if out.Success || out.Message != tc.want {
+				t.Errorf("got %v %q, want a failure saying %q", out.Success, out.Message, tc.want)
+			}
+			if out.MOS != nil {
+				t.Error("a failed read replaced the last report")
+			}
+		})
+	}
+}
+
+func TestMOSUSBAndHotSwapDisksAreWatched(t *testing.T) {
+	f := newFakeMOS(t)
+	disk := func(name, kind, power string, removable bool) map[string]any {
+		d := mosDiskBody(name, power, nil)
+		d["type"], d["removable"] = kind, removable
+		return d
+	}
+	f.disksBody = []any{
+		disk("sda", "usb", "standby", false), // a hard disk in a USB case
+		disk("sdb", "hdd", "active", true),   // a hot-swap bay
+		disk("sdc", "usb", "active", true),   // the boot stick
+	}
+	// What MOS sends for a device whose SMART it cannot read.
+	f.smartBody = map[string]any{"sdb": map[string]any{"sleeping": false, "warning": false, "smartStatus": nil}}
+
+	out := MOSProber{}.Run(context.Background(), mosSensor(f.srv.URL, nil))
+	want := "2 disks (sdb: no SMART data, sda sleeping)"
+	if !out.Success || out.Message != want {
+		t.Fatalf("got %v %q, want %q", out.Success, out.Message, want)
+	}
+	if len(out.MOS.Disks) != 2 || out.MOS.Disks[0].State != model.MOSDiskSleeping || out.MOS.Disks[1].Smart != "" {
+		t.Errorf("disks = %+v", out.MOS.Disks)
 	}
 }

@@ -33,8 +33,8 @@ import (
 // Sleeping disks are never woken. The disk list is asked with skipStandby=false
 // so that sleeping disks stay visible, their SMART is read with wakeUp=false,
 // and a disk MOS reports as asleep contributes no values — it is named in the
-// message instead. A boot stick or other removable media is not watched at all:
-// it answers neither a temperature nor a SMART, and a sensor for it can only
+// message instead. A boot stick, a card and a RAM disk are not watched at all:
+// such a device answers neither a temperature nor a SMART, and a sensor for it can only
 // ever be red.
 type MOSProber struct{}
 
@@ -70,6 +70,7 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	start := time.Now()
 	var facts, problems, notes []string
 	metrics := map[string]float64{}
+	report := &model.MOSReport{Checked: start.UTC()}
 
 	// The disk list feeds both the temperature and the SMART areas, so it is
 	// read once for whichever of them is on. skipStandby=false keeps sleeping
@@ -83,14 +84,15 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		}
 		var listed []mosDisk
 		if err := mos.Get(ctx, target, token, "/disks?skipStandby=false&performance="+perf, &listed); err != nil {
-			return Errf(time.Since(start), "could not read the disk list: %v", err)
+			return Errf(time.Since(start), "could not read the disk list: %s", mosReason(err))
 		}
 		for _, d := range listed {
-			if d.Name == "" || strings.EqualFold(d.Type, "usb") || (d.Removable != nil && *d.Removable) {
+			if !d.watched() {
 				continue
 			}
 			disks = append(disks, d)
 		}
+		report.Disks = make([]model.MOSDisk, len(disks))
 		unit := "disks"
 		if len(disks) == 1 {
 			unit = "disk"
@@ -110,10 +112,15 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		poh      float64
 		havePoh  bool
 	)
-	for _, d := range disks {
+	for i, d := range disks {
+		seen := &report.Disks[i]
+		*seen = d.report()
 		asleep := strings.EqualFold(d.PowerStatus, "standby") || strings.EqualFold(d.PowerStatus, "sleeping")
 
 		// The live temperature from the disk list; sleeping disks have none.
+		if areas.disks {
+			seen.Temperature = d.Temperature
+		}
 		if areas.disks && d.Temperature != nil && (!haveTemp || *d.Temperature > hottest) {
 			hottest, haveTemp = *d.Temperature, true
 		}
@@ -138,17 +145,31 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		}
 		if s.Sleeping {
 			// The disk fell asleep between the list and this question.
+			seen.State = model.MOSDiskSleeping
 			sleeping = append(sleeping, d.Name)
 			continue
 		}
+		if s.SmartStatus == "" && !s.Warning {
+			// MOS answers with nulls for a device it cannot read, a USB enclosure
+			// that does not pass SMART through for one. That is no clean bill.
+			notes = append(notes, d.Name+": no SMART data")
+			continue
+		}
 		judged++
-		if strings.EqualFold(strings.TrimSpace(s.SmartStatus), "FAILED") {
-			failed = true
-			problems = append(problems, d.Name+": SMART status FAILED")
+		seen.Smart = model.MOSSmartOK
+		seen.Errors, seen.PowerOnHours = s.ErrorCount, s.PowerOnHours
+		if seen.Temperature == nil && s.Temperature != nil {
+			seen.Temperature = s.Temperature.Current
 		}
 		if s.Warning {
 			warning = true
+			seen.Smart = model.MOSSmartWarning
 			problems = append(problems, d.Name+": SMART warning")
+		}
+		if strings.EqualFold(strings.TrimSpace(s.SmartStatus), "FAILED") {
+			failed = true
+			seen.Smart = model.MOSSmartFailed
+			problems = append(problems, d.Name+": SMART status FAILED")
 		}
 		if s.Temperature != nil && s.Temperature.Current != nil &&
 			(!haveTemp || *s.Temperature.Current > hottest) {
@@ -188,10 +209,15 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	}
 
 	// One request feeds the temperature and the power areas. A NAS without
-	// mapped sensors is normal, so a failure here is a note and not a verdict.
+	// mapped sensors is normal, so a failure here is a note beside what else was
+	// read. It is the verdict when nothing else was asked — a NAS that is gone
+	// would otherwise be green — and when the NAS refused the token.
 	if areas.temperature || areas.power {
 		var groups map[string][]mosSensorValue
 		if err := mos.Get(ctx, target, token, "/mos/sensors", &groups); err != nil {
+			if mosRefused(err) || (!areas.disks && !areas.smart && !areas.pools) {
+				return Errf(time.Since(start), "could not read the sensors: %s", mosReason(err))
+			}
 			notes = append(notes, "sensors: "+err.Error())
 		} else {
 			if areas.temperature {
@@ -238,10 +264,12 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	if areas.pools {
 		var pools []mosPool
 		if err := mos.Get(ctx, target, token, "/pools", &pools); err != nil {
-			return Errf(time.Since(start), "could not read the pools: %v", err)
+			return Errf(time.Since(start), "could not read the pools: %s", mosReason(err))
 		}
 		mounted := 0
+		report.Pools = make([]model.MOSPool, 0, len(pools))
 		for _, p := range pools {
+			report.Pools = append(report.Pools, p.report(disks))
 			if p.Status.Mounted {
 				mounted++
 				continue
@@ -279,6 +307,7 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 			Message: fmt.Sprintf("%s (%s)", strings.Join(problems, ", "), summary),
 			Err:     errors.New(problems[0]),
 			Metrics: metrics,
+			MOS:     report,
 		}
 	}
 	if len(notes) > 0 {
@@ -287,7 +316,7 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	if len(metrics) == 0 {
 		metrics = nil
 	}
-	return Outcome{Success: true, Latency: latency, Message: summary, Metrics: metrics}
+	return Outcome{Success: true, Latency: latency, Message: summary, Metrics: metrics, MOS: report}
 }
 
 // mosAddress checks that the target is a host, host:port, or either with an
@@ -343,6 +372,8 @@ func mosFlag(b bool) float64 {
 // decoded; the rest of the disk schema is none of its business.
 type mosDisk struct {
 	Name        string   `json:"name"`
+	Model       string   `json:"model"`
+	Size        float64  `json:"size"`
 	Type        string   `json:"type"`
 	Removable   *bool    `json:"removable"`
 	PowerStatus string   `json:"powerStatus"`
@@ -370,9 +401,105 @@ type mosTemp struct {
 type mosPool struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Raid   string `json:"raid_level"`
 	Status struct {
-		Mounted bool `json:"mounted"`
+		Mounted bool    `json:"mounted"`
+		Total   float64 `json:"totalSpace"`
+		Used    float64 `json:"usedSpace"`
 	} `json:"status"`
+	Data   []mosPoolDevice `json:"data_devices"`
+	Parity []mosPoolDevice `json:"parity_devices"`
+}
+
+type mosPoolDevice struct {
+	Device string `json:"device"`
+}
+
+// watched says whether a device is one of the NAS's disks. A hard disk in a USB
+// case is, and so is one in a hot-swap bay, which Linux may call removable; a
+// stick or a card is not, and neither is a RAM disk.
+func (d mosDisk) watched() bool {
+	switch strings.ToLower(d.Type) {
+	case "ramdisk":
+		return false
+	case "hdd", "ssd", "nvme":
+		return d.Name != ""
+	case "usb":
+		return d.Name != "" && d.Removable != nil && !*d.Removable
+	}
+	return d.Name != "" && (d.Removable == nil || !*d.Removable)
+}
+
+// report is the disk as the detail window lists it, before its SMART is read.
+func (d mosDisk) report() model.MOSDisk {
+	out := model.MOSDisk{Name: d.Name, Kind: strings.ToLower(d.Type), Size: int64(d.Size), State: model.MOSDiskUnknown}
+	// "Unknown" is what MOS writes for a disk that names no model.
+	if !strings.EqualFold(d.Model, "unknown") {
+		out.Model = strings.TrimSpace(d.Model)
+	}
+	switch strings.ToLower(d.PowerStatus) {
+	case "active":
+		out.State = model.MOSDiskActive
+	case "standby", "sleeping":
+		out.State = model.MOSDiskSleeping
+	}
+	return out
+}
+
+// report is the pool as the detail window lists it. disks are the ones the same
+// probe read; a pool's device is written with the name its disk has there.
+func (p mosPool) report(disks []mosDisk) model.MOSPool {
+	name := strings.TrimSpace(p.Name)
+	if name == "" {
+		name = strings.TrimSpace(p.ID)
+	}
+	out := model.MOSPool{Name: name, Kind: p.Type, Raid: p.Raid, Mounted: p.Status.Mounted,
+		Data: mosDeviceNames(p.Data, disks), Parity: mosDeviceNames(p.Parity, disks)}
+	if out.Mounted {
+		out.Total, out.Used = int64(p.Status.Total), int64(p.Status.Used)
+	}
+	return out
+}
+
+// mosDeviceNames turns "/dev/sda1" into "sda" when that disk is known, and into
+// the bare device name when it is not (a mapper device, or disks not watched).
+func mosDeviceNames(devices []mosPoolDevice, disks []mosDisk) []string {
+	var out []string
+	for _, d := range devices {
+		name := d.Device[strings.LastIndexByte(d.Device, '/')+1:]
+		if name == "" {
+			continue
+		}
+		for _, disk := range disks {
+			rest, ok := strings.CutPrefix(name, disk.Name)
+			// What is left has to be a partition number: "1" after sda, "p1"
+			// after nvme0n1. Without that, sda would claim sdab1.
+			if ok && strings.Trim(strings.TrimPrefix(rest, "p"), "0123456789") == "" {
+				name = disk.Name
+				break
+			}
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+// mosReason says what a failed request means. A refused token is the mistake
+// people make here, and "HTTP 401" does not tell them that.
+func mosReason(err error) string {
+	switch err.Error() {
+	case "HTTP 401", "HTTP 403":
+		// MOS answers 403 to a token it does not know as well as to one without
+		// the permission, so the message cannot tell the two apart either.
+		return "MOS rejected the API token: it is wrong or lacks the permission (" + err.Error() + ")"
+	}
+	return err.Error()
+}
+
+// mosRefused reports whether the NAS answered but would not let the token in.
+func mosRefused(err error) bool {
+	return err.Error() == "HTTP 401" || err.Error() == "HTTP 403"
 }
 
 // mosSensorValue is one mapped sensor of GET /mos/sensors.
