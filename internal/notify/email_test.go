@@ -280,17 +280,64 @@ func TestEmailHTMLShowsCustomTemplates(t *testing.T) {
 	}
 }
 
-func TestEmailHTMLReport(t *testing.T) {
-	msg := Message{Event: EventReport, Title: "Weekly", Body: "text", Report: &Report{
+func reportMessage(cfg map[string]string) Message {
+	msg := Message{Event: EventReport, Report: &Report{
+		Body: "line one\nline two", Uptime: "99.9%", Sensors: 2,
 		Headline: "99.9% up this week.", Summary: "2 sensors", Lamps: []Tone{ToneOK, ToneCrit}, LampText: "1 down now",
 		Sections: []ReportSection{{Title: "Most trouble", Rows: []ReportRow{{Name: "NAS", Value: "98%", Note: "1 outage", Tone: ToneCrit}}}},
 	}}
-	// Channel templates are written for one sensor and do not apply to a report.
-	e := testEmail(t, map[string]string{TemplateBodyKey: "x", TemplateTitleKey: "y"})
-	_, page, _ := mailParts(t, string(e.compose(msg)))
+	msg.Title, msg.Body = render(msg, cfg, time.Now())
+	return msg
+}
+
+func TestEmailHTMLReport(t *testing.T) {
+	// The general texts are written for one sensor and do not apply to a report.
+	cfg := map[string]string{TemplateBodyKey: "x", TemplateTitleKey: "y"}
+	msg := reportMessage(cfg)
+	if msg.Title != "📊 Weekly report: 99.9% up" || msg.Body != "line one\nline two" {
+		t.Errorf("title %q, body %q", msg.Title, msg.Body)
+	}
+	_, page, _ := mailParts(t, string(testEmail(t, cfg).compose(msg)))
 	for _, want := range []string{"99.9% up this week.", ToneOK.lamp(), ToneCrit.lamp(), "1 down now", "Most trouble", "NAS", "1 outage", "98%"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("html lacks %q", want)
+		}
+	}
+}
+
+func TestEmailHTMLReportWithOwnText(t *testing.T) {
+	cfg := map[string]string{"title_template_report": "Woche: %UPTIME%", "body_template_report": "Hallo!\n%REPORT%\nBis bald."}
+	_, page, _ := mailParts(t, string(testEmail(t, cfg).compose(reportMessage(cfg))))
+	last := -1
+	for _, want := range []string{">Woche: 99.9%</h1>", ">Hallo!</p>", "Most trouble", ">Bis bald.</p>"} {
+		at := strings.Index(page, want)
+		if at <= last {
+			t.Errorf("%q is missing or out of order", want)
+		}
+		last = at
+	}
+	if strings.Contains(page, "line one") {
+		t.Error("the report is there twice, as text and as sections")
+	}
+
+	cfg = map[string]string{"body_template_report": "Nur das."}
+	_, page, _ = mailParts(t, string(testEmail(t, cfg).compose(reportMessage(cfg))))
+	if strings.Contains(page, "Most trouble") {
+		t.Error("a text without %REPORT% still brings the sections")
+	}
+}
+
+func TestEmailInGerman(t *testing.T) {
+	for ev, want := range map[Event]string{
+		EventDown: "Gateway ping ist ausgefallen.", EventReminder: "weiterhin ausgefallen.", EventEscalation: "noch niemand bestätigt",
+		EventUp: "Der Ausfall dauerte 9m 0s.", EventTest: "Dieser Kanal funktioniert.",
+	} {
+		msg := sampleMessage(ev)
+		msg.Lang = "de"
+		msg.Title, msg.Body = render(msg, nil, msg.Time)
+		_, page, _ := mailParts(t, string(testEmail(t, nil).compose(msg)))
+		if !strings.Contains(page, want) || !strings.Contains(page, `<html lang="de">`) {
+			t.Errorf("%s: html lacks %q", ev, want)
 		}
 	}
 }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -48,9 +48,7 @@
 </td></tr>
 
 <tr><td class="sheet pad" bgcolor="#ffffff" style="background:#ffffff;border-radius:0 0 14px 14px;padding:26px 32px 32px;">
-  {{- range .Text}}
-  <p class="text" style="margin:0 0 14px;font-family:{{template "font"}};font-size:15px;line-height:1.55;color:#101a30;word-break:break-word;">{{range $i, $line := .}}{{if $i}}<br>{{end}}{{$line}}{{end}}</p>
-  {{- end}}
+  {{- template "text" .Text}}
   {{- if .Facts}}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
   {{- range $i, $f := .Facts}}
@@ -73,6 +71,7 @@
   {{- end}}
   </table>
   {{- end}}
+  {{- if .After}}<div style="height:22px;line-height:22px;">&nbsp;</div>{{template "text" .After}}{{end}}
   {{- if .URL}}
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr>
     <td class="button" bgcolor="#2f5fe0" style="background:#2f5fe0;border-radius:9px;"><a href="{{.URL}}" style="display:inline-block;padding:12px 20px;font-family:{{template "font"}};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">{{.Action}}</a></td>
@@ -87,3 +86,6 @@
 </body>
 </html>
 {{define "font"}}'Bricolage Grotesque','Segoe UI',-apple-system,Roboto,Helvetica,Arial,sans-serif{{end}}
+{{define "text"}}{{range .}}
+  <p class="text" style="margin:0 0 14px;font-family:{{template "font"}};font-size:15px;line-height:1.55;color:#101a30;word-break:break-word;">{{range $i, $line := .}}{{if $i}}<br>{{end}}{{$line}}{{end}}</p>
+{{- end}}{{end}}

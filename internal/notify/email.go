@@ -37,8 +37,8 @@ type emailNotifier struct {
 	from     *mail.Address
 	to       []*mail.Address
 	timeout  time.Duration
-	// customTitle and customBody say that the channel has templates of its own.
-	customTitle, customBody bool
+	// cfg is read again for the texts the channel replaced with its own.
+	cfg map[string]string
 	// dial is replaceable in tests.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
 }
@@ -101,8 +101,7 @@ func newEmail(cfg map[string]string) (Notifier, error) {
 		host: host, port: port, security: security,
 		username: username, password: password,
 		from: from, to: to, timeout: 20 * time.Second,
-		customTitle: FieldValue(cfg, TemplateTitleKey) != "",
-		customBody:  FieldValue(cfg, TemplateBodyKey) != "",
+		cfg: cfg,
 	}
 	n.dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		d := &net.Dialer{Timeout: 10 * time.Second}

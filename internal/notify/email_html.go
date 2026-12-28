@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"html/template"
 	"strings"
+
+	"github.com/j000k3r/probeglass/internal/lang"
 )
 
 // This file draws the HTML half of an e-mail. The plain-text half is the same
@@ -75,12 +77,18 @@ func (t Tone) lamp() string {
 	}
 }
 
-// Report is the weekly report. Title and Body are the message as text, which is
-// all most channels can carry; the rest is the same content in parts, for a
+// Report is the weekly report in one language. Body is the report as text, which is
+// all most channels can carry; the sections are the same content in parts, for a
 // channel that can lay it out.
 type Report struct {
-	Title string
-	Body  string
+	Body string
+
+	// What a text of one's own can say about the week.
+	Period   string
+	Uptime   string
+	Sensors  int
+	Outages  int
+	Downtime string
 
 	Headline string
 	Summary  string
@@ -110,6 +118,7 @@ type mailLook struct{ Hero, Lamp string }
 type mailFact struct{ Label, Value string }
 
 type mailView struct {
+	Lang     string
 	Subject  string
 	Preview  string
 	LogoID   string
@@ -118,7 +127,8 @@ type mailView struct {
 	Lead     string
 	Lamps    []string
 	LampText string
-	Text     [][]string // paragraphs of lines, for a custom body
+	Text     [][]string // paragraphs of lines, for a text of one's own
+	After    [][]string // the same, below the sections of a report
 	Facts    []mailFact
 	Sections []ReportSection
 	URL      string
@@ -142,96 +152,107 @@ func (e *emailNotifier) html(msg Message, subject string) ([]byte, error) {
 }
 
 func (e *emailNotifier) view(msg Message, subject string) mailView {
+	tr := func(key string, args ...any) string { return lang.T(msg.Lang, "mail."+key, args...) }
 	v := mailView{
-		Subject: subject, LogoID: mailLogoID, Look: lookNeutral,
-		URL: msg.URL, Action: "Open sensor",
-		Footer: "Sent by ProbeGlass because this address is a recipient of one of its alert channels.",
+		Lang: firstNonEmpty(msg.Lang, lang.Default), Subject: subject, LogoID: mailLogoID, Look: lookNeutral,
+		URL: msg.URL, Action: tr("open.dashboard"), Footer: tr("footer"),
 	}
-	if msg.Report != nil {
-		r := msg.Report
-		v.Headline, v.Lead, v.LampText, v.Sections = r.Headline, r.Summary, r.LampText, r.Sections
-		for _, t := range r.Lamps {
-			v.Lamps = append(v.Lamps, t.lamp())
-		}
-		v.Action = "Open dashboard"
-		v.Preview = v.Lead
+	if msg.Event == EventReport {
+		e.viewReport(&v, msg)
 		return v
 	}
 
-	name, reason := msg.Sensor.Name, firstNonEmpty(msg.Result.Message, "sensor failed")
-	at := msg.Time.Format(mailTime)
+	name, reason := msg.Sensor.Name, firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed"))
+	at := lang.Time(msg.Lang, msg.Time)
 	downFor, since := "", ""
 	if msg.Incident != nil {
 		downFor = humanDuration(msg.Time.Sub(msg.Incident.StartedAt))
-		since = msg.Incident.StartedAt.Format(mailTime)
+		since = lang.Time(msg.Lang, msg.Incident.StartedAt)
 	}
-	fact := func(label, value string) {
+	fact := func(key, value string) {
 		if strings.TrimSpace(value) != "" {
-			v.Facts = append(v.Facts, mailFact{label, value})
+			v.Facts = append(v.Facts, mailFact{tr("fact." + key), value})
 		}
 	}
 	about := func() {
-		fact("Target", msg.Sensor.Target)
-		fact("Type", string(msg.Sensor.Type))
-		fact("Group", msg.Sensor.Group)
+		fact("target", msg.Sensor.Target)
+		fact("type", string(msg.Sensor.Type))
+		fact("group", msg.Sensor.Group)
 	}
 
 	switch msg.Event {
 	case EventTest:
-		v.Headline = "This channel works."
-		v.Lead = "Alerts from the sensors that use it arrive at this address."
-		v.Action = "Open dashboard"
-		fact("Sent", at)
-		fact("Mail server", fmt.Sprintf("%s, port %d", e.host, e.port))
-		fact("Encryption", map[string]string{"starttls": "STARTTLS", "tls": "TLS", "none": "none"}[e.security])
+		v.Headline, v.Lead = tr("test.headline"), tr("test.lead")
+		fact("sent", at)
+		fact("server", tr("fact.server.value", e.host, e.port))
+		fact("encryption", map[string]string{"starttls": "STARTTLS", "tls": "TLS", "none": tr("fact.encryption.off")}[e.security])
 	case EventUp:
-		v.Look = lookUp
-		v.Headline = name + " is back up."
+		v.Look, v.Action = lookUp, tr("open.sensor")
+		v.Headline = tr("up.headline", name)
 		if downFor != "" {
-			v.Lead = "It was down for " + downFor + "."
+			v.Lead = tr("up.lead", downFor)
 		}
 		about()
 		if msg.Result.StatusCode > 0 {
-			fact("Response", fmt.Sprint(msg.Result.StatusCode))
+			fact("response", fmt.Sprint(msg.Result.StatusCode))
 		}
-		fact("Latency", fmt.Sprintf("%.0f ms", msg.Result.LatencyMS))
-		fact("Down since", since)
-		fact("Back up", at)
-	case EventReport:
-		// A report without its parts still has its text.
-		v.Headline, v.Text = subject, paragraphs(msg.Body)
-		v.Action = "Open dashboard"
+		fact("latency", fmt.Sprintf("%.0f ms", msg.Result.LatencyMS))
+		fact("down_since", since)
+		fact("back_up", at)
 	default:
-		v.Look = lookDown
-		v.Headline = name + " is down."
-		v.Lead = reason
-		if msg.Event == EventReminder || msg.Event == EventEscalation {
-			v.Headline = name + " is still down."
+		v.Look, v.Action = lookDown, tr("open.sensor")
+		v.Headline, v.Lead = tr("down.headline", name), reason
+		if msg.Event != EventDown {
+			v.Headline = tr("still.headline", name)
 		}
 		if msg.Event == EventEscalation {
-			v.Lead = "Nobody has acknowledged this outage yet."
-			fact("Error", reason)
+			v.Lead = tr("escalation.lead")
+			fact("error", reason)
 		}
 		about()
 		if msg.Event != EventDown {
-			fact("Down for", downFor)
+			fact("down_for", downFor)
 		}
-		fact("Down since", firstNonEmpty(since, at))
+		fact("down_since", firstNonEmpty(since, at))
 	}
 
-	// A template somebody wrote is what they want to read, so it replaces what this
-	// file would have said and keeps the frame around it.
-	if e.customTitle {
+	// A text somebody wrote is what they want to read, so it replaces what this file
+	// would have said and keeps the frame around it.
+	if customText(e.cfg, TemplateTitleKey, msg.Event) != "" {
 		v.Headline = subject
 	}
-	if e.customBody {
+	if customText(e.cfg, TemplateBodyKey, msg.Event) != "" {
 		v.Lead, v.Facts, v.Text = "", nil, paragraphs(msg.Body)
 	}
 	v.Preview = firstNonEmpty(v.Lead, strings.Join(strings.Fields(msg.Body), " "))
 	return v
 }
 
-const mailTime = "Mon 2 Jan 2006, 15:04:05 MST"
+// viewReport lays the weekly report out. In a text of one's own the report itself is
+// %REPORT%: what stands before it goes above the sections and the rest below them,
+// and a text without it is a mail without them.
+func (e *emailNotifier) viewReport(v *mailView, msg Message) {
+	r := msg.Report
+	if r == nil { // a report without its parts still has its text
+		v.Headline, v.Text = v.Subject, paragraphs(msg.Body)
+		return
+	}
+	v.Headline, v.Lead, v.LampText, v.Sections = r.Headline, r.Summary, r.LampText, r.Sections
+	for _, t := range r.Lamps {
+		v.Lamps = append(v.Lamps, t.lamp())
+	}
+	if customText(e.cfg, TemplateTitleKey, msg.Event) != "" {
+		v.Headline = v.Subject
+	}
+	if customText(e.cfg, TemplateBodyKey, msg.Event) != "" {
+		before, after, whole := strings.Cut(msg.Body, r.Body)
+		v.Text, v.After = paragraphs(before), paragraphs(after)
+		if !whole {
+			v.Sections = nil
+		}
+	}
+	v.Preview = v.Lead
+}
 
 // paragraphs splits text at blank lines, and each paragraph into its lines.
 func paragraphs(text string) [][]string {

@@ -11,11 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"text/template"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/lang"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/store"
 )
@@ -44,6 +46,8 @@ type Message struct {
 	Time     time.Time
 	// Report is set on EventReport: the report in parts, beside its text in Body.
 	Report *Report
+	// Lang is the language of the message's own words; empty is English.
+	Lang string
 }
 
 // Notifier sends one message to one destination.
@@ -166,14 +170,7 @@ func ValidateChannel(c model.Channel) error {
 	if _, err := newFromConfig(c.Type, c.Config); err != nil {
 		return err
 	}
-	for _, key := range []string{TemplateTitleKey, TemplateBodyKey} {
-		if raw := strings.TrimSpace(c.Config[key]); raw != "" {
-			if _, err := template.New(key).Parse(raw); err != nil {
-				return fmt.Errorf("%s is not a valid template: %w", key, err)
-			}
-		}
-	}
-	return nil
+	return validateTexts(c.Config)
 }
 
 // newFromConfig instantiates a notifier, letting it validate its own config.
@@ -189,7 +186,8 @@ func newFromConfig(channelType string, cfg map[string]string) (Notifier, error) 
 // message rendering
 // ---------------------------------------------------------------------------
 
-// Template keys accepted in a channel's configuration.
+// Template keys accepted in a channel's configuration. Either may carry an event at
+// the end, as in title_template_down, and then applies to that event alone.
 const (
 	TemplateTitleKey = "title_template"
 	TemplateBodyKey  = "body_template"
@@ -219,77 +217,9 @@ type templateData struct {
 	DownSince  string
 	Time       string
 	URL        string
-}
 
-const (
-	defaultDownTitle     = "🔴 DOWN: {{.Name}}"
-	defaultUpTitle       = "🟢 RECOVERED: {{.Name}}"
-	defaultReminderTitle = "🔴 STILL DOWN: {{.Name}}"
-	defaultTestTitle     = "ProbeGlass test alert"
-
-	defaultDownBody = `{{.Name}} is DOWN.
-Target: {{.Type}} {{.Target}}
-{{- if .Group}}
-Group: {{.Group}}
-{{- end}}
-Error: {{.Message}}
-Since: {{.DownSince}}
-Detected: {{.Time}}
-{{- if .URL}}
-Dashboard: {{.URL}}
-{{- end}}`
-
-	defaultUpBody = `{{.Name}} is back UP.
-Target: {{.Type}} {{.Target}}
-{{- if .DownFor}}
-Was down for: {{.DownFor}}
-{{- end}}
-Response: {{.StatusCode}}
-Latency: {{printf "%.0f" .LatencyMS}} ms
-Detected: {{.Time}}
-{{- if .URL}}
-Dashboard: {{.URL}}
-{{- end}}`
-
-	defaultReminderBody = `{{.Name}} is still DOWN.
-Target: {{.Type}} {{.Target}}
-Error: {{.Message}}
-Down since: {{.DownSince}} ({{.DownFor}})
-{{- if .URL}}
-Dashboard: {{.URL}}
-{{- end}}`
-
-	defaultEscalationTitle = "🔴 ESCALATION: {{.Name}}"
-	defaultEscalationBody  = `{{.Name}} has been DOWN for {{.DownFor}} and nobody has acknowledged it.
-Target: {{.Type}} {{.Target}}
-{{- if .Group}}
-Group: {{.Group}}
-{{- end}}
-Error: {{.Message}}
-Down since: {{.DownSince}}
-{{- if .URL}}
-Dashboard: {{.URL}}
-{{- end}}`
-
-	defaultTestBody = `This is a test message from ProbeGlass.
-
-If you can read this, the alert channel is configured correctly.
-Time: {{.Time}}`
-)
-
-func defaultTemplates(ev Event) (title, body string) {
-	switch ev {
-	case EventUp:
-		return defaultUpTitle, defaultUpBody
-	case EventReminder:
-		return defaultReminderTitle, defaultReminderBody
-	case EventEscalation:
-		return defaultEscalationTitle, defaultEscalationBody
-	case EventTest:
-		return defaultTestTitle, defaultTestBody
-	default:
-		return defaultDownTitle, defaultDownBody
-	}
+	// Vars are the values behind %NAME% and its kind, formatted for reading.
+	Vars map[string]string
 }
 
 // render fills in a title and body, honouring a channel's custom templates.
@@ -304,10 +234,10 @@ func render(msg Message, cfg map[string]string, now time.Time) (string, string) 
 		Target:     msg.Sensor.Target,
 		Group:      msg.Sensor.Group,
 		Tags:       msg.Sensor.Tags,
-		Message:    firstNonEmpty(msg.Result.Message, "sensor failed"),
+		Message:    firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed")),
 		LatencyMS:  msg.Result.LatencyMS,
 		StatusCode: msg.Result.StatusCode,
-		Time:       now.Format(time.RFC1123),
+		Time:       lang.Time(msg.Lang, now),
 		URL:        msg.URL,
 	}
 	switch msg.Event {
@@ -315,40 +245,60 @@ func render(msg Message, cfg map[string]string, now time.Time) (string, string) 
 		data.Status = "up"
 	case EventTest:
 		data.Status = "test"
+	case EventReport:
+		data.Status = "report"
 	default:
 		data.Status = "down"
 	}
 	if msg.Incident != nil {
-		data.DownSince = msg.Incident.StartedAt.Format(time.RFC1123)
+		data.DownSince = lang.Time(msg.Lang, msg.Incident.StartedAt)
 		data.DownFor = humanDuration(now.Sub(msg.Incident.StartedAt))
 	} else if msg.Event != EventUp && !msg.Result.Success {
-		data.DownSince = now.Format(time.RFC1123)
+		data.DownSince = lang.Time(msg.Lang, now)
 	}
 
-	defTitle, defBody := defaultTemplates(msg.Event)
-	title := executeTemplate(cfg[TemplateTitleKey], defTitle, data)
-	body := executeTemplate(cfg[TemplateBodyKey], defBody, data)
-	return title, body
+	data.Vars = variables(msg, data)
+
+	text := func(key, part string) string {
+		return executeTemplate(customText(cfg, key, msg.Event), lang.T(msg.Lang, "msg."+string(msg.Event)+"."+part), data)
+	}
+	return text(TemplateTitleKey, "title"), text(TemplateBodyKey, "body")
 }
 
+// variables fills in what stands between percent signs in a text. A value that says
+// nothing is empty, which makes its line go away: no ping answers with a status code.
+func variables(msg Message, data templateData) map[string]string {
+	vars := map[string]string{
+		"NAME": data.Name, "TYPE": data.Type, "TARGET": data.Target, "GROUP": data.Group,
+		"TAGS": strings.Join(data.Tags, ", "), "MESSAGE": data.Message,
+		"STATUS":     lang.T(msg.Lang, "status."+data.Status),
+		"DOWN_SINCE": data.DownSince, "DOWN_FOR": data.DownFor, "TIME": data.Time, "URL": data.URL,
+	}
+	if data.StatusCode > 0 {
+		vars["STATUS_CODE"] = strconv.Itoa(data.StatusCode)
+	}
+	if msg.Result.Success {
+		vars["LATENCY"] = fmt.Sprintf("%.0f ms", data.LatencyMS)
+	}
+	if r := msg.Report; r != nil {
+		vars["REPORT"], vars["PERIOD"], vars["UPTIME"] = r.Body, r.Period, r.Uptime
+		vars["SENSORS"], vars["OUTAGES"], vars["DOWNTIME"] = strconv.Itoa(r.Sensors), strconv.Itoa(r.Outages), r.Downtime
+	}
+	return vars
+}
+
+// executeTemplate renders a channel's own text, or the built-in one when there is
+// none or when it is broken. A broken custom template must not lose the alert, and
+// it must not leak the template source either: a parse error, an execution error
+// and a text that comes out empty all fall back.
 func executeTemplate(custom, fallback string, data templateData) string {
-	src := strings.TrimSpace(custom)
-	customised := src != ""
-	if !customised {
-		src = fallback
-	}
-	if out, ok := renderTemplate(src, data); ok {
-		return out
-	}
-	// A broken custom template must not lose the alert, and it must not leak
-	// the template source either: both a parse error and an execution error
-	// fall back to the built-in template, rendered with the same data.
-	if customised {
-		if out, ok := renderTemplate(fallback, data); ok {
+	if custom != "" {
+		if out, ok := renderTemplate(templateSource(custom, data.Vars), data); ok && out != "" {
 			return out
 		}
 	}
-	return strings.TrimSpace(fallback)
+	out, _ := renderTemplate(templateSource(fallback, data.Vars), data)
+	return out
 }
 
 // renderTemplate executes src against data, reporting whether it worked.
@@ -480,6 +430,7 @@ func (d *Dispatcher) deliver(ctx context.Context, ch model.Channel, msg Message)
 		d.log.Error("build notifier", "channel", ch.Name, "type", ch.Type, "error", err)
 		return
 	}
+	msg.Lang = d.Language(ctx, ch)
 	msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -526,6 +477,7 @@ func (d *Dispatcher) SendTest(ctx context.Context, ch model.Channel, sensor mode
 		URL:    url,
 		Time:   time.Now().UTC(),
 	}
+	msg.Lang = d.Language(ctx, ch)
 	msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -538,11 +490,12 @@ func (d *Dispatcher) SendTest(ctx context.Context, ch model.Channel, sensor mode
 	return nil
 }
 
-// SendReport delivers a ready-made message — the weekly report — to channels.
-// Custom templates do not apply: they are written for one sensor's alert, and a
-// report is about all of them. It returns the joined errors of the channels that
-// failed; the others still get the report.
-func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, report Report) error {
+// SendReport delivers the weekly report to channels, each in its own language:
+// build writes it in the one it is given. Only a channel's texts for the report
+// apply; the general ones are written for one sensor's alert, and a report is about
+// all of them. It returns the joined errors of the channels that failed; the others
+// still get the report.
+func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, build func(code string) Report) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	var (
@@ -556,7 +509,11 @@ func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, r
 			defer wg.Done()
 			n, err := newFromConfig(ch.Type, ch.Config)
 			if err == nil {
-				err = n.Send(ctx, Message{Event: EventReport, Title: report.Title, Body: report.Body, URL: d.baseURL, Time: time.Now().UTC(), Report: &report})
+				msg := Message{Event: EventReport, URL: d.baseURL, Time: time.Now().UTC(), Lang: d.Language(ctx, ch)}
+				report := build(msg.Lang)
+				msg.Report = &report
+				msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
+				err = n.Send(ctx, msg)
 			}
 			if err != nil {
 				d.setError(ch.ID, err.Error())

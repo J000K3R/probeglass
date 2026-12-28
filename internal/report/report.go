@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/lang"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/notify"
 	"github.com/j000k3r/probeglass/internal/store"
@@ -71,7 +72,7 @@ func Next(c Config, now time.Time) time.Time {
 
 // Sender delivers a finished report. notify.Dispatcher implements it.
 type Sender interface {
-	SendReport(ctx context.Context, channels []model.Channel, r notify.Report) error
+	SendReport(ctx context.Context, channels []model.Channel, build func(code string) notify.Report) error
 }
 
 // Status is the outcome of the last report.
@@ -237,29 +238,30 @@ func (m *Manager) Send(ctx context.Context, channelIDs []int64) error {
 	if len(chans) == 0 {
 		return errors.New("the chosen channels no longer exist")
 	}
-	rep, err := m.Build(ctx, m.now())
+	build, err := m.Build(ctx, m.now())
 	if err != nil {
 		return err
 	}
-	return m.sender.SendReport(ctx, chans, rep)
+	return m.sender.SendReport(ctx, chans, build)
 }
 
-// Build writes the report for the seven days before now.
-func (m *Manager) Build(ctx context.Context, now time.Time) (notify.Report, error) {
+// Build gathers the seven days before now and returns what writes the report about
+// them in a language.
+func (m *Manager) Build(ctx context.Context, now time.Time) (func(code string) notify.Report, error) {
 	to := now
 	from := to.Add(-7 * 24 * time.Hour)
 
 	sensors, err := m.store.ListSensors(ctx)
 	if err != nil {
-		return notify.Report{}, err
+		return nil, err
 	}
 	uptime, err := m.store.UptimeBySensor(ctx, from, to)
 	if err != nil {
-		return notify.Report{}, err
+		return nil, err
 	}
 	incidents, err := m.store.ListIncidentsWithNames(ctx, store.IncidentFilter{Since: from.Add(-60 * 24 * time.Hour), Limit: 1000})
 	if err != nil {
-		return notify.Report{}, err
+		return nil, err
 	}
 
 	d := data{from: from, to: to}
@@ -310,11 +312,11 @@ func (m *Manager) Build(ctx context.Context, now time.Time) (notify.Report, erro
 		}
 		jobs, err := m.store.DuplicatiJobs(ctx, s.ID)
 		if err != nil {
-			return notify.Report{}, err
+			return nil, err
 		}
 		d.backups = append(d.backups, jobs...)
 	}
-	return d.render(m.baseURL), nil
+	return func(code string) notify.Report { return d.render(m.baseURL, code) }, nil
 }
 
 type sensorWeek struct {
@@ -339,35 +341,37 @@ type data struct {
 	backups   []model.DuplicatiJob
 }
 
-func (d data) render(baseURL string) notify.Report {
+func (d data) render(baseURL, code string) notify.Report {
+	tr := func(key string, args ...any) string { return lang.T(code, "report."+key, args...) }
+	pct := func(p float64) string { return lang.Percent(code, p) }
+
 	overall := 100.0
 	if d.total > 0 {
 		overall = float64(d.ok) / float64(d.total) * 100
 	}
-	rep := notify.Report{
-		Title:    fmt.Sprintf("📊 Weekly report: %s up", pct(overall)),
-		Headline: pct(overall) + " up this week.",
-	}
-
-	period := d.from.Format("Mon 2 Jan") + " – " + d.to.Format("Mon 2 Jan 2006")
-	outages := "no outages"
+	outages := tr("outages.none")
 	switch d.outages {
 	case 0:
 	case 1:
-		outages = fmt.Sprintf("1 outage (%s)", dur(d.downtime))
+		outages = tr("outages.one", dur(d.downtime))
 	default:
-		outages = fmt.Sprintf("%d outages (%s in all)", d.outages, dur(d.downtime))
+		outages = tr("outages.many", d.outages, dur(d.downtime))
 	}
-	rep.Summary = fmt.Sprintf("%s: %d sensors, %s.", period, len(d.sensors), outages)
-	rep.Lamps, rep.LampText = d.lamps()
+	rep := notify.Report{
+		Headline: tr("headline", pct(overall)),
+		Period:   lang.Day(code, d.from, false) + " – " + lang.Day(code, d.to, true),
+		Uptime:   pct(overall), Sensors: len(d.sensors), Outages: d.outages, Downtime: dur(d.downtime),
+	}
+	rep.Summary = tr("summary", rep.Period, len(d.sensors), outages)
+	rep.Lamps, rep.LampText = d.lamps(tr)
 
 	// The text and the sections say the same, line by line. They are written side by
 	// side so that a line added to one is not forgotten in the other.
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n%s available across %d sensors, %s.\n", period, pct(overall), len(d.sensors), outages)
-	section := func(title string) {
-		fmt.Fprintf(&b, "\n%s:\n", title)
-		rep.Sections = append(rep.Sections, notify.ReportSection{Title: title})
+	b.WriteString(rep.Period + "\n" + tr("available", pct(overall), len(d.sensors), outages) + "\n")
+	section := func(key string) {
+		rep.Sections = append(rep.Sections, notify.ReportSection{Title: tr(key)})
+		fmt.Fprintf(&b, "\n%s:\n", tr(key))
 	}
 	row := func(r notify.ReportRow) {
 		last := &rep.Sections[len(rep.Sections)-1]
@@ -381,14 +385,15 @@ func (d data) render(baseURL string) notify.Report {
 		}
 	}
 	if len(down) > 0 {
-		section("Down right now")
+		section("down")
 		for _, w := range down {
-			fmt.Fprintf(&b, "• %s, for %s", w.name, dur(d.to.Sub(*w.downSince)))
+			since := tr("down.for", dur(d.to.Sub(*w.downSince)))
+			fmt.Fprintf(&b, "• %s, %s", w.name, since)
 			if w.cause != "" {
 				fmt.Fprintf(&b, ": %s", clip(w.cause, 120))
 			}
 			b.WriteString("\n")
-			row(notify.ReportRow{Name: w.name, Value: "for " + dur(d.to.Sub(*w.downSince)),
+			row(notify.ReportRow{Name: w.name, Value: since,
 				Note: clip(w.cause, 120), Tone: notify.ToneCrit})
 		}
 	}
@@ -406,11 +411,12 @@ func (d data) render(baseURL string) notify.Report {
 		return worst[i].percent < worst[j].percent
 	})
 	if len(worst) > 0 {
-		section("Most trouble")
+		section("trouble")
 		for i, w := range worst {
 			if i == 6 {
-				fmt.Fprintf(&b, "• and %d more\n", len(worst)-i)
-				row(notify.ReportRow{Name: fmt.Sprintf("and %d more", len(worst)-i)})
+				more := tr("trouble.more", len(worst)-i)
+				b.WriteString("• " + more + "\n")
+				row(notify.ReportRow{Name: more})
 				break
 			}
 			fmt.Fprintf(&b, "• %s: %s", w.name, pct(w.percent))
@@ -418,9 +424,9 @@ func (d data) render(baseURL string) notify.Report {
 			switch w.outages {
 			case 0:
 			case 1:
-				note = "1 outage of " + dur(w.longest)
+				note = tr("trouble.one", dur(w.longest))
 			default:
-				note = fmt.Sprintf("%d outages, longest %s", w.outages, dur(w.longest))
+				note = tr("trouble.many", w.outages, dur(w.longest))
 			}
 			if note != "" {
 				b.WriteString(", " + note)
@@ -445,7 +451,7 @@ func (d data) render(baseURL string) notify.Report {
 		slow = slow[:3]
 	}
 	if len(slow) > 0 {
-		section("Slowest on average")
+		section("slow")
 		for _, w := range slow {
 			fmt.Fprintf(&b, "• %s: %.0f ms\n", w.name, w.latency)
 			row(notify.ReportRow{Name: w.name, Value: fmt.Sprintf("%.0f ms", w.latency)})
@@ -453,12 +459,16 @@ func (d data) render(baseURL string) notify.Report {
 	}
 
 	if len(d.backups) > 0 {
-		section("Backups")
+		section("backups")
 		for _, j := range d.backups {
-			fmt.Fprintf(&b, "• %s: %s", j.Name, j.State)
+			state := tr("backup." + j.State)
+			if state == "" {
+				state = j.State
+			}
+			fmt.Fprintf(&b, "• %s: %s", j.Name, state)
 			var notes []string
 			if j.LastFinished != nil {
-				last := "last " + dur(d.to.Sub(*j.LastFinished)) + " ago"
+				last := tr("backup.last", dur(d.to.Sub(*j.LastFinished)))
 				b.WriteString(", " + last)
 				notes = append(notes, last)
 			}
@@ -468,12 +478,12 @@ func (d data) render(baseURL string) notify.Report {
 				notes = append(notes, problem)
 			}
 			b.WriteString("\n")
-			row(notify.ReportRow{Name: j.Name, Value: j.State, Note: strings.Join(notes, ", "), Tone: backupTone(j.State)})
+			row(notify.ReportRow{Name: j.Name, Value: state, Note: strings.Join(notes, ", "), Tone: backupTone(j.State)})
 		}
 	}
 
 	if baseURL != "" {
-		fmt.Fprintf(&b, "\nDashboard: %s\n", baseURL)
+		b.WriteString("\n" + tr("dashboard", baseURL) + "\n")
 	}
 	rep.Body = strings.TrimSpace(b.String())
 	return rep
@@ -481,7 +491,7 @@ func (d data) render(baseURL string) notify.Report {
 
 // lamps is the week as the dashboard's rack: one lamp per sensor, and the words
 // that say what they show.
-func (d data) lamps() ([]notify.Tone, string) {
+func (d data) lamps(tr func(string, ...any) string) ([]notify.Tone, string) {
 	lamps := make([]notify.Tone, 0, len(d.sensors))
 	count := map[notify.Tone]int{}
 	for _, w := range d.sensors {
@@ -500,15 +510,15 @@ func (d data) lamps() ([]notify.Tone, string) {
 	var parts []string
 	for _, p := range []struct {
 		tone notify.Tone
-		text string
+		key  string
 	}{
-		{notify.ToneOK, "%d without an outage"},
-		{notify.ToneWarn, "%d recovered from one"},
-		{notify.ToneCrit, "%d down now"},
-		{notify.ToneNone, "%d without data"},
+		{notify.ToneOK, "lamps.ok"},
+		{notify.ToneWarn, "lamps.recovered"},
+		{notify.ToneCrit, "lamps.down"},
+		{notify.ToneNone, "lamps.nodata"},
 	} {
 		if n := count[p.tone]; n > 0 {
-			parts = append(parts, fmt.Sprintf(p.text, n))
+			parts = append(parts, tr(p.key, n))
 		}
 	}
 	return lamps, strings.Join(parts, ", ")
@@ -536,13 +546,6 @@ func hasLatency(t model.SensorType) bool {
 	default:
 		return false
 	}
-}
-
-func pct(p float64) string {
-	if p >= 99.995 {
-		return "100%"
-	}
-	return strconv.FormatFloat(p, 'f', 2, 64) + "%"
 }
 
 func dur(d time.Duration) string {

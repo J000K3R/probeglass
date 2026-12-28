@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/j000k3r/probeglass/internal/lang"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/web"
 )
@@ -66,6 +67,55 @@ func TestEveryShippedLanguageIsStorable(t *testing.T) {
 				"the interface quietly stays as it was — either add the catalogue or take "+
 				"the code out of allowedUIValues.", code)
 		}
+	}
+}
+
+// TestMessagesSpeakEveryShippedLanguage is the same guard on the third copy: the
+// languages alerts and the weekly report are written in.
+func TestMessagesSpeakEveryShippedLanguage(t *testing.T) {
+	shipped, spoken := shippedLanguages(t), slices.Clone(lang.Codes)
+	slices.Sort(shipped)
+	slices.Sort(spoken)
+	if !slices.Equal(shipped, spoken) {
+		t.Errorf("the dashboard ships %v and messages are written in %v", shipped, spoken)
+	}
+}
+
+func TestMessageTextsAndPreview(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	var texts struct {
+		Messages []struct {
+			Event     string   `json:"event"`
+			Variables []string `json:"variables"`
+		} `json:"messages"`
+	}
+	decode(t, h.do(http.MethodGet, "/api/message-texts", nil, nil), &texts)
+	if len(texts.Messages) != 6 || !slices.Contains(texts.Messages[0].Variables, "NAME") {
+		t.Errorf("messages = %+v", texts.Messages)
+	}
+
+	preview := func(event, body string) (int, string) {
+		resp := h.do(http.MethodPost, "/api/channels/preview", map[string]any{
+			"type": "ntfy", "event": event,
+			"config": map[string]string{"language": "de", "body_template_" + event: body},
+		}, map[string]string{"Origin": h.http.URL})
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return resp.StatusCode, ""
+		}
+		var out struct{ Body string }
+		decode(t, resp, &out)
+		return http.StatusOK, out.Body
+	}
+	if code, body := preview("down", "%NAME% ist %STATUS%"); code != http.StatusOK || body != "NAS ist ausgefallen" {
+		t.Errorf("%d %q", code, body)
+	}
+	if code, body := preview("report", "%SENSORS% Sensoren"); code != http.StatusOK || !regexp.MustCompile(`^\d+ Sensoren$`).MatchString(body) {
+		t.Errorf("%d %q", code, body)
+	}
+	if code, _ := preview("down", "{{.Name"); code != http.StatusBadRequest {
+		t.Errorf("a broken text gave %d", code)
 	}
 }
 

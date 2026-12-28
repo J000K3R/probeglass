@@ -32,8 +32,15 @@ here and what the release says are the same document.
   happened, the facts in a table and a button to the sensor. Red is an outage and
   green a recovery, and the weekly report shows one lamp per sensor. They follow the
   mail app's dark mode, load nothing from the internet and still carry the plain
-  text for clients without HTML. A channel's own title and body templates keep
-  working and are shown inside the same frame.
+  text for clients without HTML.
+- **Alerts and the weekly report in German.** Messages follow the dashboard's
+  language, and each channel can be set to one of its own. Existing channels of a
+  German dashboard switch to German with this version; a webhook stays English
+  unless told otherwise. What a check answered is still quoted as it came.
+- **Your own words for every message.** Title and text can be written per channel
+  for down, recovered, reminder, escalation, test and the weekly report, with
+  variables such as `%NAME%` that the form lists and inserts, and a preview. The
+  existing `title_template` and `body_template` keep working, Go templates included.
 - **A sensor for NASes running MOS.** It reads the MOS admin API on `/api/v1` —
   the disks with their live temperatures and SMART status, the temperature and
   power sensors mapped in MOS, and the storage pools — and says what it found in

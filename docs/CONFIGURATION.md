@@ -562,13 +562,33 @@ secret.
 | `slack` | **`webhook_url`**, `channel` |
 | `webhook` | **`url`**, `method`, `hmac_secret` |
 
-Every channel additionally takes `title_template` and `body_template`, both
-optional Go templates rendered for every event; leaving them empty uses the
-built-in wording, which differs per event (down, reminder, recovery, test).
-Available variables are `.Name`, `.Type`, `.Target`, `.Group`, `.Status`,
-`.Message`, `.LatencyMS`, `.StatusCode`, `.DownFor`, `.DownSince`, `.Time`, and
-`.URL`. A template that fails to parse or execute falls back to the built-in
-text rather than losing the alert.
+Every channel additionally takes these, all optional:
+
+| Field | |
+|---|---|
+| `language` | `en` or `de`. Empty follows the dashboard language of the first administrator; a webhook stays English |
+| `title_template_<event>`, `body_template_<event>` | The text of one message. The events are `down`, `up`, `reminder`, `escalation`, `test` and `report` |
+| `title_template`, `body_template` | The text of every alert without one of its own; not used for the weekly report |
+
+An empty text is the built-in one. A text may contain these variables:
+
+| Alerts | |
+|---|---|
+| `%NAME%` `%TYPE%` `%TARGET%` `%GROUP%` `%TAGS%` | The sensor |
+| `%STATUS%` | The status in words, in the message's language |
+| `%MESSAGE%` | What the last check answered |
+| `%LATENCY%` `%STATUS_CODE%` | Response time and HTTP status, when there are any |
+| `%DOWN_FOR%` `%DOWN_SINCE%` | How long the outage has lasted, and since when |
+| `%TIME%` `%URL%` | When the message was written, and a link to the dashboard |
+
+The weekly report has `%REPORT%` (the report itself), `%PERIOD%`, `%UPTIME%`,
+`%SENSORS%`, `%OUTAGES%`, `%DOWNTIME%`, `%TIME%` and `%URL%`.
+
+A line whose variables are all empty is left out. Go templates work too, for
+conditions and the like: `.Name`, `.Type`, `.Target`, `.Group`, `.Status`,
+`.Message`, `.LatencyMS`, `.StatusCode`, `.DownFor`, `.DownSince`, `.Time` and
+`.URL`. A text that fails to parse or execute, or that comes out empty, falls back
+to the built-in one rather than losing the alert.
 
 ## Dashboard settings
 
