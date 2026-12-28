@@ -300,6 +300,7 @@ func countAttrs(c store.Counts) []any {
 		"backgrounds", c.Backgrounds,
 		"channels", c.Channels,
 		"sensors", c.Sensors,
+		"maintenance_windows", c.Windows,
 		"users", c.Users,
 		"incidents", c.Incidents,
 		"results_hourly", c.Hourly,

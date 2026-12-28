@@ -106,6 +106,7 @@ type BackupDoc struct {
 	Backgrounds *[]BackupBackground `json:"backgrounds"`
 	Channels    *[]BackupChannel    `json:"channels"`
 	Sensors     *[]BackupSensor     `json:"sensors"`
+	Windows     *[]BackupWindow     `json:"maintenance_windows"`
 	Users       *[]BackupUser       `json:"users"`
 	ReadKeys    *[]BackupReadKey    `json:"read_keys"`
 	Incidents   *[]BackupIncident   `json:"incidents"`
@@ -230,6 +231,24 @@ type BackupSensor struct {
 	Channels         []string `json:"channels"`
 }
 
+// BackupWindow is one maintenance window. Like everything else here it names its
+// sensor rather than numbering it; a window for a group has no sensor.
+type BackupWindow struct {
+	Sensor   string     `json:"sensor,omitempty"`
+	Group    string     `json:"group,omitempty"`
+	Kind     string     `json:"kind"`
+	StartsAt *time.Time `json:"starts_at,omitempty"`
+	EndsAt   *time.Time `json:"ends_at,omitempty"`
+	Weekdays []int      `json:"weekdays,omitempty"`
+	StartMin int        `json:"start_min"`
+	EndMin   int        `json:"end_min"`
+	Timezone string     `json:"timezone"`
+	Note     string     `json:"note"`
+	Enabled  bool       `json:"enabled"`
+	Managed  bool       `json:"managed"`
+	Origin   string     `json:"origin"`
+}
+
 // BackupUser is one account, complete: password hash, second factor and the
 // one-time codes. Accounts are in the backup on purpose — a restore that brought
 // back the sensors and made everybody create a new password would not be a restore.
@@ -291,6 +310,7 @@ type Counts struct {
 	Backgrounds int `json:"backgrounds"`
 	Channels    int `json:"channels"`
 	Sensors     int `json:"sensors"`
+	Windows     int `json:"maintenance_windows"`
 	Users       int `json:"users"`
 	ReadKeys    int `json:"read_keys"`
 	Incidents   int `json:"incidents"`
@@ -366,6 +386,9 @@ func (s *Store) Export(ctx context.Context, w io.Writer, opts ExportOptions) (Co
 			return err
 		}
 		if err := exportSensors(ctx, tx, jw, &counts); err != nil {
+			return err
+		}
+		if err := exportWindows(ctx, tx, jw, &counts); err != nil {
 			return err
 		}
 		if err := exportUsers(ctx, tx, jw, &counts); err != nil {
@@ -781,6 +804,55 @@ func exportSensors(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Coun
 	return nil
 }
 
+// exportWindows writes the maintenance windows, sensors by name.
+func exportWindows(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Counts) error {
+	names := map[int64]string{}
+	sensors, err := tx.QueryContext(ctx, `SELECT id, name FROM sensors`)
+	if err != nil {
+		return err
+	}
+	if err := eachRow(sensors, func(r *sql.Rows) error {
+		var id int64
+		var name string
+		if err := r.Scan(&id, &name); err != nil {
+			return err
+		}
+		names[id] = name
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	rows, err := tx.QueryContext(ctx,
+		`SELECT `+windowColumns+` FROM maintenance_windows ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	jw.section("maintenance_windows")
+	jw.raw("[")
+	first := true
+	if err := eachRow(rows, func(r *sql.Rows) error {
+		w, err := scanWindow(r)
+		if err != nil {
+			return err
+		}
+		jw.item(first, BackupWindow{
+			Sensor: names[w.SensorID], Group: w.Group, Kind: string(w.Kind),
+			StartsAt: w.StartsAt, EndsAt: w.EndsAt,
+			Weekdays: w.Weekdays, StartMin: w.StartMin, EndMin: w.EndMin,
+			Timezone: w.Timezone, Note: w.Note,
+			Enabled: w.Enabled, Managed: w.Managed, Origin: w.Origin,
+		})
+		first = false
+		counts.Windows++
+		return nil
+	}); err != nil {
+		return err
+	}
+	jw.close("]", first)
+	return nil
+}
+
 func exportUsers(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Counts) error {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, username, password_hash, role, totp_secret, totp_enabled, totp_step,
@@ -1171,6 +1243,14 @@ func restoreAll(ctx context.Context, tx *sql.Tx, doc BackupDoc) (Counts, bool, e
 	sensorIDs := map[string]int64{}
 	if doc.Sensors != nil {
 		if err := restoreSensors(ctx, tx, *doc.Sensors, sensorIDs, &counts); err != nil {
+			return counts, false, err
+		}
+	}
+
+	// An older backup has no maintenance_windows section, and restoring it leaves the
+	// windows that exist alone.
+	if doc.Windows != nil {
+		if err := restoreWindows(ctx, tx, *doc.Windows, sensorIDs, &counts); err != nil {
 			return counts, false, err
 		}
 	}
@@ -1631,11 +1711,11 @@ func restoreSensors(ctx context.Context, tx *sql.Tx, sensors []BackupSensor, ids
 		if exists {
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE sensors SET type=?, target=?, interval_s=?, timeout_s=?, retries=?,
-				       enabled=?, grp=?, site=?, parent=?, tags=?, options=?, reminder_every_s=?,
+				       enabled=?, grp=?, site=?, parent=?, icon=?, tags=?, options=?, reminder_every_s=?,
 				       escalate_after_s=?, sort_order=?, managed=?, origin=?, updated_at=?
 				WHERE id=?`,
 				sensor.Type, sensor.Target, interval, timeout, retries, boolToInt(sensor.Enabled),
-				sensor.Group, site, nullIfEmpty(sensor.Parent), tags, string(options),
+				sensor.Group, site, nullIfEmpty(sensor.Parent), sensor.Icon, tags, string(options),
 				sensor.ReminderEvery, sensor.EscalateAfter, sensor.SortOrder,
 				boolToInt(sensor.Managed), sensor.Origin, fmtTime(now), id); err != nil {
 				return fmt.Errorf("sensor %q: %w", sensor.Name, err)
@@ -1705,6 +1785,48 @@ func relinkChannels(ctx context.Context, tx *sql.Tx, sensorID int64, names []str
 			// over it would leave the person with nothing restored at all.
 			continue
 		}
+	}
+	return nil
+}
+
+// restoreWindows replaces the maintenance windows.
+//
+// Each one is checked like a window from the form: one that covers all of time would
+// silence an installation without anybody noticing.
+func restoreWindows(ctx context.Context, tx *sql.Tx, windows []BackupWindow, ids map[string]int64, counts *Counts) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM maintenance_windows`); err != nil {
+		return err
+	}
+	now := fmtTime(time.Now())
+	for i, b := range windows {
+		w := model.MaintenanceWindow{
+			Group: b.Group, Kind: model.WindowKind(b.Kind),
+			StartsAt: b.StartsAt, EndsAt: b.EndsAt,
+			Weekdays: b.Weekdays, StartMin: b.StartMin, EndMin: b.EndMin,
+			Timezone: b.Timezone, Note: b.Note,
+		}
+		if b.Sensor != "" {
+			id, ok := ids[strings.ToLower(b.Sensor)]
+			if !ok {
+				return fmt.Errorf("%w: this backup mentions the sensor %q, which this installation does not have", ErrBadBackup, b.Sensor)
+			}
+			w.SensorID = id
+		}
+		NormaliseWindow(&w)
+		if err := ValidateWindow(w); err != nil {
+			return fmt.Errorf("%w: maintenance window %d in this backup: %w", ErrBadBackup, i+1, err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO maintenance_windows (
+				sensor_id, grp, kind, starts_at, ends_at, weekdays, start_min, end_min,
+				tz, note, enabled, managed, origin, created_at, updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			nullInt(w.SensorID), w.Group, string(w.Kind), fmtTimePtr(w.StartsAt), fmtTimePtr(w.EndsAt),
+			formatWeekdays(w.Weekdays), w.StartMin, w.EndMin, w.Timezone, w.Note,
+			boolToInt(b.Enabled), boolToInt(b.Managed), b.Origin, now, now); err != nil {
+			return fmt.Errorf("maintenance window %d: %w", i+1, err)
+		}
+		counts.Windows++
 	}
 	return nil
 }

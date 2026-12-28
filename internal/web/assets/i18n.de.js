@@ -1122,7 +1122,7 @@ export const de = {
   'backup.scope': 'Was mit hinein soll',
   'backup.scope.config': 'Ohne Verlauf',
   'backup.scope.history': 'Mit Verlauf',
-  'backup.scope.configHint': 'Sensoren, Standorte, Gruppen, Schlagwörter, hochgeladene Symbole, die Statusseite mit ihrem Hintergrund, Meldekanäle, Konten und Einstellungen. Ausfälle und Prüfergebnisse bleiben draußen, und eine Wiederherstellung lässt die schon vorhandenen unangetastet.',
+  'backup.scope.configHint': 'Sensoren, Standorte, Gruppen, Schlagwörter, hochgeladene Symbole, die Statusseite mit ihrem Hintergrund, Meldekanäle, Wartungsfenster, Konten und Einstellungen. Ausfälle und Prüfergebnisse bleiben draußen, und eine Wiederherstellung lässt die schon vorhandenen unangetastet.',
   'backup.scope.historyHint': 'Alles oben Genannte, dazu die Ausfälle und die stündlichen und täglichen Werte für den gewählten Zeitraum. Die einzelnen Prüfmeldungen der letzten Tage sind nicht dabei — die Suche findet sie nach einer Wiederherstellung nicht mehr.',
   'backup.days': 'Verlauf der letzten',
   'backup.days.7': '7 Tage',

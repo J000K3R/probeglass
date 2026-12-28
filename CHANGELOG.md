@@ -72,6 +72,11 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **Maintenance windows are part of a backup.** They were left out, so an
+  installation restored somewhere new had none. Restoring an older backup leaves the
+  windows that are there alone.
+- **A restore brings back a sensor's icon** when the sensor still exists; it used to
+  keep the icon it had.
 - **A backup keeps what maintenance excused.** The history in a backup did not say
   which probes fell into a maintenance window or happened while a parent sensor was
   down, so after a restore they counted as ordinary probes and uptime read lower

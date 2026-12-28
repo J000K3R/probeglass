@@ -1125,7 +1125,7 @@ const en = {
   'backup.scope': 'What to include',
   'backup.scope.config': 'Without history',
   'backup.scope.history': 'With history',
-  'backup.scope.configHint': 'Sensors, sites, groups, tags, uploaded icons, the status page with its background, channels, accounts and settings. Outages and probe results are left out, and a restore leaves the ones already here untouched.',
+  'backup.scope.configHint': 'Sensors, sites, groups, tags, uploaded icons, the status page with its background, channels, maintenance windows, accounts and settings. Outages and probe results are left out, and a restore leaves the ones already here untouched.',
   'backup.scope.historyHint': 'All of the above, plus outages and the hourly and daily figures for the chosen period. The individual probe messages of the last few days are not included — the search will not find them after a restore.',
   'backup.days': 'History of the last',
   'backup.days.7': '7 days',
