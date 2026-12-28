@@ -95,6 +95,25 @@ func speedSensor(target string, opts model.Options) model.Sensor {
 		Interval: 21600, Timeout: 60, Retries: 1, Options: opts}
 }
 
+// One answer that has to be sent twice must not pass for an unsteady line.
+func TestSpeedtestJitterIgnoresASingleLateAnswer(t *testing.T) {
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		if asked.Add(1) == 6 {
+			time.Sleep(900 * time.Millisecond)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	ping, jitter, err := speedtestPing(context.Background(), srv.Client(), speedtestServer{ping: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The mean of the differences would be about 200 ms.
+	if ping > 100 || jitter > 100 {
+		t.Errorf("one late answer in ten gives a ping of %v ms and a jitter of %v ms", ping, jitter)
+	}
+}
+
 func TestSpeedtestMeasuresAllThree(t *testing.T) {
 	for _, dir := range []string{"/backend/", "/"} {
 		srv := newSpeedServer(t, speedServerOptions{dir: dir})

@@ -415,13 +415,15 @@ func serverTime(h http.Header) time.Duration {
 // ---------------------------------------------------------------------------
 
 // speedtestPing is the median of ten small requests on an open connection, and
-// the average difference between one and the next, both in milliseconds.
+// the median difference between one and the next, both in milliseconds. Medians,
+// because one packet sent twice takes a second longer and says nothing about how
+// steady the line is.
 func speedtestPing(ctx context.Context, client *http.Client, srv speedtestServer) (ping, jitter float64, err error) {
 	// The first request pays for the connection and is not counted.
 	if _, _, err := speedtestGet(ctx, client, srv.ping); err != nil {
 		return 0, 0, err
 	}
-	var all []float64
+	var all, steps []float64
 	for i := range speedtestPings {
 		_, took, err := speedtestGet(ctx, client, srv.ping)
 		if err != nil {
@@ -429,14 +431,20 @@ func speedtestPing(ctx context.Context, client *http.Client, srv speedtestServer
 		}
 		ms := float64(took) / float64(time.Millisecond)
 		if i > 0 {
-			jitter += math.Abs(ms - all[i-1])
+			steps = append(steps, math.Abs(ms-all[i-1]))
 		}
 		all = append(all, ms)
 	}
-	jitter /= float64(len(all) - 1)
-	slices.Sort(all)
-	mid := len(all) / 2
-	return (all[mid-1] + all[mid]) / 2, jitter, nil
+	return median(all), median(steps), nil
+}
+
+func median(v []float64) float64 {
+	slices.Sort(v)
+	mid := len(v) / 2
+	if len(v)%2 == 1 {
+		return v[mid]
+	}
+	return (v[mid-1] + v[mid]) / 2
 }
 
 // speedtestMeter counts what all download streams receive together. The rate is
