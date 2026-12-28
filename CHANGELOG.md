@@ -40,6 +40,20 @@ here and what the release says are the same document.
   `temperature`, `power` and `pools` are opt-in. A SMART failure or a pool that
   is not mounted brings the sensor down; reported disk errors and sensor groups
   MOS leaves unmapped are notes rather than verdicts.
+- **A speed test sensor.** Download, upload and ping over time, against
+  Cloudflare's speed test or a LibreSpeed server of your own, with a limit for each
+  that raises an alarm (`min_download`, `min_upload`, `max_ping`). A test moves at
+  most 25 MB down and 10 MB up unless told otherwise and runs every six hours, about
+  4 GB a month; the window says what your settings cost. Intervals under 15 minutes
+  are refused, two tests never run at once, and a restart does not repeat a recent
+  one. Its readings are kept for 90 days rather than 7.
+
+### Fixed
+
+- **Stopping or editing a sensor while its probe runs no longer counts as a failed
+  probe.** The cancelled probe could open an outage and send an alert.
+- **A view chosen right after the tour stays chosen.** The dashboard could fall back
+  to the cards a moment later while the switcher still named the chosen view.
 
 ## [0.7.0] - 2026-12-11
 
