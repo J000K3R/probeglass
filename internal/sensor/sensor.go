@@ -81,6 +81,7 @@ var registry = map[model.SensorType]Prober{
 	model.SensorNUT:           NUTProber{},
 	model.SensorDockerUpdates: DockerUpdatesProber{},
 	model.SensorMOS:           MOSProber{},
+	model.SensorSpeedtest:     SpeedtestProber{},
 }
 
 // Get returns the prober for a type.
@@ -136,6 +137,11 @@ func Test(ctx context.Context, c model.Sensor) Outcome {
 	if !ok {
 		return Errf(0, "unsupported sensor type %q", c.Type)
 	}
+	done, err := SpeedtestTurn(ctx, c)
+	if err != nil {
+		return Errf(0, "another speed test is still running, try again in a moment")
+	}
+	defer done()
 	timeout := time.Duration(c.Timeout) * time.Second
 	if timeout <= 0 {
 		timeout = 10 * time.Second
