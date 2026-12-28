@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -114,6 +115,62 @@ func TestSpeedtestJitterIgnoresASingleLateAnswer(t *testing.T) {
 	}
 }
 
+// One connection that hangs, as after lost packets, says little about the line as
+// long as the other three keep it busy: neither in the small first round, which
+// decides how much is sent, nor in the one that is measured.
+func TestSpeedtestUploadSurvivesOneHangingStream(t *testing.T) {
+	for name, hangs := range map[string]int64{"first round": 2, "measured round": 6} {
+		t.Run(name, func(t *testing.T) {
+			var asked atomic.Int64
+			srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				if asked.Add(1) == hangs {
+					time.Sleep(1800 * time.Millisecond)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			rate, moved, err := speedtestUpload(context.Background(), srv.Client(),
+				speedtestServer{upload: srv.URL}, 10*speedtestMB, 2*time.Second, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The hanging stream alone would make it 2 Mbit/s, or 44 in the second round.
+			if rate < 100 {
+				t.Errorf("one hanging stream brings the upload down to %.1f Mbit/s", rate)
+			}
+			if moved > 10*speedtestMB {
+				t.Errorf("moved %d bytes with a budget of 10 MB", moved)
+			}
+		})
+	}
+}
+
+// The line is shared by all streams and lets 1 MB through per second.
+func TestSpeedtestUploadReportsTheRealRate(t *testing.T) {
+	var line sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		buf := make([]byte, 16<<10)
+		for {
+			n, err := io.ReadFull(r.Body, buf)
+			line.Lock()
+			time.Sleep(time.Duration(n) * time.Microsecond)
+			line.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	rate, _, err := speedtestUpload(context.Background(), srv.Client(),
+		speedtestServer{upload: srv.URL}, 2*speedtestMB, 5*time.Second, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate < 5 || rate > 8.5 {
+		t.Errorf("measured %.1f Mbit/s on a line of 8", rate)
+	}
+}
+
 func TestSpeedtestMeasuresAllThree(t *testing.T) {
 	for _, dir := range []string{"/backend/", "/"} {
 		srv := newSpeedServer(t, speedServerOptions{dir: dir})
@@ -144,6 +201,55 @@ func TestSpeedtestMeasuresAllThree(t *testing.T) {
 		if got := srv.received.Load(); got > 2*speedtestMB {
 			t.Errorf("%s: uploaded %d bytes with a budget of 2 MB", dir, got)
 		}
+	}
+}
+
+// Cloudflare answers a request for 100 MB with 403, while up to 1000 MB may be set.
+func TestSpeedtestSplitsLargeTransfers(t *testing.T) {
+	const most = 60 * speedtestMB
+	var served, received atomic.Int64
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /__down", func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.ParseInt(r.URL.Query().Get("bytes"), 10, 64)
+		if n > most {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.FormatInt(n, 10))
+		chunk := make([]byte, 1<<20)
+		for n > 0 {
+			k, err := w.Write(chunk[:min(n, int64(len(chunk)))])
+			if err != nil {
+				return
+			}
+			n -= int64(k)
+			served.Add(int64(k))
+		}
+	})
+	mux.HandleFunc("POST /__up", func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > most {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		n, _ := io.Copy(io.Discard, r.Body)
+		received.Add(n)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client, done := speedtestClient(false)
+	defer done()
+
+	const budget = 280 * speedtestMB // 70 for each stream
+	target := cloudflareServer(srv.URL)
+	if _, moved, err := speedtestDownload(context.Background(), client, target, budget, time.Minute); err != nil {
+		t.Errorf("download: %v", err)
+	} else if moved != budget || served.Load() != budget {
+		t.Errorf("downloaded %d of %d bytes, the server sent %d", moved, int64(budget), served.Load())
+	}
+	if _, moved, err := speedtestUpload(context.Background(), client, target, budget, time.Minute, 0); err != nil {
+		t.Errorf("upload: %v", err)
+	} else if moved != budget || received.Load() != budget {
+		t.Errorf("uploaded %d of %d bytes, the server got %d", moved, int64(budget), received.Load())
 	}
 }
 
