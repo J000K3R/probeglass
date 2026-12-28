@@ -2,14 +2,18 @@ package notify
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
-	"mime/quotedprintable"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"strings"
 	"testing"
 	"time"
@@ -111,7 +115,7 @@ func (f *fakeSMTP) serve() {
 	}
 }
 
-func TestEmailSendsPlainTextMail(t *testing.T) {
+func TestEmailSendsTextAndHTML(t *testing.T) {
 	srv := startFakeSMTP(t, true, "")
 	n, err := newEmail(map[string]string{
 		"host": "127.0.0.1", "port": srv.port(), "security": "none",
@@ -141,13 +145,200 @@ func TestEmailSendsPlainTextMail(t *testing.T) {
 		if !strings.Contains(s.data, "Subject: =?utf-8?q?") {
 			t.Errorf("subject is not encoded:\n%s", s.data)
 		}
-		_, body, _ := strings.Cut(s.data, "\r\n\r\n")
-		dec, _ := io.ReadAll(quotedprintable.NewReader(strings.NewReader(body)))
-		if !strings.Contains(string(dec), "Küche is DOWN.\r\nError: timeout") {
-			t.Errorf("body = %q", dec)
+		text, page, logo := mailParts(t, s.data)
+		if text != "Küche is DOWN.\r\nError: timeout" {
+			t.Errorf("text = %q", text)
+		}
+		if !strings.Contains(page, "Gateway ping is down.") || !strings.Contains(page, `src="cid:`+mailLogoID+`"`) {
+			t.Errorf("html = %s", page)
+		}
+		if !bytes.Equal(logo, mailLogo) {
+			t.Error("the logo did not survive the trip")
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("no mail arrived")
+	}
+}
+
+// mailParts takes a raw message apart the way a mail client does.
+func mailParts(t *testing.T, raw string) (text, page string, logo []byte) {
+	t.Helper()
+	m, err := mail.ReadMessage(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var walk func(contentType string, r io.Reader)
+	walk = func(contentType string, r io.Reader) {
+		kind, params, err := mime.ParseMediaType(contentType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(kind, "multipart/") {
+			t.Fatalf("unexpected %s", kind)
+		}
+		mr := multipart.NewReader(r, params["boundary"])
+		for {
+			p, err := mr.NextPart() // decodes quoted-printable
+			if errors.Is(err, io.EOF) {
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			ct := p.Header.Get("Content-Type")
+			if strings.HasPrefix(ct, "multipart/") {
+				walk(ct, p)
+				continue
+			}
+			b, err := io.ReadAll(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch {
+			case strings.HasPrefix(ct, "text/plain"):
+				text = string(b)
+			case strings.HasPrefix(ct, "text/html"):
+				page = string(b)
+			case ct == "image/png":
+				if logo, err = base64.StdEncoding.DecodeString(string(b)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	walk(m.Header.Get("Content-Type"), m.Body)
+	return text, page, logo
+}
+
+func testEmail(t *testing.T, extra map[string]string) *emailNotifier {
+	t.Helper()
+	cfg := map[string]string{"host": "smtp.example.org", "from": "a@example.org", "to": "b@example.org"}
+	for k, v := range extra {
+		cfg[k] = v
+	}
+	n, err := newEmail(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n.(*emailNotifier)
+}
+
+func TestEmailHTMLPerEvent(t *testing.T) {
+	for _, tc := range []struct {
+		event Event
+		want  []string
+		not   string
+	}{
+		{EventDown, []string{"Gateway ping is down.", "100% packet loss", "192.168.1.1", "Network", "Open sensor", lookDown.Hero}, "still down"},
+		{EventReminder, []string{"Gateway ping is still down.", "9m 0s"}, "acknowledged"},
+		{EventEscalation, []string{"Gateway ping is still down.", "Nobody has acknowledged", "100% packet loss"}, ""},
+		{EventUp, []string{"Gateway ping is back up.", "It was down for 9m 0s.", "12 ms", lookUp.Hero}, "Response"},
+		{EventTest, []string{"This channel works.", "smtp.example.org, port 587", "STARTTLS", "Open dashboard"}, "192.168.1.1"},
+	} {
+		msg := sampleMessage(tc.event)
+		msg.Title, msg.Body = render(msg, nil, msg.Time)
+		_, page, _ := mailParts(t, string(testEmail(t, nil).compose(msg)))
+		for _, want := range tc.want {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s: html lacks %q", tc.event, want)
+			}
+		}
+		if tc.not != "" && strings.Contains(page, tc.not) {
+			t.Errorf("%s: html has %q", tc.event, tc.not)
+		}
+		if strings.Contains(page, "ZgotmplZ") {
+			t.Errorf("%s: html/template refused a value", tc.event)
+		}
+	}
+}
+
+// What a probe reads comes from the other end of the connection, so it must not
+// be able to put markup or a script link into somebody's mailbox.
+func TestEmailEscapesWhatTheProbeRead(t *testing.T) {
+	msg := sampleMessage(EventDown)
+	msg.Result.Message = `<img src=x onerror=alert(1)>`
+	msg.URL = "javascript:alert(1)"
+	msg.Title, msg.Body = render(msg, nil, msg.Time)
+	_, page, _ := mailParts(t, string(testEmail(t, nil).compose(msg)))
+	if strings.Contains(page, "<img src=x") || strings.Contains(page, `href="javascript:`) {
+		t.Errorf("markup got through:\n%s", page)
+	}
+}
+
+func TestEmailHTMLShowsCustomTemplates(t *testing.T) {
+	cfg := map[string]string{TemplateTitleKey: "Alarm: {{.Name}}", TemplateBodyKey: "Bitte nachsehen.\n\nZiel {{.Target}}"}
+	msg := sampleMessage(EventDown)
+	msg.Title, msg.Body = render(msg, cfg, msg.Time)
+	_, page, _ := mailParts(t, string(testEmail(t, cfg).compose(msg)))
+	for _, want := range []string{">Alarm: Gateway ping</h1>", ">Bitte nachsehen.</p>", ">Ziel 192.168.1.1</p>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "Down since") {
+		t.Error("the built-in facts are shown beside a custom body")
+	}
+}
+
+func reportMessage(cfg map[string]string) Message {
+	msg := Message{Event: EventReport, Report: &Report{
+		Body: "line one\nline two", Uptime: "99.9%", Sensors: 2,
+		Headline: "99.9% up this week.", Summary: "2 sensors", Lamps: []Tone{ToneOK, ToneCrit}, LampText: "1 down now",
+		Sections: []ReportSection{{Title: "Most trouble", Rows: []ReportRow{{Name: "NAS", Value: "98%", Note: "1 outage", Tone: ToneCrit}}}},
+	}}
+	msg.Title, msg.Body = render(msg, cfg, time.Now())
+	return msg
+}
+
+func TestEmailHTMLReport(t *testing.T) {
+	// The general texts are written for one sensor and do not apply to a report.
+	cfg := map[string]string{TemplateBodyKey: "x", TemplateTitleKey: "y"}
+	msg := reportMessage(cfg)
+	if msg.Title != "📊 Weekly report: 99.9% up" || msg.Body != "line one\nline two" {
+		t.Errorf("title %q, body %q", msg.Title, msg.Body)
+	}
+	_, page, _ := mailParts(t, string(testEmail(t, cfg).compose(msg)))
+	for _, want := range []string{"99.9% up this week.", ToneOK.lamp(), ToneCrit.lamp(), "1 down now", "Most trouble", "NAS", "1 outage", "98%"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+}
+
+func TestEmailHTMLReportWithOwnText(t *testing.T) {
+	cfg := map[string]string{"title_template_report": "Woche: %UPTIME%", "body_template_report": "Hallo!\n%REPORT%\nBis bald."}
+	_, page, _ := mailParts(t, string(testEmail(t, cfg).compose(reportMessage(cfg))))
+	last := -1
+	for _, want := range []string{">Woche: 99.9%</h1>", ">Hallo!</p>", "Most trouble", ">Bis bald.</p>"} {
+		at := strings.Index(page, want)
+		if at <= last {
+			t.Errorf("%q is missing or out of order", want)
+		}
+		last = at
+	}
+	if strings.Contains(page, "line one") {
+		t.Error("the report is there twice, as text and as sections")
+	}
+
+	cfg = map[string]string{"body_template_report": "Nur das."}
+	_, page, _ = mailParts(t, string(testEmail(t, cfg).compose(reportMessage(cfg))))
+	if strings.Contains(page, "Most trouble") {
+		t.Error("a text without %REPORT% still brings the sections")
+	}
+}
+
+func TestEmailInGerman(t *testing.T) {
+	for ev, want := range map[Event]string{
+		EventDown: "Gateway ping ist ausgefallen.", EventReminder: "weiterhin ausgefallen.", EventEscalation: "noch niemand bestätigt",
+		EventUp: "Der Ausfall dauerte 9m 0s.", EventTest: "Dieser Kanal funktioniert.",
+	} {
+		msg := sampleMessage(ev)
+		msg.Lang = "de"
+		msg.Title, msg.Body = render(msg, nil, msg.Time)
+		_, page, _ := mailParts(t, string(testEmail(t, nil).compose(msg)))
+		if !strings.Contains(page, want) || !strings.Contains(page, `<html lang="de">`) {
+			t.Errorf("%s: html lacks %q", ev, want)
+		}
 	}
 }
 

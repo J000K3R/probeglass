@@ -4,7 +4,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/lang"
+	"github.com/j000k3r/probeglass/internal/model"
+	"github.com/j000k3r/probeglass/internal/notify"
 	"github.com/j000k3r/probeglass/internal/report"
+	"github.com/j000k3r/probeglass/internal/store"
 )
 
 // handleReport returns the weekly report's schedule and the outcome of the last one.
@@ -65,16 +69,82 @@ func (s *Server) handleSendReport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sent": true})
 }
 
-// handleReportPreview returns the report as it would go out now.
+// handleReportPreview returns the report as it would go out now, in the language of
+// whoever asks.
 func (s *Server) handleReportPreview(w http.ResponseWriter, r *http.Request) {
 	if s.report == nil {
 		writeError(w, http.StatusServiceUnavailable, "the weekly report is not available")
 		return
 	}
-	title, body, err := s.report.Build(r.Context(), time.Now())
-	if err != nil {
-		s.fail(w, err, http.StatusInternalServerError, "could not build the report")
+	code := s.dispatcher.DashboardLanguage(r.Context())
+	if p, ok := principalOf(r); ok && p.User != nil {
+		code = p.User.Pref(model.PrefLanguage)
+	}
+	s.writePreview(w, r, nil, notify.EventReport, code)
+}
+
+// messageText is one built-in message: a title and a body with their variables.
+type messageText struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+// handleMessageTexts describes the messages a channel sends, for the form that lets
+// somebody write their own: what each may contain and what it says out of the box.
+func (s *Server) handleMessageTexts(w http.ResponseWriter, r *http.Request) {
+	type message struct {
+		Event     notify.Event           `json:"event"`
+		Variables []string               `json:"variables"`
+		Texts     map[string]messageText `json:"texts"`
+	}
+	out := make([]message, 0, len(notify.Events))
+	for _, ev := range notify.Events {
+		m := message{Event: ev, Variables: notify.Variables(ev), Texts: map[string]messageText{}}
+		for _, code := range lang.Codes {
+			m.Texts[code] = messageText{
+				Title: lang.T(code, "msg."+string(ev)+".title"),
+				Body:  lang.T(code, "msg."+string(ev)+".body"),
+			}
+		}
+		out = append(out, m)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"languages": lang.Codes,
+		"language":  s.dispatcher.DashboardLanguage(r.Context()),
+		"messages":  out,
+	})
+}
+
+// handlePreviewChannel renders one message of a channel that is being edited.
+func (s *Server) handlePreviewChannel(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		channelInput
+		Event notify.Event `json:"event"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body: %s", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"title": title, "body": body})
+	ch := in.toChannel(model.Channel{})
+	store.NormaliseChannel(&ch)
+	s.writePreview(w, r, ch.Config, in.Event, s.dispatcher.Language(r.Context(), ch))
+}
+
+func (s *Server) writePreview(w http.ResponseWriter, r *http.Request, cfg map[string]string, ev notify.Event, code string) {
+	var rep *notify.Report
+	if ev == notify.EventReport && s.report != nil {
+		build, err := s.report.Build(r.Context(), time.Now())
+		if err != nil {
+			s.fail(w, err, http.StatusInternalServerError, "could not build the report")
+			return
+		}
+		built := build(code)
+		rep = &built
+	}
+	title, body, err := notify.Preview(cfg, ev, code, s.cfg.BaseURL, rep, time.Now().UTC())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "%s", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, messageText{Title: title, Body: body})
 }

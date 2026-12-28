@@ -17,15 +17,15 @@ var (
 		Key:         TemplateTitleKey,
 		Label:       "Custom title template",
 		Placeholder: "leave empty for the default",
-		Help:        "Go template. Available: {{.Name}} {{.Type}} {{.Target}} {{.Group}} {{.Status}} {{.Message}} {{.LatencyMS}} {{.StatusCode}} {{.DownFor}} {{.DownSince}} {{.Time}} {{.URL}}",
-		Example:     "⚠️ {{.Name}} is {{.Status}}",
+		Help:        "For every alert that has no title of its own. Available: %NAME% %TYPE% %TARGET% %GROUP% %TAGS% %STATUS% %MESSAGE% %LATENCY% %STATUS_CODE% %DOWN_FOR% %DOWN_SINCE% %TIME% %URL%, or a Go template.",
+		Example:     "⚠️ %NAME% is %STATUS%",
 	}
 	fBodyTemplate = FieldSpec{
 		Key:         TemplateBodyKey,
 		Label:       "Custom body template",
 		Placeholder: "leave empty for the default",
 		Help:        "Same variables as the title template.",
-		Example:     "{{.Name}} ({{.Target}}) is {{.Status}} — {{.Message}}",
+		Example:     "%NAME% (%TARGET%) is %STATUS%: %MESSAGE%",
 	}
 )
 

@@ -6985,7 +6985,7 @@ $('#detail').addEventListener('close', () => {
 $('#new-channel').addEventListener('click', () => openChannelEditor(null));
 
 async function openChannelEditor(existing) {
-  const types = await loadChannelTypes();
+  const [types] = await Promise.all([loadChannelTypes(), loadMessageTexts()]);
   const form = $('#modal-form');
 
   const def = types.find((x) => x.type === (existing?.type || types[0].type)) || types[0];
@@ -7008,15 +7008,15 @@ async function openChannelEditor(existing) {
         <span>${esc(t('channels.enabled'))}</span></label>`,
   });
 
+  fillTextPlaceholders();
   const typeSelect = $('#channel-type');
   typeSelect.addEventListener('change', () => {
     const next = types.find((x) => x.type === typeSelect.value) || types[0];
-    const kept = {};
-    for (const spec of def.fields) {
-      const input = form.elements[`cfg_${spec.key}`];
-      if (input && input.value) kept[spec.key] = input.value;
-    }
+    // Everything typed so far goes along: the texts are the same for every type, and
+    // what the next type has no field for is left out when the form is read.
+    const kept = readChannelConfig(form);
     $('#channel-fields').innerHTML = channelFields(next, kept);
+    fillTextPlaceholders();
   });
 
   if (existing && !existing.managed) {
@@ -7054,19 +7054,148 @@ function channelField(spec, def, config) {
 
 /**
  * Build the type's form from the API's field specs, with i18n overrides. The
- * message templates are folded away: most people never touch them, and the two
- * textareas dominate a form that is otherwise a name and a token.
+ * message texts are folded away: most people never touch them, and they would
+ * dominate a form that is otherwise a name and a token.
  */
 function channelFields(def, config = {}) {
   const isTemplate = (spec) => spec.key === 'title_template' || spec.key === 'body_template';
   const plain = def.fields.filter((s) => !isTemplate(s)).map((s) => channelField(s, def, config)).join('');
-  const templates = def.fields.filter(isTemplate);
-  const folded = templates.length ? `<details class="adv-fold">
-      <summary>${esc(t('channels.templates'))}</summary>
-      <div class="grid-2">${templates.map((s) => channelField(s, def, config)).join('')}</div>
-    </details>` : '';
-  return plain + folded + channelSetup(def);
+  return plain + languageField(def, config) + messageTexts(config) + channelSetup(def);
 }
+
+/** loadMessageTexts reads the built-in messages and the variables they may use. */
+async function loadMessageTexts() {
+  state.messageTexts ??= await api('/api/message-texts');
+  return state.messageTexts;
+}
+
+/** The language this channel's messages are written in. */
+function languageField(def, config) {
+  const automatic = nameOf(def.type === 'webhook' ? 'en' : state.messageTexts.language);
+  const options = state.messageTexts.languages.map((code) =>
+    `<option value="${esc(code)}"${config.language === code ? ' selected' : ''}>${esc(nameOf(code))}</option>`).join('');
+  return `<label class="field"><span>${esc(t('channels.language'))}</span>
+    <select name="cfg_language" id="channel-language">
+      <option value="">${esc(t('channels.language.auto', { language: automatic }))}</option>${options}
+    </select></label>`;
+}
+
+/** The configuration keys of one message's texts; "" is every alert without its own. */
+const textKey = (part, event) => `cfg_${part}_template${event ? `_${event}` : ''}`;
+
+/**
+ * messageTexts is where the words of every message can be replaced.
+ *
+ * All messages are in the form at once and one is shown, so switching between them
+ * loses nothing and saving needs no bookkeeping. An empty box means the built-in
+ * text, which stands in it as the placeholder.
+ */
+function messageTexts(config) {
+  const events = [...state.messageTexts.messages.map((m) => m.event), ''];
+  const label = (event) => {
+    const own = config[textKey('title', event).slice(4)] || config[textKey('body', event).slice(4)];
+    return t(`channels.message.${event || 'any'}`) + (own ? ` (${t('channels.message.own')})` : '');
+  };
+  const panels = events.map((event, i) => {
+    const vars = (state.messageTexts.messages.find((m) => m.event === event) || state.messageTexts.messages[0]).variables;
+    const [title, body] = [textKey('title', event), textKey('body', event)];
+    return `<div class="message-text" data-message="${esc(event)}"${i ? ' hidden' : ''}>
+        ${event ? '' : `<p class="muted small">${esc(t('channels.message.anyHint'))}</p>`}
+        <label class="field"><span>${esc(t('channels.message.title'))}</span>
+          <input type="text" name="${title}" value="${esc(config[title.slice(4)] || '')}" autocomplete="off"></label>
+        <label class="field"><span>${esc(t('channels.message.body'))}</span>
+          <textarea name="${body}" rows="7">${esc(config[body.slice(4)] || '')}</textarea></label>
+        <div class="message-actions">
+          ${event ? `<button type="button" class="btn btn-small" data-message-act="insert">${esc(t('channels.message.insert'))}</button>
+          <button type="button" class="btn btn-small" data-message-act="preview">${esc(t('channels.message.preview'))}</button>` : ''}
+          <button type="button" class="btn btn-small" data-message-act="clear">${esc(t('channels.message.clear'))}</button>
+        </div>
+        <div class="message-preview" role="status" hidden></div>
+        <h4>${esc(t('channels.message.variables'))}</h4>
+        <p class="muted small">${esc(t('channels.message.variablesHint'))}</p>
+        <ul class="message-vars">${vars.map((name) => `<li>
+          <button type="button" data-message-var="${name}">%${name}%</button> <span>${esc(t(`channels.var.${name}`))}</span></li>`).join('')}</ul>
+      </div>`;
+  }).join('');
+  return `<details class="adv-fold" id="message-texts">
+      <summary>${esc(t('channels.templates'))}</summary>
+      <p class="muted small">${esc(t('channels.message.hint'))}
+        <a href="https://j000k3r.github.io/probeglass-docs/concepts/alerts#message-templates" target="_blank" rel="noopener noreferrer">${esc(t('channels.message.docs'))}</a></p>
+      <label class="field"><span>${esc(t('channels.message.which'))}</span>
+        <select id="message-pick">${events.map((event) => `<option value="${esc(event)}">${esc(label(event))}</option>`).join('')}</select></label>
+      ${panels}
+    </details>`;
+}
+
+/** builtInText is what a message says out of the box, in the language chosen above. */
+function builtInText(event) {
+  const code = $('#channel-language').value
+    || ($('#channel-type').value === 'webhook' ? 'en' : state.messageTexts.language);
+  return state.messageTexts.messages.find((m) => m.event === event)?.texts[code];
+}
+
+/** Put the built-in texts into the empty boxes as placeholders. */
+function fillTextPlaceholders() {
+  for (const panel of $$('#message-texts .message-text')) {
+    const text = builtInText(panel.dataset.message);
+    if (!text) continue;
+    panel.querySelector('input').placeholder = text.title;
+    panel.querySelector('textarea').placeholder = text.body;
+  }
+}
+
+async function previewMessage(panel) {
+  const box = panel.querySelector('.message-preview');
+  const channel = readChannelForm($('#modal-form'));
+  try {
+    const out = await api('/api/channels/preview', {
+      method: 'POST', body: { ...channel, event: panel.dataset.message },
+    });
+    box.innerHTML = '<strong></strong><pre></pre>';
+    box.firstChild.textContent = out.title;
+    box.lastChild.textContent = out.body;
+  } catch (err) {
+    box.textContent = err.message;
+  }
+  box.hidden = false;
+}
+
+// The texts live in a form that is rebuilt whenever the type changes, so their
+// handlers sit on the dialog that stays.
+$('#modal').addEventListener('change', (event) => {
+  if (event.target.id === 'message-pick') {
+    for (const panel of $$('#message-texts .message-text')) panel.hidden = panel.dataset.message !== event.target.value;
+  }
+  if (event.target.id === 'channel-language') fillTextPlaceholders();
+});
+
+$('#modal').addEventListener('focusin', (event) => {
+  const panel = event.target.closest('.message-text');
+  if (panel && event.target.matches('input, textarea')) panel.dataset.last = event.target.name;
+});
+
+$('#modal').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-message-act], [data-message-var]');
+  if (!button) return;
+  const panel = button.closest('.message-text');
+  const [title, body] = [panel.querySelector('input'), panel.querySelector('textarea')];
+  if (button.dataset.messageVar) {
+    // Into the box that was typed in last, where the cursor stood.
+    const box = panel.dataset.last === title.name ? title : body;
+    box.setRangeText(`%${button.dataset.messageVar}%`, box.selectionStart, box.selectionEnd, 'end');
+    box.focus();
+    return;
+  }
+  if (button.dataset.messageAct === 'preview') {
+    void previewMessage(panel);
+    return;
+  }
+  const text = button.dataset.messageAct === 'insert' ? builtInText(panel.dataset.message) : { title: '', body: '' };
+  // Only the empty boxes are filled: a text somebody wrote is not thrown away by a
+  // button that promises a starting point.
+  if (button.dataset.messageAct === 'clear' || !title.value) title.value = text.title;
+  if (button.dataset.messageAct === 'clear' || !body.value) body.value = text.body;
+});
 
 /**
  * The recipe for this channel type: where the token comes from, where the chat
@@ -7088,13 +7217,22 @@ function channelSetup(def) {
     </div>`;
 }
 
+/** Every channel setting on screen that is not empty, by its configuration key. */
+function readChannelConfig(form) {
+  const config = {};
+  for (const input of form.elements) {
+    if (input.name?.startsWith('cfg_') && input.value !== '') config[input.name.slice(4)] = input.value;
+  }
+  return config;
+}
+
 function readChannelForm(form) {
   const type = form.elements.type.value;
   const def = state.channelTypes.find((x) => x.type === type);
-  const config = {};
-  for (const spec of def.fields) {
-    const input = form.elements[`cfg_${spec.key}`];
-    if (input && input.value !== '') config[spec.key] = input.value;
+  const config = readChannelConfig(form);
+  const texts = /^(language$|(title|body)_template)/;
+  for (const key of Object.keys(config)) {
+    if (!texts.test(key) && !def.fields.some((spec) => spec.key === key)) delete config[key];
   }
   return { name: form.elements.name.value.trim(), type, enabled: form.elements.enabled.checked, config };
 }

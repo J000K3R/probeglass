@@ -406,6 +406,7 @@ func (r *recorder) recordDashboard(ctx context.Context, st *store.Store) error {
 		"/api/sites",
 		"/api/channels",
 		"/api/channel-types",
+		"/api/message-texts",
 		"/api/settings",
 		"/api/examples",
 		"/api/users",

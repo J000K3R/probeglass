@@ -2435,6 +2435,16 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 /* The recipe under a channel type's fields. It is not a fold and not a hint: it is
    the part of the dialog that tells somebody who has never made a Telegram bot
    where the token and the chat id come from, and they cannot know to open it. */
+/* The words of a channel's messages: one message at a time, its variables below. */
+.message-text h4 { margin: var(--pad) 0 0; font-size: var(--text-3); font-weight: 500; }
+.message-text textarea { width: 100%; }
+.message-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.message-preview { margin-top: var(--pad-sm); padding: var(--pad-sm) var(--pad); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-3); overflow-wrap: anywhere; }
+.message-preview pre { margin: var(--sp-2) 0 0; font: inherit; white-space: pre-wrap; }
+.message-vars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-1) var(--pad); font-size: var(--text-4); color: var(--text-dim); }
+.message-vars button { padding: 2px var(--sp-1); border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--accent); font-family: var(--mono); font-size: inherit; cursor: pointer; }
+.message-vars button:hover { border-color: var(--accent); }
+
 .channel-setup {
   margin-top: var(--pad);
   padding: var(--pad-sm) var(--pad);
