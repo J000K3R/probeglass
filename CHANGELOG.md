@@ -35,8 +35,8 @@ here and what the release says are the same document.
   power status without asking the disk to spin up, and ProbeGlass never does.
   The card shows the hottest disk's temperature; the detail window charts disk
   and system temperatures, power draw and reported errors over time, the way a
-  UPS's does. `token` is an admin API token created under Settings → Network →
-  Token in MOS; `disks` and `smart` are watched unless turned off, and
+  UPS's does. `token` is an admin API token created under User Settings →
+  Admin API Tokens in MOS; `disks` and `smart` are watched unless turned off, and
   `temperature`, `power` and `pools` are opt-in. A SMART failure or a pool that
   is not mounted brings the sensor down; reported disk errors and sensor groups
   MOS leaves unmapped are notes rather than verdicts.

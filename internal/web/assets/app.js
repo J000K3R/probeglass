@@ -2995,15 +2995,18 @@ function mosMarkup(sensor, data, width) {
   const sysTemp = num('sys_temp');
   const power = num('power');
   const warning = num('smart_warning');
+  const failed = num('smart_failed');
   const poolProblem = num('pool_problem');
   const errors = num('errors');
   const hours = num('power_on_hours');
 
   const smartPill = warning === null
     ? `<span class="pill st-muted">${esc(t('mos.unknown'))}</span>`
-    : warning > 0
-      ? `<span class="pill st-warn">${esc(t('mos.smartWarned'))}</span>`
-      : `<span class="pill st-up">${esc(t('mos.smartOk'))}</span>`;
+    : failed > 0
+      ? `<span class="pill st-down">${esc(t('mos.smartFailed'))}</span>`
+      : warning > 0
+        ? `<span class="pill st-warn">${esc(t('mos.smartWarned'))}</span>`
+        : `<span class="pill st-up">${esc(t('mos.smartOk'))}</span>`;
 
   const hero = `
     <div class="ups-hero">

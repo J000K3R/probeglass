@@ -155,7 +155,7 @@ func TestMOSHappyPath(t *testing.T) {
 		t.Fatalf("got %v %q, want %q", out.Success, out.Message, want)
 	}
 	wantMetrics := map[string]float64{
-		"temp": 45, "smart_warning": 0, "errors": 0, "power_on_hours": 2000,
+		"temp": 45, "smart_warning": 0, "smart_failed": 0, "errors": 0, "power_on_hours": 2000,
 		"sys_temp": 50, "power": 40, "pool_problem": 0,
 	}
 	if len(out.Metrics) != len(wantMetrics) {
@@ -273,6 +273,10 @@ func TestMOSSMARTFailed(t *testing.T) {
 	}
 	if got := out.Metrics["smart_warning"]; got != 0 {
 		t.Errorf("smart_warning = %v, want 0 (the disk failed, it did not warn)", got)
+	}
+	// The detail window calls SMART healthy unless a metric says otherwise.
+	if got := out.Metrics["smart_failed"]; got != 1 {
+		t.Errorf("smart_failed = %v, want 1", got)
 	}
 }
 

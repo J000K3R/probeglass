@@ -103,7 +103,7 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		hottest  float64
 		haveTemp bool
 		warning  bool
-		smartBad bool
+		failed   bool
 		judged   int
 		errSum   float64
 		haveErrs bool
@@ -143,11 +143,10 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		}
 		judged++
 		if strings.EqualFold(strings.TrimSpace(s.SmartStatus), "FAILED") {
-			smartBad = true
+			failed = true
 			problems = append(problems, d.Name+": SMART status FAILED")
 		}
 		if s.Warning {
-			smartBad = true
 			warning = true
 			problems = append(problems, d.Name+": SMART warning")
 		}
@@ -176,13 +175,14 @@ func (MOSProber) Run(ctx context.Context, c model.Sensor) Outcome {
 	}
 	if areas.smart && judged > 0 {
 		metrics["smart_warning"] = mosFlag(warning)
+		metrics["smart_failed"] = mosFlag(failed)
 		if haveErrs {
 			metrics["errors"] = errSum
 		}
 		if havePoh {
 			metrics["power_on_hours"] = poh
 		}
-		if !smartBad {
+		if !failed && !warning {
 			facts = append(facts, "SMART ok")
 		}
 	}

@@ -304,6 +304,7 @@ func mosMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
 		"sys_temp":       math.Round(sysTemp*10) / 10,
 		"power":          math.Max(0, math.Round(power)),
 		"smart_warning":  0,
+		"smart_failed":   0,
 		"errors":         0,
 		"power_on_hours": 23104,
 		"pool_problem":   0,
