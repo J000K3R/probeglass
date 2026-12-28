@@ -1321,8 +1321,12 @@ function connectEvents() {
 
   stream.addEventListener('settings', async () => {
     const fresh = await api('/api/session');
+    const layout = ui.layout;
     Object.assign(ui, fresh.ui || {});
     applyUIPreferences();
+    // The switcher has just been marked; the sensors have to follow it, or a view
+    // changed in another tab is named here and not drawn.
+    if (ui.layout !== layout && state.route === 'dashboard') renderDashboard();
     renderSettings();
   });
 
@@ -1698,11 +1702,13 @@ async function openTour() {
     // there is no panel and both of these do nothing.
     setPanel: (on) => (on ? openTopbarMenu() : closeTopbarMenu()),
     onFinish: async (reached) => {
-      await rememberTour(reached);
+      // Given back before the server is told, not after: whoever picks a view while
+      // that request is on its way would have it taken off them by the answer.
       ui.layout = previous;
       applyUIPreferences();
       showSettingsCategory(previousCategory);
       repaint();
+      await rememberTour(reached);
     },
   });
 }

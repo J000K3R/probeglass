@@ -52,6 +52,8 @@ here and what the release says are the same document.
 
 - **Stopping or editing a sensor while its probe runs no longer counts as a failed
   probe.** The cancelled probe could open an outage and send an alert.
+- **A view chosen right after the tour stays chosen.** The dashboard could fall back
+  to the cards a moment later while the switcher still named the chosen view.
 
 ## [0.7.0] - 2026-12-11
 
