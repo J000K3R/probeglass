@@ -27,6 +27,13 @@ here and what the release says are the same document.
 
 ### Added
 
+- **E-mails that look like ProbeGlass.** The test mail, every alert and the weekly
+  report arrive as a laid-out message with the logo, a headline that says what
+  happened, the facts in a table and a button to the sensor. Red is an outage and
+  green a recovery, and the weekly report shows one lamp per sensor. They follow the
+  mail app's dark mode, load nothing from the internet and still carry the plain
+  text for clients without HTML. A channel's own title and body templates keep
+  working and are shown inside the same frame.
 - **A sensor for NASes running MOS.** It reads the MOS admin API on `/api/v1` —
   the disks with their live temperatures and SMART status, the temperature and
   power sensors mapped in MOS, and the storage pools — and says what it found in

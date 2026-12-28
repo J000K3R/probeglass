@@ -71,10 +71,10 @@ func (s *Server) handleReportPreview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "the weekly report is not available")
 		return
 	}
-	title, body, err := s.report.Build(r.Context(), time.Now())
+	rep, err := s.report.Build(r.Context(), time.Now())
 	if err != nil {
 		s.fail(w, err, http.StatusInternalServerError, "could not build the report")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"title": title, "body": body})
+	writeJSON(w, http.StatusOK, map[string]string{"title": rep.Title, "body": rep.Body})
 }

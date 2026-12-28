@@ -10,16 +10,18 @@ import (
 	"time"
 
 	"github.com/j000k3r/probeglass/internal/model"
+	"github.com/j000k3r/probeglass/internal/notify"
 	"github.com/j000k3r/probeglass/internal/store"
 )
 
 type capture struct {
 	chans       []model.Channel
 	title, body string
+	report      notify.Report
 }
 
-func (c *capture) SendReport(_ context.Context, chans []model.Channel, title, body string) error {
-	c.chans, c.title, c.body = chans, title, body
+func (c *capture) SendReport(_ context.Context, chans []model.Channel, r notify.Report) error {
+	c.chans, c.title, c.body, c.report = chans, r.Title, r.Body, r
 	return nil
 }
 
@@ -73,6 +75,16 @@ func TestReportSummarisesTheWeek(t *testing.T) {
 		if !strings.Contains(got.body, want) {
 			t.Errorf("report lacks %q:\n%s", want, got.body)
 		}
+	}
+	r := got.report
+	if len(r.Lamps) != 2 || r.LampText != "1 recovered from one, 1 down now" {
+		t.Errorf("lamps %v, %q", r.Lamps, r.LampText)
+	}
+	if len(r.Sections) != 3 {
+		t.Fatalf("sections = %+v", r.Sections)
+	}
+	if want := (notify.ReportRow{Name: "NAS", Value: "for 1h 30m", Note: "connection refused", Tone: notify.ToneCrit}); r.Sections[0].Rows[0] != want {
+		t.Errorf("first row = %+v, want %+v", r.Sections[0].Rows[0], want)
 	}
 	if err := m.Send(ctx, nil); err == nil {
 		t.Error("sending to no channel succeeded")

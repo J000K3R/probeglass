@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
@@ -19,7 +22,8 @@ import (
 	"time"
 )
 
-// emailNotifier sends alerts as plain-text mail through an SMTP server.
+// emailNotifier sends alerts through an SMTP server, as HTML with a
+// plain-text version beside it.
 //
 // Mail is the channel that needs no app on the phone and no account at a chat
 // service: every household already has an address, and a mail provider or the
@@ -33,6 +37,8 @@ type emailNotifier struct {
 	from     *mail.Address
 	to       []*mail.Address
 	timeout  time.Duration
+	// customTitle and customBody say that the channel has templates of its own.
+	customTitle, customBody bool
 	// dial is replaceable in tests.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
 }
@@ -95,6 +101,8 @@ func newEmail(cfg map[string]string) (Notifier, error) {
 		host: host, port: port, security: security,
 		username: username, password: password,
 		from: from, to: to, timeout: 20 * time.Second,
+		customTitle: FieldValue(cfg, TemplateTitleKey) != "",
+		customBody:  FieldValue(cfg, TemplateBodyKey) != "",
 	}
 	n.dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		d := &net.Dialer{Timeout: 10 * time.Second}
@@ -169,7 +177,9 @@ func (e *emailNotifier) Send(ctx context.Context, msg Message) error {
 	return nil
 }
 
-// compose builds the RFC 5322 message: plain text, UTF-8, quoted-printable.
+// compose builds the RFC 5322 message: the text every channel gets, and the same
+// as HTML with the logo it shows. A message whose HTML cannot be drawn goes out as
+// text alone, because an alert that looks plain is better than none.
 func (e *emailNotifier) compose(msg Message) []byte {
 	subject := strings.Join(strings.Fields(msg.Title), " ")
 	if subject == "" {
@@ -192,19 +202,69 @@ func (e *emailNotifier) compose(msg Message) []byte {
 	h("Date", now.Format(time.RFC1123Z))
 	h("Message-ID", "<"+randomID()+"@probeglass>")
 	h("MIME-Version", "1.0")
-	h("Content-Type", "text/plain; charset=utf-8")
-	h("Content-Transfer-Encoding", "quoted-printable")
 	h("Auto-Submitted", "auto-generated")
 	h("X-ProbeGlass-Event", string(msg.Event))
-	buf.WriteString("\r\n")
 
-	body := strings.ReplaceAll(msg.Body, "\r\n", "\n")
-	body = strings.ReplaceAll(body, "\n", "\r\n")
-	qp := quotedprintable.NewWriter(&buf)
-	_, _ = qp.Write([]byte(body))
-	_ = qp.Close()
+	page, err := e.html(msg, subject)
+	if err != nil {
+		h("Content-Type", "text/plain; charset=utf-8")
+		h("Content-Transfer-Encoding", "quoted-printable")
+		buf.WriteString("\r\n")
+		writeQuoted(&buf, msg.Body)
+		buf.WriteString("\r\n")
+		return buf.Bytes()
+	}
+
+	// alternative( text, related( html, logo ) ), least preferred first.
+	alt := multipart.NewWriter(&buf)
+	h("Content-Type", mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": alt.Boundary()}))
 	buf.WriteString("\r\n")
+	part(alt, func(w io.Writer) { writeQuoted(w, msg.Body) },
+		"Content-Type", "text/plain; charset=utf-8", "Content-Transfer-Encoding", "quoted-printable")
+
+	var inner bytes.Buffer
+	rel := multipart.NewWriter(&inner)
+	part(rel, func(w io.Writer) { writeQuoted(w, string(page)) },
+		"Content-Type", "text/html; charset=utf-8", "Content-Transfer-Encoding", "quoted-printable")
+	part(rel, func(w io.Writer) { writeBase64(w, mailLogo) },
+		"Content-Type", "image/png", "Content-Transfer-Encoding", "base64",
+		"Content-ID", "<"+mailLogoID+">", "Content-Disposition", `inline; filename="probeglass.png"`)
+	_ = rel.Close()
+	part(alt, func(w io.Writer) { _, _ = w.Write(inner.Bytes()) },
+		"Content-Type", mime.FormatMediaType("multipart/related", map[string]string{"boundary": rel.Boundary(), "type": "text/html"}))
+	_ = alt.Close()
 	return buf.Bytes()
+}
+
+// part adds one part to mw. Every writer here ends in a bytes.Buffer, which cannot
+// fail, so there is no error to hand on.
+func part(mw *multipart.Writer, body func(io.Writer), header ...string) {
+	h := textproto.MIMEHeader{}
+	for i := 0; i+1 < len(header); i += 2 {
+		h.Set(header[i], header[i+1])
+	}
+	if w, err := mw.CreatePart(h); err == nil {
+		body(w)
+	}
+}
+
+// writeQuoted writes text as quoted-printable with the line ends mail wants.
+func writeQuoted(w io.Writer, text string) {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\n", "\r\n")
+	qp := quotedprintable.NewWriter(w)
+	_, _ = qp.Write([]byte(text))
+	_ = qp.Close()
+}
+
+// writeBase64 writes data in lines of 76 characters, the most mail allows.
+func writeBase64(w io.Writer, data []byte) {
+	enc := base64.StdEncoding.EncodeToString(data)
+	for len(enc) > 0 {
+		n := min(76, len(enc))
+		_, _ = io.WriteString(w, enc[:n]+"\r\n")
+		enc = enc[n:]
+	}
 }
 
 func randomID() string {

@@ -42,6 +42,8 @@ type Message struct {
 	Body     string
 	URL      string
 	Time     time.Time
+	// Report is set on EventReport: the report in parts, beside its text in Body.
+	Report *Report
 }
 
 // Notifier sends one message to one destination.
@@ -540,7 +542,7 @@ func (d *Dispatcher) SendTest(ctx context.Context, ch model.Channel, sensor mode
 // Custom templates do not apply: they are written for one sensor's alert, and a
 // report is about all of them. It returns the joined errors of the channels that
 // failed; the others still get the report.
-func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, title, body string) error {
+func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, report Report) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	var (
@@ -554,7 +556,7 @@ func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, t
 			defer wg.Done()
 			n, err := newFromConfig(ch.Type, ch.Config)
 			if err == nil {
-				err = n.Send(ctx, Message{Event: EventReport, Title: title, Body: body, URL: d.baseURL, Time: time.Now().UTC()})
+				err = n.Send(ctx, Message{Event: EventReport, Title: report.Title, Body: report.Body, URL: d.baseURL, Time: time.Now().UTC(), Report: &report})
 			}
 			if err != nil {
 				d.setError(ch.ID, err.Error())
