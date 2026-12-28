@@ -2153,6 +2153,7 @@ const en = {
   'common.error': 'Something went wrong',
   'common.timeout': 'The server did not answer in time. Check that ProbeGlass is still running, then try again.',
   'common.saved': 'Saved',
+  'common.nameTaken': 'There is already one called “{name}”. Choose another name.',
   'common.optional': 'optional',
   'common.required': 'required',
   'common.edit': 'Edit',

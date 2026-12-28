@@ -49,6 +49,9 @@ here and what the release says are the same document.
   channel forms it now stands in the footer beside the button until the next
   press. A passed test used to be a strip that vanished after four seconds, and
   the line that stayed was below the edge of the window.
+- **A name that is taken is said at the name field.** Saving a sensor or channel
+  under an existing name jumps to that field and marks it. Every other error in
+  the sensor, channel, site, group and maintenance forms stands in the footer.
 - **Testing a saved sensor uses its stored credentials.** The form holds a marker
   in place of a password or token, and the test sent that marker to the device.
 

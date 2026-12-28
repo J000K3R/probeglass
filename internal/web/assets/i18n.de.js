@@ -2153,6 +2153,7 @@ export const de = {
   'common.error': 'Etwas ist schiefgegangen',
   'common.timeout': 'Der Server hat nicht rechtzeitig geantwortet. Prüfe, ob ProbeGlass noch läuft, und versuche es dann erneut.',
   'common.saved': 'Gespeichert',
+  'common.nameTaken': '„{name}“ gibt es schon. Wähle einen anderen Namen.',
   'common.optional': 'optional',
   'common.required': 'erforderlich',
   'common.edit': 'Bearbeiten',

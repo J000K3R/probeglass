@@ -1891,6 +1891,8 @@ button.widget-pick-label {
 .sheet-foot:has(> .form-error) { flex-wrap: wrap; }
 .sheet-foot > .form-error:empty { display: none; }
 .form-error.is-ok { color: var(--ok); }
+.field-error { margin: 0; }
+input[aria-invalid='true'] { border-color: var(--crit); }
 
 /* The sensor catalogue: the type field's window. The tabs are buttons rather
    than radios, so the selected one needs the accent the chip group gets from its

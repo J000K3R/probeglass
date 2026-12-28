@@ -475,6 +475,34 @@ func TestDashboardIsActuallyUsable(t *testing.T) {
 		t.Errorf("the refusal of an incomplete form is not readable: %s", problem)
 	}
 
+	// Saving under a name that is taken: the reader is at the bottom of the form,
+	// where Save is, and the field that is wrong is at the top.
+	taken := `(async () => {
+		const sensors = await fetch('/api/sensors').then((r) => r.json());
+		const modal = document.querySelector('#modal');
+		modal.querySelector('[name="name"]').value = sensors[0].name;
+		modal.querySelector('[name="target"]').value = 'http://127.0.0.1:9/';
+		modal.scrollTop = modal.scrollHeight;
+		document.querySelector('#modal-save').click();
+		return true;
+	})()`
+	if err := withTimeout(ctx, func(tctx context.Context) error {
+		return chromedp.Do(tctx,
+			chromedp.Poll[chromedp.Void](taken),
+			chromedp.WaitVisible(`#modal .field-error`),
+		)
+	}); err != nil {
+		capture(t, ctx, screenshotDir, "name-taken-silent")
+		t.Fatalf("saving a sensor under a taken name said nothing at the name field: %v", err)
+	}
+	if problem, err := chromedp.Run(ctx, chromedp.Evaluate[string](
+		strings.ReplaceAll(answerShown, "#modal-error", "#modal .field-error"))); err != nil {
+		t.Errorf("could not inspect the name error: %v", err)
+	} else if problem != "" {
+		capture(t, ctx, screenshotDir, "name-taken-unreadable")
+		t.Errorf("the error at the name field is not readable: %s", problem)
+	}
+
 	if err := chromedp.Do(ctx, chromedp.Click(`#modal [data-close]`)); err != nil {
 		t.Logf("could not close the sensor form again: %v", err)
 	}

@@ -6655,6 +6655,30 @@ document.addEventListener('click', (event) => {
 // form of its own, and its submit handler is below.
 const USER_MODES = new Set(['user', 'user-password', 'totp', 'totp-off', 'totp-codes', 'recovery']);
 
+/**
+ * fieldError says what is wrong with one field, at that field, and takes the
+ * reader there: the form is taller than the window, and the field can be out of
+ * sight when Save is pressed. It goes as soon as the field is changed.
+ */
+function fieldError(input, message) {
+  input.closest('.field, .field-row').querySelector('.field-error')?.remove();
+  const note = document.createElement('p');
+  note.className = 'form-error field-error';
+  note.id = `${input.name}-field-error`;
+  note.setAttribute('role', 'alert');
+  note.textContent = message;
+  (input.closest('.field-row-input') || input).after(note);
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', note.id);
+  input.addEventListener('input', () => {
+    note.remove();
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  }, { once: true });
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: 'center' });
+}
+
 $('#modal-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.target;
@@ -6682,7 +6706,12 @@ $('#modal-form').addEventListener('submit', async (event) => {
     }
     if (done) modal.close();
   } catch (err) {
-    error.textContent = err.message;
+    const name = form.elements.name;
+    if (err.status === 409 && name && /already exists/.test(err.message)) {
+      fieldError(name, t('common.nameTaken', { name: name.value.trim() }));
+    } else {
+      error.textContent = err.message;
+    }
   } finally {
     save.disabled = false;
   }
