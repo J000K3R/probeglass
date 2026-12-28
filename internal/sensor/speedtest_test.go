@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -111,6 +112,62 @@ func TestSpeedtestJitterIgnoresASingleLateAnswer(t *testing.T) {
 	// The mean of the differences would be about 200 ms.
 	if ping > 100 || jitter > 100 {
 		t.Errorf("one late answer in ten gives a ping of %v ms and a jitter of %v ms", ping, jitter)
+	}
+}
+
+// One connection that hangs, as after lost packets, says little about the line as
+// long as the other three keep it busy: neither in the small first round, which
+// decides how much is sent, nor in the one that is measured.
+func TestSpeedtestUploadSurvivesOneHangingStream(t *testing.T) {
+	for name, hangs := range map[string]int64{"first round": 2, "measured round": 6} {
+		t.Run(name, func(t *testing.T) {
+			var asked atomic.Int64
+			srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				if asked.Add(1) == hangs {
+					time.Sleep(1800 * time.Millisecond)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			rate, moved, err := speedtestUpload(context.Background(), srv.Client(),
+				speedtestServer{upload: srv.URL}, 10*speedtestMB, 2*time.Second, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The hanging stream alone would make it 2 Mbit/s, or 44 in the second round.
+			if rate < 100 {
+				t.Errorf("one hanging stream brings the upload down to %.1f Mbit/s", rate)
+			}
+			if moved > 10*speedtestMB {
+				t.Errorf("moved %d bytes with a budget of 10 MB", moved)
+			}
+		})
+	}
+}
+
+// The line is shared by all streams and lets 1 MB through per second.
+func TestSpeedtestUploadReportsTheRealRate(t *testing.T) {
+	var line sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		buf := make([]byte, 16<<10)
+		for {
+			n, err := io.ReadFull(r.Body, buf)
+			line.Lock()
+			time.Sleep(time.Duration(n) * time.Microsecond)
+			line.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	rate, _, err := speedtestUpload(context.Background(), srv.Client(),
+		speedtestServer{upload: srv.URL}, 2*speedtestMB, 5*time.Second, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate < 5 || rate > 8.5 {
+		t.Errorf("measured %.1f Mbit/s on a line of 8", rate)
 	}
 }
 

@@ -543,43 +543,59 @@ func speedtestDownload(ctx context.Context, client *http.Client, srv speedtestSe
 // from the first byte to the answer. A small first round opens the connections
 // and says how much fits into limit.
 func speedtestUpload(ctx context.Context, client *http.Client, srv speedtestServer, budget int64, limit, ping time.Duration) (float64, int64, error) {
-	round := func(size int64) (time.Duration, error) {
+	round := func(size int64) (rate float64, took time.Duration, err error) {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
+		var (
+			mu   sync.Mutex
+			done int64
+		)
 		start := time.Now()
-		err := eachStream(func() error {
+		err = eachStream(func() error {
 			resp, err := speedtestDo(ctx, client, http.MethodPost, srv.upload, &speedtestBody{left: size})
 			if err != nil {
 				return err
 			}
 			defer resp.Body.Close()
 			_, _ = io.CopyN(io.Discard, resp.Body, 64<<10)
+
+			mu.Lock()
+			defer mu.Unlock()
+			took := time.Since(start)
+			// The way there and back is not transfer time.
+			if ping < took/2 {
+				took -= ping
+			}
+			// Everything answered so far has arrived by now, so this is never more
+			// than the line carries. The best of the four is taken because the last
+			// one is wrong when a single connection hangs: it then divides by a
+			// wait during which the line was idle.
+			done += size
+			rate = max(rate, mbits(done, took))
 			return nil
 		}, cancel)
-		took := time.Since(start)
-		// The way there and back is not transfer time.
-		if ping < took/2 {
-			took -= ping
-		}
-		return took, err
+		return rate, time.Since(start), err
 	}
 
 	share := budget / speedtestStreams
 	first := min(share, speedtestWarmUp)
-	took, err := round(first)
+	rate, took, err := round(first)
 	if err != nil {
 		return 0, 0, err
 	}
 	moved := first * speedtestStreams
-	fits := int64(float64(first) / took.Seconds() * (limit - took).Seconds() * 0.8)
+	// A connection that hung in the first round has used up time and said nothing
+	// about the line, so the round that is measured always gets some.
+	left := max(limit-took, limit/4)
+	fits := int64(rate * 1e6 / 8 * left.Seconds() * 0.8 / speedtestStreams)
 	size := min(share-first, fits)
 	if size < first/2 {
-		return mbits(moved, took), moved, nil
+		return rate, moved, nil
 	}
-	if took, err = round(size); err != nil {
+	if rate, _, err = round(size); err != nil {
 		return 0, moved, err
 	}
-	return mbits(size*speedtestStreams, took), moved + size*speedtestStreams, nil
+	return rate, moved + size*speedtestStreams, nil
 }
 
 // eachStream runs work on every connection at once and returns the first error,
