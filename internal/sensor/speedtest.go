@@ -304,7 +304,9 @@ func findLibreSpeed(ctx context.Context, client *http.Client, base *url.URL) (sp
 		final.RawQuery = ""
 		at, ok := strings.CutSuffix(final.String(), "empty.php")
 		if !ok {
-			return speedtestServer{}, fmt.Errorf("the server redirects to %s, which is not a LibreSpeed server", final.Host)
+			// Where to is not repeated: the other end chose it, and this sentence
+			// goes out in alerts.
+			return speedtestServer{}, errors.New("the server redirects to an address that is not a LibreSpeed server")
 		}
 		return speedtestServer{
 			ping: at + "empty.php",

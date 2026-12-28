@@ -1996,12 +1996,11 @@ func TestTheMapDrawsItsOwnBordersAndNames(t *testing.T) {
 
 	// The coastlines are still there — the switch is about the borders and the names,
 	// and a map that draws nothing at all is a different feature.
-	if n := read[int](t, ctx, `document.querySelectorAll('.map-outline path').length`,
-		"how many coastline paths the map drew with the borders off"); n != 1 {
-		capture(t, ctx, dir, "coastline-lost-with-borders-off")
-		t.Errorf("with the border layer off the map drew %d coastline path(s), want one: the "+
-			"coastline has nothing to do with the switch", n)
-	}
+	// Waited for, because the canvas is in the document before its first draw.
+	eventually(t, ctx, `document.querySelectorAll('.map-outline path').length === 1`,
+		"with the border layer off the map did not draw its one coastline path; the "+
+			"coastline has nothing to do with the switch",
+		dir, "coastline-lost-with-borders-off", 15*time.Second)
 	eventually(t, ctx, `document.querySelectorAll('.map-borders path').length === 0`,
 		"the border layer was turned off and the borders are still being drawn",
 		dir, "borders-ignoring-the-switch", 20*time.Second)
