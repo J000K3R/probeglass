@@ -543,6 +543,14 @@ export function sensorReading(sensor) {
     const m = sensor.metrics;
     return m && Number.isFinite(m.temp) ? fmtUnit(m.temp, '°C') : '';
   }
+  if (sensor.type === 'speedtest') {
+    const m = sensor.metrics || {};
+    const parts = [
+      Number.isFinite(m.download) ? `↓ ${fmtUnit(m.download)}` : '',
+      Number.isFinite(m.upload) ? `↑ ${fmtUnit(m.upload)}` : '',
+    ].filter(Boolean);
+    return parts.length ? `${parts.join(' · ')} Mbit/s` : '';
+  }
   if (sensor.type === 'docker_updates') {
     return sensor.status === 'down' && !sensor.status_code ? '' : updatesText(sensor.status_code || 0);
   }

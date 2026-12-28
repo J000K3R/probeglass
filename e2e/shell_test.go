@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/input"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 )
 
@@ -433,7 +434,11 @@ func clickLayout(t *testing.T, ctx context.Context, dir, layout, marker string) 
 		return chromedp.Do(tctx,
 			chromedp.Evaluate[chromedp.Void](`location.hash = '#/dashboard'`),
 			chromedp.WaitVisible(`#layout-switcher [data-layout="grid"]`),
-			chromedp.Click(fmt.Sprintf(`#layout-switcher [data-layout=%q]`, layout)),
+			// Found and pressed in one evaluation. The header above the control grows
+			// as results come in, and a click sent to coordinates measured a moment
+			// earlier lands on the sensor card that has moved there.
+			chromedp.Evaluate[chromedp.Void](fmt.Sprintf(
+				`document.querySelector('#layout-switcher [data-layout=%q]').click()`, layout)),
 			chromedp.Poll[chromedp.Void](fmt.Sprintf(
 				`!!document.querySelector(%q) && `+
 					`document.querySelector('#layout-switcher [data-layout=%q]').getAttribute('aria-pressed') === 'true'`,
@@ -532,6 +537,51 @@ func TestLayoutSwitcherChangesTheView(t *testing.T) {
 	}); err != nil {
 		capture(t, ctx, dir, "switcher-did-not-come-back")
 		t.Fatalf("the layout switcher did not come back with the dashboard: %v", err)
+	}
+}
+
+// TestLayoutChosenRightAfterTheTourIsKept chooses a view while the server is still
+// being told that the tour is over. The tour borrows the layout and gives it back,
+// and it used to give it back only after that answer, over whatever had been chosen
+// in the meantime.
+func TestLayoutChosenRightAfterTheTourIsKept(t *testing.T) {
+	browser := findBrowser(t)
+	base := startServer(t, buildBinary(t))
+	ctx, done := openBrowser(t, browser)
+	defer done()
+	dir := artifactsDir(t)
+
+	// Hold the answer back long enough for the click to come first every time.
+	if err := withTimeout(ctx, func(tctx context.Context) error {
+		_, err := chromedp.Call(tctx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+			Source: `(() => {
+  const real = window.fetch;
+  window.fetch = async (url, ...rest) => {
+    const answer = await real(url, ...rest);
+    if (String(url).includes('/api/onboarding/tour')) {
+      await new Promise((r) => setTimeout(r, 2000));
+      setTimeout(() => { window.tourAnswered = true; }, 500);
+    }
+    return answer;
+  };
+})()`,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("could not slow the tour's request down: %v", err)
+	}
+
+	firstRun(t, ctx, base, dir)
+	clickLayout(t, ctx, dir, "list", `.sensors-table .row`)
+	eventually(t, ctx, `window.tourAnswered === true`,
+		"the tour never told the server it was over", dir, "tour-not-stored", 15*time.Second)
+
+	control := read[switcherView](t, ctx, readSwitcher, "the layout switcher")
+	rows := read[int](t, ctx, `document.querySelectorAll('.sensors-table .row').length`, "the list rows")
+	if !equal(control.Pressed, []string{"list"}) || rows == 0 {
+		capture(t, ctx, dir, "layout-after-tour")
+		t.Errorf("the list was chosen right after the tour, but the switcher marks %v and %d list rows are on screen",
+			control.Pressed, rows)
 	}
 }
 
@@ -1946,12 +1996,11 @@ func TestTheMapDrawsItsOwnBordersAndNames(t *testing.T) {
 
 	// The coastlines are still there — the switch is about the borders and the names,
 	// and a map that draws nothing at all is a different feature.
-	if n := read[int](t, ctx, `document.querySelectorAll('.map-outline path').length`,
-		"how many coastline paths the map drew with the borders off"); n != 1 {
-		capture(t, ctx, dir, "coastline-lost-with-borders-off")
-		t.Errorf("with the border layer off the map drew %d coastline path(s), want one: the "+
-			"coastline has nothing to do with the switch", n)
-	}
+	// Waited for, because the canvas is in the document before its first draw.
+	eventually(t, ctx, `document.querySelectorAll('.map-outline path').length === 1`,
+		"with the border layer off the map did not draw its one coastline path; the "+
+			"coastline has nothing to do with the switch",
+		dir, "coastline-lost-with-borders-off", 15*time.Second)
 	eventually(t, ctx, `document.querySelectorAll('.map-borders path').length === 0`,
 		"the border layer was turned off and the borders are still being drawn",
 		dir, "borders-ignoring-the-switch", 20*time.Second)

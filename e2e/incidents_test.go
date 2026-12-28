@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -121,12 +122,19 @@ func TestIncidentFilterNarrowsTheList(t *testing.T) {
 
 	// --- by state -----------------------------------------------------------
 
+	// Bounds rather than the exact counts read above. The demo set's sensors are
+	// probed for real while this runs: an outage may begin or end between two
+	// clicks, and a wait for the old number would then never be satisfied. What
+	// ended stays ended and what is listed stays listed, so those two only grow; of
+	// the running ones, "Dead port" is the one that cannot end.
+
 	clickIncidentFilter(t, ctx, dir, `#incident-status [data-state="open"]`, "incidents-open", `
 		[...document.querySelectorAll('#incident-list tbody tr')].every(r => r.classList.contains('row-crit'))
-		&& document.querySelectorAll('#incident-list tbody tr').length === `+strconv.Itoa(all.Open))
+		&& document.querySelectorAll('#incident-list tbody tr').length > 0`)
 	open := read[incidentList](t, ctx, readIncidentList, "the running incidents")
-	if open.Rows != all.Open {
-		t.Errorf("the Open button shows %d rows, the list holds %d running outages", open.Rows, all.Open)
+	if open.Open != open.Rows || !slices.Contains(open.Sensors, "Dead port") {
+		t.Errorf("the Open button shows %d rows of which %d are running, for %v; want only running "+
+			"ones, and Dead port among them", open.Rows, open.Open, open.Sensors)
 	}
 	if !open.Reset {
 		t.Error("the list is filtered but no way back out is offered")
@@ -134,17 +142,17 @@ func TestIncidentFilterNarrowsTheList(t *testing.T) {
 
 	clickIncidentFilter(t, ctx, dir, `#incident-status [data-state="resolved"]`, "incidents-resolved", `
 		[...document.querySelectorAll('#incident-list tbody tr')].every(r => !r.classList.contains('row-crit'))
-		&& document.querySelectorAll('#incident-list tbody tr').length === `+strconv.Itoa(all.Rows-all.Open))
+		&& document.querySelectorAll('#incident-list tbody tr').length >= `+strconv.Itoa(all.Rows-all.Open))
 	resolved := read[incidentList](t, ctx, readIncidentList, "the resolved incidents")
-	if resolved.Rows != all.Rows-all.Open {
-		t.Errorf("the Resolved button shows %d rows; %d of the %d outages have ended",
+	if resolved.Open != 0 || resolved.Rows < all.Rows-all.Open {
+		t.Errorf("the Resolved button shows %d rows; at least %d of the %d outages have ended",
 			resolved.Rows, all.Rows-all.Open, all.Rows)
 	}
 
 	// --- back to everything, and then by sensor -----------------------------
 
 	clickIncidentFilter(t, ctx, dir, `#incident-status [data-state=""]`, "incidents-all-again",
-		`document.querySelectorAll('#incident-list tbody tr').length === `+strconv.Itoa(all.Rows)+
+		`document.querySelectorAll('#incident-list tbody tr').length >= `+strconv.Itoa(all.Rows)+
 			` && document.querySelector('#incident-status [data-state=""]').getAttribute('aria-pressed') === 'true'`)
 
 	// The first sensor the unfiltered list names. Whatever it is, every row that

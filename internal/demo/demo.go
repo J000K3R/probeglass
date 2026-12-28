@@ -467,6 +467,17 @@ var sensors = []sensor{
 		},
 	},
 	{
+		// Paused like its neighbours, and here that matters twice: an example that
+		// ran would spend somebody's data volume.
+		name: "Internet: speed test", sensorType: model.SensorSpeedtest, target: "cloudflare",
+		group: "Homelab", site: "Homelab", paused: true, tags: []string{"network"}, icon: icon.BuiltinRef("globe"),
+		baseMS: 12, jitterMS: 2, intervalS: 21600,
+		options: model.Options{"min_download": 150, "min_upload": 25, "max_ping": 50},
+		metrics: speedMetrics, message: speedMessage,
+		failMsg: "ping: timeout exceeded",
+		outages: []Outage{},
+	},
+	{
 		name: "Backups", sensorType: model.SensorDuplicati, target: "http://192.168.1.10:8200",
 		group: "Homelab", site: "Homelab", paused: true, tags: []string{"backup", "storage"}, icon: icon.BuiltinRef("database"),
 		baseMS: 41, jitterMS: 12, intervalS: 900,

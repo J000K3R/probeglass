@@ -346,6 +346,24 @@ func mosReport(now time.Time) model.MOSReport {
 	}
 }
 
+// speedMetrics invents one speed test: a 250/40 line that slows down a little when
+// everybody is home in the evening.
+func speedMetrics(age time.Duration, rng *rand.Rand) map[string]float64 {
+	evening := math.Max(0, math.Cos((demoHour(age)-20.5)/24*2*math.Pi))
+	return map[string]float64{
+		"download": math.Round((246-38*evening+rng.NormFloat64()*5)*10) / 10,
+		"upload":   math.Round((39.5-3*evening+rng.NormFloat64()*0.8)*10) / 10,
+		"ping":     math.Round((11.5+4*evening+rng.Float64()*1.5)*10) / 10,
+		"jitter":   math.Round((0.8+1.2*evening+rng.Float64()*0.5)*10) / 10,
+		"data_mb":  35,
+	}
+}
+
+// speedMessage writes the summary the way the sensor does.
+func speedMessage(m map[string]float64) string {
+	return fmt.Sprintf("down %.1f Mbit/s · up %.1f Mbit/s · ping %.1f ms", m["download"], m["upload"], m["ping"])
+}
+
 // containerReport is what the demo container-update sensor found: two images
 // with a newer build, one built locally, the rest current.
 func containerReport(now time.Time) model.ContainerReport {

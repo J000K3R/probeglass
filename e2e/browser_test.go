@@ -840,8 +840,8 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 		tiles: document.querySelectorAll('#modal-catalog [data-sensor-type]').length,
 		groups: document.querySelectorAll('#modal-catalog [data-type-group]').length,
 	}))()`, "the sensor catalogue")
-	if opened.Tiles != 18 || opened.Groups != 4 {
-		t.Errorf("the catalogue has %d tiles in %d groups, want 18 in 4",
+	if opened.Tiles != 19 || opened.Groups != 4 {
+		t.Errorf("the catalogue has %d tiles in %d groups, want 19 in 4",
 			opened.Tiles, opened.Groups)
 	}
 

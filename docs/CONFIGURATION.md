@@ -154,7 +154,7 @@ sensors:
 | Sensor field | Notes |
 |---|---|
 | `name` | required, unique |
-| `type` | `http`, `redirect`, `tcp`, `ssh`, `smtp`, `imap`, `udp`, `hop`, `tls`, `ping`, `dns`, `docker`, `docker_updates`, `snmp`, `syslog`, `duplicati`, `nut` or `mos` |
+| `type` | `http`, `redirect`, `tcp`, `ssh`, `smtp`, `imap`, `udp`, `hop`, `tls`, `ping`, `dns`, `docker`, `docker_updates`, `snmp`, `syslog`, `duplicati`, `nut`, `mos` or `speedtest` |
 | `target` | required; URL, `host:port`, host/IP, DNS name, or container name |
 | `interval` | 5s … 24h, default 60s |
 | `timeout` | up to 10m, default 10s |
@@ -323,6 +323,59 @@ a certificate that has run out, or an authority this host does not trust.
 | `server_name` | host from the target | name to send as SNI and verify against |
 | `cert_warn_days` | `14` | fail when fewer days are left; `0` switches the check off, an expired certificate still fails |
 | `insecure_skip_verify` | `false` | accept any certificate; the message then says the check was skipped |
+
+**Speed test** (`type: speedtest`)
+
+Measures download, upload and ping, and keeps all three as curves in the sensor's
+window. The target is `cloudflare` for Cloudflare's public speed test, or the
+address of a [LibreSpeed](https://github.com/librespeed/speedtest) server such as
+`http://speedtest.lan`. A server at home measures the network up to it, one
+outside measures the internet connection.
+
+| Option | Default | Notes |
+|---|---|---|
+| `min_download` | — | fail when the download is slower, in Mbit/s |
+| `min_upload` | — | fail when the upload is slower, in Mbit/s |
+| `max_ping` | — | fail when the ping is higher, in milliseconds |
+| `download_mb` | `25` | the most one test downloads, up to 1000; `0` leaves the download out |
+| `upload_mb` | `10` | the most one test uploads, up to 1000; `0` leaves the upload out |
+| `insecure_skip_verify` | `false` | accept a self-signed certificate, for a LibreSpeed server |
+
+```yaml
+sensors:
+  - name: Internet
+    type: speedtest
+    target: cloudflare
+    interval: 6h
+    timeout: 60s
+    options:
+      min_download: 80
+      min_upload: 30
+      max_ping: 50
+```
+
+**A speed test moves real data.** With the defaults one test costs up to 35 MB,
+which at the six hours the dashboard suggests is about 140 MB a day and 4 GB a
+month; the sensor's window shows the figure for your settings. Set `interval`
+yourself in this file, because the general default of a minute is refused: 15
+minutes is the shortest allowed. To keep the cost down
+
+- each direction stops after ten seconds, so a slow line uses less than the budget;
+- only one speed test runs at a time, and a second one waits for it;
+- a restart, or an edit of the sensor, does not repeat a test that is younger than
+  the interval. **Run now** and the editor's **Test** button do run one.
+
+A line faster than about 500 Mbit/s is through 25 MB before it has settled; give it
+`download_mb: 100` or more. The ping is the round trip of a small HTTP request on an
+open connection, so it reads a little higher than ICMP. With `retries` above 1 the
+alert waits for that many further tests, each a whole interval later.
+
+The download and upload figures are kept for as long as `retention.hourly` (90
+days), not only for `retention.raw` as other sensors' readings are.
+
+Cloudflare sees your public address with every test, as it does when you open its
+speed test page, and may limit how often it answers. It publishes no such limit for
+this use; a LibreSpeed server of your own has none.
 
 **Ping** (`type: ping`)
 
