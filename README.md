@@ -53,7 +53,7 @@ Five views of the same sensors — **cards, list, tree, wall and map** — and
 <a name="what-it-does"></a>
 <p><img src="docs/images/headings/features.svg" alt="What it does" width="100%"></p>
 
-- **Seventeen sensor types** with device and app templates, configured in the web UI
+- **Eighteen sensor types** with device and app templates, configured in the web UI
   or declared in YAML.
 - **A network scan** that finds what is on your network, says what each device is
   and suggests the checks worth having.
@@ -88,6 +88,7 @@ Five views of the same sensors — **cards, list, tree, wall and map** — and
 | `docker_updates` | Which containers have a newer image, with versions |
 | `snmp` | One OID from a switch, NAS or UPS, over v1, v2c or v3 |
 | `nut` | A UPS through Network UPS Tools: mains, battery, runtime, load |
+| `mos` | A NAS running MOS: disk temperatures, SMART, pools, mapped temperature and power sensors |
 | `duplicati` | Every backup job on a Duplicati server ran, on time and without errors |
 | `syslog` | Errors and matching messages a device sends, or silence |
 
@@ -168,7 +169,8 @@ vulnerability and what is checked: [SECURITY.md](SECURITY.md).
 <p><img src="docs/images/headings/status.svg" alt="Status" width="100%"></p>
 
 Version 0.7.0 — the foundation works and is in daily use; the feature set is
-still growing. Next up: a MOS sensor and a speed test, see the
+still growing. Next up in 0.8.0: the MOS sensor, already
+in the `dev` image, and a speed test, see the
 [roadmap](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 > **A hobby project, written with an AI coding agent, without warranty.** There is

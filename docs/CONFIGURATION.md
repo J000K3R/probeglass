@@ -154,7 +154,7 @@ sensors:
 | Sensor field | Notes |
 |---|---|
 | `name` | required, unique |
-| `type` | `http`, `redirect`, `tcp`, `ssh`, `smtp`, `imap`, `udp`, `hop`, `tls`, `ping`, `dns`, `docker` or `snmp` |
+| `type` | `http`, `redirect`, `tcp`, `ssh`, `smtp`, `imap`, `udp`, `hop`, `tls`, `ping`, `dns`, `docker`, `docker_updates`, `snmp`, `syslog`, `duplicati`, `nut` or `mos` |
 | `target` | required; URL, `host:port`, host/IP, DNS name, or container name |
 | `interval` | 5s … 24h, default 60s |
 | `timeout` | up to 10m, default 10s |
@@ -429,6 +429,70 @@ the OIDs stay editable, and this file only ever declares individual sensors.
 
 `insecure_skip_verify` exists for homelab appliances with self-signed
 certificates. It has to be asked for per sensor; there is no global switch.
+
+**NAS running MOS** (`type: mos`)
+
+Reads the storage of a NAS running [MOS](https://mos-official.net/) from its own
+API under `/api/v1`: disks, SMART, the sensors mapped in MOS and the pools. The
+target is the NAS's address — a host, `host:port`, or either with `http://` or
+`https://` in front. Without a scheme the sensor speaks plain HTTP, which sends the
+token unencrypted, so keep that to a network you trust. With `https://` the
+certificate has to be one the container trusts; a self-signed one is refused, and
+this type has no option to accept it.
+
+```yaml
+sensors:
+  - name: NAS storage
+    type: mos
+    target: nas.local
+    interval: 5m
+    timeout: 30s
+    options:
+      token: "..."          # MOS: User Settings → Admin API Tokens
+      temperature: true
+      power: true
+      pools: true
+```
+
+| Option | Default | Notes |
+|---|---|---|
+| `token` | — | admin API token, required; create it in MOS under **User Settings → Admin API Tokens**; masked in the API |
+| `disks` | `true` | the disks' live temperatures |
+| `smart` | `true` | each disk's SMART status, reported errors and power-on hours |
+| `temperature` | `false` | the temperature sensors mapped in MOS; the highest one is reported |
+| `power` | `false` | the power sensors mapped in MOS, added up |
+| `pools` | `false` | whether every pool is mounted |
+
+At least one of the five areas has to stay on. The dashboard suggests the interval
+and timeout of the example; a sensor in this file that leaves them out gets the
+usual 60s and 10s.
+
+What brings the sensor down: a disk whose SMART status is `FAILED` or carries a
+warning, a pool that is not mounted, and a disk list or pool list that cannot be
+read. What is only noted in the message: reported disk errors, a disk without SMART
+data, and mapped sensors that are missing or cannot be read. No temperature is a
+failure on its own — there is no limit to set here.
+
+A sleeping disk is never woken. It is named in the message and contributes no
+values until it is awake again. USB and other removable disks, the boot stick among
+them, are left out.
+
+Every probe stores what it read, and the detail window charts temperatures, power
+and errors from it:
+
+| Metric | Meaning |
+|---|---|
+| `temp` | hottest disk, °C |
+| `sys_temp` | hottest mapped temperature sensor, °C |
+| `power` | sum of the mapped power sensors |
+| `errors` | sum of the errors the disks report |
+| `power_on_hours` | the longest-running disk's hours |
+| `smart_failed`, `smart_warning` | `1` when a disk failed or warned, else `0` |
+| `pool_problem` | `1` when a pool is not mounted, else `0` |
+
+The **MOS NAS OS** template in the sensor catalogue is the other way to watch such a
+NAS: it creates one HTTP sensor per disk, pool, container and VM instead of one
+sensor for the storage as a whole.
 
 ## Alert channels
 
