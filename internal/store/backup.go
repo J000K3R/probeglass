@@ -273,6 +273,10 @@ type BackupRollup struct {
 	LatencySum float64 `json:"latency_sum"`
 	LatencyMin float64 `json:"latency_min"`
 	LatencyMax float64 `json:"latency_max"`
+	// The probes that do not count, because of a maintenance window or a parent that
+	// was down. Files written before 0.8.0 do not say, and are read as none.
+	ExcusedSamples int `json:"excused_samples,omitempty"`
+	ExcusedOK      int `json:"excused_ok,omitempty"`
 }
 
 // Counts is how many rows each table contributed. It is what goes into the log and
@@ -900,7 +904,8 @@ func exportHistory(ctx context.Context, tx *sql.Tx, jw *jsonWriter, opts ExportO
 	} {
 		rows, err := tx.QueryContext(ctx, `
 			SELECT COALESCE(s.name,''), r.bucket, r.samples, r.ok,
-			       r.latency_sum, r.latency_min, r.latency_max
+			       r.latency_sum, r.latency_min, r.latency_max,
+			       r.excused_samples, r.excused_ok
 			FROM `+table.name+` r JOIN sensors s ON s.id = r.sensor_id
 			WHERE (? = '' OR r.bucket >= ?)
 			ORDER BY r.bucket ASC`, since, since)
@@ -913,7 +918,8 @@ func exportHistory(ctx context.Context, tx *sql.Tx, jw *jsonWriter, opts ExportO
 		if err := eachRow(rows, func(r *sql.Rows) error {
 			var rollup BackupRollup
 			if err := r.Scan(&rollup.Sensor, &rollup.Bucket, &rollup.Samples, &rollup.OK,
-				&rollup.LatencySum, &rollup.LatencyMin, &rollup.LatencyMax); err != nil {
+				&rollup.LatencySum, &rollup.LatencyMin, &rollup.LatencyMax,
+				&rollup.ExcusedSamples, &rollup.ExcusedOK); err != nil {
 				return err
 			}
 			jw.item(first, rollup)
@@ -1747,10 +1753,11 @@ func restoreRollups(ctx context.Context, tx *sql.Tx, table string, rollups []Bac
 			return fmt.Errorf("%w: this backup mentions the sensor %q, which this installation does not have", ErrBadBackup, rollup.Sensor)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO `+table+` (sensor_id, bucket, samples, ok, latency_sum, latency_min, latency_max)
-			 VALUES (?,?,?,?,?,?,?)`,
+			`INSERT INTO `+table+` (sensor_id, bucket, samples, ok, latency_sum, latency_min, latency_max, excused_samples, excused_ok)
+			 VALUES (?,?,?,?,?,?,?,?,?)`,
 			sensorID, rollup.Bucket, rollup.Samples, rollup.OK,
-			rollup.LatencySum, rollup.LatencyMin, rollup.LatencyMax); err != nil {
+			rollup.LatencySum, rollup.LatencyMin, rollup.LatencyMax,
+			rollup.ExcusedSamples, rollup.ExcusedOK); err != nil {
 			return fmt.Errorf("rollup of %q: %w", rollup.Sensor, err)
 		}
 		*total++

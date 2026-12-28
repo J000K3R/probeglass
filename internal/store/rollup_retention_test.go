@@ -179,3 +179,44 @@ func TestRestoreRepairsDailyRollups(t *testing.T) {
 		t.Errorf("the restored day reads %+v, want %+v", got, want)
 	}
 }
+
+// TestABackupCarriesExcusedProbes: failures inside a maintenance window must not
+// count against a sensor once its history has been through a backup.
+func TestABackupCarriesExcusedProbes(t *testing.T) {
+	ctx := context.Background()
+	f := newBackupFixture(t)
+	// The fixture's failures, and one probe that succeeded, belong to a window.
+	bucket := f.sampleHour.Format("2006-01-02")
+	if _, err := f.store.DB().ExecContext(ctx,
+		`UPDATE results_hourly SET excused_samples = ?, excused_ok = 1 WHERE sensor_id = ?`,
+		f.failures+1, f.sensor.ID); err != nil {
+		t.Fatalf("excuse the hour: %v", err)
+	}
+	if _, err := f.store.DB().ExecContext(ctx, `
+		INSERT OR REPLACE INTO results_daily (sensor_id, bucket, samples, ok, excused_samples, excused_ok)
+		VALUES (?,?,?,?,?,1)`,
+		f.sensor.ID, bucket, f.probes, f.probes-f.failures, f.failures+1); err != nil {
+		t.Fatalf("excuse the day: %v", err)
+	}
+	before := f.uptime(t, f.store)
+	if before.Excused != f.failures+1 || before.Percent != 100 {
+		t.Fatalf("the fixture reads %+v before the backup", before)
+	}
+
+	fresh := newTestStore(t)
+	fresh.SetRetention(2*time.Hour, 48*time.Hour)
+	file := f.export(t, ExportOptions{Scope: BackupScopeHistory, Days: 30})
+	if _, err := fresh.Restore(ctx, bytes.NewReader(file), RestoreOptions{SkipSafetyCopy: true}); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if after := f.uptime(t, fresh); after != before {
+		t.Errorf("after the restore the hours read %+v, before it %+v", after, before)
+	}
+	c, err := fresh.GetSensorByName(ctx, f.sensor.Name)
+	if err != nil {
+		t.Fatalf("sensor: %v", err)
+	}
+	if got, want := readRollup(t, fresh, "results_daily", c.ID, bucket), (rollupRow{f.probes, f.probes - f.failures, f.failures + 1}); got != want {
+		t.Errorf("the restored day reads %+v, want %+v", got, want)
+	}
+}
