@@ -911,6 +911,7 @@ func (s *Scheduler) ProbeNow(ctx context.Context, sensorID int64) (model.Result,
 		StatusCode: out.StatusCode,
 		Message:    out.Message,
 		Metrics:    out.Metrics,
+		Manual:     true,
 	}
 	// Marked here, at the only moment that knows both the sensor and the clock, and
 	// before the row is written: the marker is what keeps this sample out of the

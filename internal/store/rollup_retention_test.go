@@ -140,6 +140,7 @@ func TestRepairDailyRollups(t *testing.T) {
 
 	// As if the database had been closed by the version before the repair.
 	exec(`DELETE FROM schema_migrations WHERE version >= 23`)
+	exec(`ALTER TABLE results DROP COLUMN manual`) // added by 24
 	if err := st.migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

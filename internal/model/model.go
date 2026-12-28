@@ -670,6 +670,11 @@ type Result struct {
 	// battery charge, runtime and load, for one. Empty for most sensor types.
 	Metrics map[string]float64 `json:"metrics,omitempty"`
 
+	// Manual marks a probe somebody ran by hand. It is a reading like any other,
+	// but it never moved the sensor's status, so a restart that rebuilds the status
+	// from the stored probes has to leave it out.
+	Manual bool `json:"manual,omitempty"`
+
 	// Excused marks a probe that was somebody else's fault: it landed inside a
 	// maintenance window, or the sensor sits behind a parent that was down. It is
 	// what keeps the probe out of the uptime figure, and it is recorded rather than

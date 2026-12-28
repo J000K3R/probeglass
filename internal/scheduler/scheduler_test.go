@@ -179,6 +179,59 @@ func TestRestoreKeepsAnOpenIncidentWithoutAlertingAgain(t *testing.T) {
 	}
 }
 
+// "Run now" changes nothing while the daemon runs, and has to change nothing after
+// a restart either: the state is rebuilt from the probes that made it.
+func TestRestoreIgnoresProbesRunByHand(t *testing.T) {
+	ctx := context.Background()
+	at := time.Now().UTC().Add(-time.Hour)
+
+	t.Run("a failure is not an outage", func(t *testing.T) {
+		s, st := newTestScheduler(t)
+		c := newTestSensor(t, st, 1)
+		c.Type = model.SensorHTTP
+		c.Target = "http://127.0.0.1:1/" // nothing listens there
+		if err := st.UpdateSensor(ctx, &c); err != nil {
+			t.Fatalf("update sensor: %v", err)
+		}
+		if err := st.InsertResult(ctx, &model.Result{SensorID: c.ID, TS: at, Success: true}); err != nil {
+			t.Fatalf("insert result: %v", err)
+		}
+		res, err := s.ProbeNow(ctx, c.ID)
+		if err != nil || res.Success {
+			t.Fatalf("probe by hand: success=%v, err=%v, want a failed probe", res.Success, err)
+		}
+
+		s.restoreState(ctx, c)
+		snap := s.Snapshot(c.ID)
+		if snap.Status != model.StatusUp || snap.IncidentID != 0 {
+			t.Errorf("restored status = %q with incident %d, want up and none", snap.Status, snap.IncidentID)
+		}
+		if snap.LastResult == nil || snap.LastResult.ID != res.ID {
+			t.Errorf("the newest reading on the card is %+v, want the one run by hand", snap.LastResult)
+		}
+		if open, err := st.OpenIncidentFor(ctx, c.ID); err != nil || open != nil {
+			t.Errorf("open incident = %+v, %v, want none", open, err)
+		}
+	})
+
+	t.Run("a success does not end one", func(t *testing.T) {
+		s, st := newTestScheduler(t)
+		c := newTestSensor(t, st, 1)
+		for _, r := range []model.Result{
+			{SensorID: c.ID, TS: at, Success: false},
+			{SensorID: c.ID, TS: at.Add(time.Minute), Success: true, Manual: true},
+		} {
+			if err := st.InsertResult(ctx, &r); err != nil {
+				t.Fatalf("insert result: %v", err)
+			}
+		}
+		s.restoreState(ctx, c)
+		if snap := s.Snapshot(c.ID); snap.Status != model.StatusDown || !snap.Since.Equal(at) {
+			t.Errorf("restored status = %q since %s, want down since %s", snap.Status, snap.Since, at)
+		}
+	})
+}
+
 // A blip survives a restart as a blip.
 //
 // The failure streak read back out of the history is what makes a sensor yellow

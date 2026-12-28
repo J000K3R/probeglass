@@ -159,7 +159,8 @@ Per sensor, the runtime state is: the current status, the consecutive-failure
 count, the open incident, and the time of the last alert. On startup this is
 rebuilt from the database — the running failure streak and any still-open
 incident included — so a container restart neither loses an outage nor
-re-announces one that is already known.
+re-announces one that is already known. Probes run by hand are marked in the
+database and left out, because they do not move the status while it runs either.
 
 The state machine is small and lives in one function:
 
