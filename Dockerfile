@@ -96,9 +96,9 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 
 LABEL org.opencontainers.image.title="ProbeGlass" \
       org.opencontainers.image.description="Lightweight self-hosted monitoring for the homelab: service sensors, a dashboard, long-term history and alerts." \
-      org.opencontainers.image.url="https://github.com/j000k3r/probeglass" \
+      org.opencontainers.image.url="https://probeglass.dev/" \
       org.opencontainers.image.source="https://github.com/j000k3r/probeglass" \
-      org.opencontainers.image.documentation="https://github.com/j000k3r/probeglass/blob/main/README.md" \
+      org.opencontainers.image.documentation="https://docs.probeglass.dev/" \
       org.opencontainers.image.licenses="MIT"
 
 COPY --from=build /out/probeglass /usr/local/bin/probeglass
