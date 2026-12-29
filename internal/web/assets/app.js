@@ -10087,6 +10087,9 @@ async function renderSettings() {
         <dt>${esc(t('settings.dataDir'))}</dt><dd>${esc(runtime.data_dir || '—')}</dd>
         <dt>${esc(t('settings.configFile'))}</dt><dd>${esc(runtime.config_file || t('settings.none'))}</dd>
         <dt>${esc(t('settings.logLevel'))}</dt><dd>${esc(runtime.log_level || '—')}</dd>
+        <dt>${esc(t('settings.madeHow'))}</dt>
+        <dd>${esc(t('settings.madeHowText'))}
+          <a href="https://j000k3r.github.io/probeglass-docs/about" target="_blank" rel="noopener noreferrer">${esc(t('settings.madeHowLink'))}</a></dd>
       </dl>
     </section>
     </div>`;

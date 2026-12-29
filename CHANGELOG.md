@@ -74,6 +74,9 @@ here and what the release says are the same document.
   4 GB a month; the window says what your settings cost. Intervals under 15 minutes
   are refused, two tests never run at once, and a restart does not repeat a recent
   one. Its readings are kept for 90 days rather than 7.
+- **About says how ProbeGlass is made.** Settings → Help and maintenance → About now
+  states that it is a vibe-coded hobby project without warranty, with a link to the
+  page that says the rest.
 
 ### Changed
 

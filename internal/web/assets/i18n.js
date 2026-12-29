@@ -1438,6 +1438,9 @@ const en = {
   'settings.uptime': 'Running for',
   'settings.built': 'Built',
   'settings.logLevel': 'Log level',
+  'settings.madeHow': 'How it is made',
+  'settings.madeHowText': 'ProbeGlass is a vibe-coded hobby project: written in dialogue with an AI coding agent, MIT licensed, no warranty.',
+  'settings.madeHowLink': 'Who makes this, and how',
   'settings.none': 'not set',
 
   // The footer under the settings page: the way out to the pages that are not in
