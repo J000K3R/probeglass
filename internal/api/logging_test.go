@@ -319,6 +319,7 @@ func TestReadsStayOutOfTheLog(t *testing.T) {
 		{http.MethodGet, "/healthz", nil, slog.LevelDebug},
 		{http.MethodGet, "/api/sensors", nil, slog.LevelDebug},
 		{http.MethodPost, "/api/channels/preview", map[string]any{"type": "email", "event": "down"}, slog.LevelDebug},
+		{http.MethodPost, "/api/channels/telegram/chats", map[string]any{"bot_token": "none"}, slog.LevelInfo}, // refused
 		{http.MethodGet, "/api/sensors/999", nil, slog.LevelInfo},
 		{http.MethodGet, "/api/config/export", nil, slog.LevelInfo},
 		{http.MethodPut, "/api/settings", map[string]any{"ui": map[string]any{"language": "de"}}, slog.LevelInfo},

@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | A map that shows what is wrong and where, and a site placed by searching and pressing instead of typing coordinates |
+| [Unreleased] | — | A map that shows what is wrong and where, sites placed by searching instead of typing coordinates, Telegram alerts without looking for a chat ID, and a status page in the look of the dashboard |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
@@ -28,6 +28,10 @@ here and what the release says are the same document.
 
 ### Added
 
+- **Telegram without looking for a chat ID.** Paste the bot token, press **Connect to
+  Telegram**, open the bot with the button or the QR code and tap **Start**. The chat
+  shows up in the dialog; confirming it fills in the chat ID, and the topic of a forum
+  group, and sends a test message. It works for direct chats, groups and channels.
 - **A site is placed on a map.** The site editor searches for a town, understands a
   pasted pair of coordinates, and takes a press on the map as the exact spot. The search
   runs in the browser over the names the map already carries, so nobody is asked.
@@ -48,6 +52,10 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **Hop sensors no longer mix up their answers.** Hop sensors that ran at the same
+  moment could each take the answer meant for another one, name the wrong address and
+  report a hop as reachable that had not answered. Every probe now recognises its own
+  answer.
 - The list on a pin with many sensors ran off the window, and the rest of it could not
   be reached.
 - On a phone the legend could lie over a pin and catch the press meant for it.

@@ -310,6 +310,8 @@ func (s *Server) Handler() http.Handler {
 	adm("DELETE /api/channels/{id}", s.handleDeleteChannel)
 	adm("POST /api/channels/test", s.handleTestChannelDraft)
 	adm("POST /api/channels/preview", s.handlePreviewChannel)
+	adm("POST /api/channels/telegram/connect", s.handleTelegramConnect)
+	adm("POST /api/channels/telegram/chats", s.handleTelegramChats)
 	adm("POST /api/channels/{id}/test", s.handleTestChannel)
 	adm("POST /api/api-key", s.handleRotateAPIKey)
 	adm("DELETE /api/api-key", s.handleDeleteAPIKey)
@@ -533,6 +535,7 @@ func waitsForOthers(pattern string) bool {
 	case "GET /api/sensors/{id}/ups", "POST /api/sensors/{id}/probe", "POST /api/sensors/validate",
 		"POST /api/sensor-templates/{id}/check", "POST /api/sensor-templates/{id}/discover",
 		"POST /api/channels/test", "POST /api/channels/{id}/test", "POST /api/report/send",
+		"POST /api/channels/telegram/connect", "POST /api/channels/telegram/chats",
 		"GET /api/icons/search", "GET /api/icons/preview/{name}", "POST /api/icons/import":
 		return true
 	}
@@ -541,6 +544,7 @@ func waitsForOthers(pattern string) bool {
 
 // onlyReads reports whether the route changes nothing. The mail editor's preview is a
 // POST because it sends a draft along, and it comes with every pause in the typing.
+// Connecting Telegram sends a token along, and asks every few seconds.
 //
 // The two downloads count as more than reading: a file with every setting in it has
 // left the installation, and nothing else in the log says so.
@@ -548,9 +552,10 @@ func onlyReads(r *http.Request) bool {
 	switch r.Pattern {
 	case "GET /api/config/export", "GET /api/backups/{name}":
 		return false
+	case "POST /api/channels/preview", "POST /api/channels/telegram/connect", "POST /api/channels/telegram/chats":
+		return true
 	}
-	return r.Method == http.MethodGet || r.Method == http.MethodHead ||
-		r.Pattern == "POST /api/channels/preview"
+	return r.Method == http.MethodGet || r.Method == http.MethodHead
 }
 
 func (s *Server) withMiddleware(next http.Handler) http.Handler {
