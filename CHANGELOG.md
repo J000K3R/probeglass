@@ -48,12 +48,16 @@ here and what the release says are the same document.
   for down, recovered, reminder, escalation, test and the weekly report, with
   variables such as `%NAME%` that the form lists and inserts, and a preview. The
   existing `title_template` and `body_template` keep working, Go templates included.
-- **An editor for the e-mails, with the finished mail beside it.** Six templates,
-  each shown as a small preview in the dashboard's language, and everything on them
-  can be changed: logo, name, colours, font, light or dark, the button, the table of
-  details and the last line. Subject, headline and text are written per message, with
-  bold, lists, links, emojis and pictures uploaded from the computer or phone. The
-  preview is drawn by the code that sends the mail.
+- **An editor for the e-mails, in which the mail itself is written in.** Click into the
+  subject, the headline, the text, the button or the last line and type. A ribbon has
+  the formatting, colours, lists, links, emojis and pictures from the computer or phone,
+  and a menu inserts variables, which stand in the mail as blocks and are explained in a
+  list beside it. Six templates, each shown as a small preview in the dashboard's
+  language, with your own logo, name, colours and font. The mail is drawn by the code
+  that sends it, and a preview shows it in light, in dark and on a phone.
+- **More for a message of your own.** `%FACTS%` puts the table of details anywhere in a
+  text, `lead_template` sets the line under the headline of a mail, and the weekly report
+  has `%HEADLINE%` and `%SUMMARY%`.
 - **A name for the sender of e-mails.** Inboxes show it instead of the bare address;
   it is ProbeGlass unless you choose another.
 - **A sensor for NASes running MOS.** It reads the MOS admin API on `/api/v1` —

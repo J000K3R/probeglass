@@ -50,6 +50,8 @@ type Message struct {
 	Lang string
 	// Images reads an uploaded picture, for a channel that can show one.
 	Images func(id int64) (mediaType string, data []byte, err error)
+
+	edit *editing // set while the message is drawn for the editor
 }
 
 // Notifier sends one message to one destination.
@@ -235,17 +237,33 @@ func render(msg Message, cfg map[string]string, now time.Time) (string, string) 
 
 // own renders a single text for this message, or nothing when it is broken.
 func (msg Message) own(text string) string {
+	if msg.edit != nil {
+		return msg.edit.tokenise(text)
+	}
 	data := msg.data(msg.Time)
 	out, _ := renderTemplate(templateSource(text, data.Vars), data)
 	return out
 }
 
-// reportMark stands for the weekly report in a text that is about to be formatted.
-const reportMark = "\x1e"
+// These stand for the weekly report and for the table of details in a text that is
+// about to be formatted.
+const (
+	reportMark = "\x1e"
+	factsMark  = "\x1d"
+)
 
 // rich is own for a text that will be formatted: the values in it are protected, so
 // only what the person wrote can be a link or a picture.
 func (msg Message) rich(text string) string {
+	if msg.edit != nil {
+		marks := map[string]string{"%FACTS%": factsMark}
+		if msg.Report != nil {
+			marks = map[string]string{"%REPORT%": reportMark}
+		}
+		return msg.edit.tokenise(variablePattern.ReplaceAllStringFunc(text, func(m string) string {
+			return firstNonEmpty(marks[strings.ToUpper(m)], m)
+		}))
+	}
 	data := msg.data(msg.Time)
 	for _, field := range []*string{&data.Name, &data.Type, &data.Target, &data.Group, &data.Error, &data.Message,
 		&data.DownFor, &data.DownSince, &data.Time, &data.URL,
@@ -267,6 +285,8 @@ func (msg Message) rich(text string) string {
 	}
 	if msg.Report != nil {
 		data.Vars["REPORT"] = reportMark
+	} else {
+		data.Vars["FACTS"] = factsMark
 	}
 	out, _ := renderTemplate(templateSource(text, data.Vars), data)
 	return out
@@ -329,6 +349,9 @@ func variables(msg Message, data templateData) map[string]string {
 	if r := msg.Report; r != nil {
 		vars["REPORT"], vars["PERIOD"], vars["UPTIME"] = r.Body, r.Period, r.Uptime
 		vars["SENSORS"], vars["OUTAGES"], vars["DOWNTIME"] = strconv.Itoa(r.Sensors), strconv.Itoa(r.Outages), r.Downtime
+		vars["HEADLINE"], vars["SUMMARY"] = r.Headline, r.Summary
+	} else {
+		vars["FACTS"] = factsText(msg.facts())
 	}
 	return vars
 }

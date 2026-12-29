@@ -588,14 +588,18 @@ The look of an `email` channel, all optional and normally set in its editor:
 | `mail_logo` | `none`, or `upload:7` for a picture uploaded in the editor |
 | `mail_brand`, `mail_button`, `mail_footer` | The name beside the logo, the button's label and the last line |
 | `mail_brand_hide`, `mail_button_hide`, `mail_footer_hide` | `true` leaves that part out |
-| `mail_facts` | The table of details: `always` or `never`. Empty shows it with the built-in text only |
+| `mail_facts` | The table of details, in a text without `%FACTS%`: `always` or `never`. Empty shows it with the built-in text only |
 | `mail_colour_down`, `mail_colour_up`, `mail_colour_info`, `mail_colour_button` | A colour as `#rrggbb` |
 | `headline_template_<event>`, `headline_template` | The large line in the mail |
+| `lead_template_<event>`, `lead_template` | The smaller line below it. Empty is the built-in one, or none above a text of your own |
 
-The text of an e-mail may use `**bold**`, `*italic*`, `# Heading`, `- list`, `---`,
-`[text](https://…)` and `![description](upload:7)` for a picture, or
-`![description|200](upload:7)` for one 200 pixels wide. What a variable contains is
-always shown as plain text.
+The text and the last line of an e-mail may use `**bold**`, `*italic*`, `# Heading`,
+`- list`, `1. list`, `---`, `[text](https://…)` and `![description](upload:7)` for a
+picture, or `![description|200](upload:7)` for one 200 pixels wide. Everything else
+stands in braces: `[text]{bold italic underline strike colour=#c81e32
+background=#ffe58a size=20}` for words, with any of these, and `{centre}` or `{right}`
+in front of a paragraph. A backslash in front of a sign keeps it as it is. What a
+variable contains is always shown as plain text.
 
 An empty text is the built-in one. A text may contain these variables:
 
@@ -606,10 +610,12 @@ An empty text is the built-in one. A text may contain these variables:
 | `%MESSAGE%` | What the last check answered |
 | `%LATENCY%` `%STATUS_CODE%` | Response time and HTTP status, when there are any |
 | `%DOWN_FOR%` `%DOWN_SINCE%` | How long the outage has lasted, and since when |
+| `%FACTS%` | The table of details; a list of lines outside an e-mail |
 | `%TIME%` `%URL%` | When the message was written, and a link to the dashboard |
 
 The weekly report has `%REPORT%` (the report itself), `%PERIOD%`, `%UPTIME%`,
-`%SENSORS%`, `%OUTAGES%`, `%DOWNTIME%`, `%TIME%` and `%URL%`.
+`%SENSORS%`, `%OUTAGES%`, `%DOWNTIME%`, `%HEADLINE%`, `%SUMMARY%`, `%TIME%` and
+`%URL%`.
 
 A line whose variables are all empty is left out. Go templates work too, for
 conditions and the like: `.Name`, `.Type`, `.Target`, `.Group`, `.Status`,

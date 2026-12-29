@@ -33,6 +33,9 @@ const (
 	// HeadlineKey is the large line of a mail. Empty repeats the title when that is
 	// the channel's own, and is the built-in sentence otherwise.
 	HeadlineKey = "headline_template"
+	// LeadKey is the smaller line below it. Empty says what is wrong, or nothing at all
+	// above a text of one's own, which is where that says it.
+	LeadKey = "lead_template"
 )
 
 // palette is the colours of the part of a mail below its head.

@@ -30,10 +30,10 @@ var Events = []Event{EventDown, EventUp, EventReminder, EventEscalation, EventTe
 // report is about all sensors, so nothing about a single one is in it.
 func Variables(ev Event) []string {
 	if ev == EventReport {
-		return []string{"REPORT", "PERIOD", "UPTIME", "SENSORS", "OUTAGES", "DOWNTIME", "TIME", "URL"}
+		return []string{"REPORT", "PERIOD", "UPTIME", "SENSORS", "OUTAGES", "DOWNTIME", "HEADLINE", "SUMMARY", "TIME", "URL"}
 	}
 	return []string{"NAME", "TYPE", "TARGET", "GROUP", "TAGS", "STATUS", "MESSAGE", "LATENCY",
-		"STATUS_CODE", "DOWN_FOR", "DOWN_SINCE", "TIME", "URL"}
+		"STATUS_CODE", "DOWN_FOR", "DOWN_SINCE", "FACTS", "TIME", "URL"}
 }
 
 // allVariables is every variable there is, which is what a text is searched for.
@@ -90,9 +90,11 @@ func customText(cfg map[string]string, key string, ev Event) string {
 
 // textKeys lists every configuration key that holds a text.
 func textKeys() []string {
-	keys := []string{TemplateTitleKey, TemplateBodyKey, HeadlineKey, mailButtonKey, mailFooterKey}
+	keys := []string{TemplateTitleKey, TemplateBodyKey, HeadlineKey, LeadKey, mailButtonKey, mailFooterKey}
 	for _, ev := range Events {
-		keys = append(keys, TemplateTitleKey+"_"+string(ev), TemplateBodyKey+"_"+string(ev), HeadlineKey+"_"+string(ev))
+		for _, key := range []string{TemplateTitleKey, TemplateBodyKey, HeadlineKey, LeadKey} {
+			keys = append(keys, key+"_"+string(ev))
+		}
 	}
 	return keys
 }
@@ -155,6 +157,7 @@ type Example struct {
 	Report  *Report // the real one, since there is always a week to write about
 	Images  func(id int64) (string, []byte, error)
 	Now     time.Time
+	Edit    bool // draws a mail for the editor, with its variables as blocks
 }
 
 // Previewed is a message as its reader would get it. HTML is set for a mail.
@@ -162,6 +165,9 @@ type Previewed struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
 	HTML  string `json:"html,omitempty"`
+	// Subject is the title as HTML with its variables as blocks, for the editor.
+	Subject string            `json:"subject,omitempty"`
+	Values  map[string]string `json:"values,omitempty"` // of the variables, likewise
 }
 
 // Preview renders one message of a configuration against an example, so that
@@ -202,6 +208,12 @@ func Preview(ex Example) (Previewed, error) {
 			port: 587, security: firstNonEmpty(ex.Config["security"], "starttls")}
 		if n, err := strconv.Atoi(FieldValue(ex.Config, "port")); err == nil {
 			e.port = n
+		}
+		if ex.Edit {
+			out.Values = msg.data(ex.Now).Vars
+			msg.edit = &editing{vars: out.Values}
+			title := firstNonEmpty(customText(ex.Config, TemplateTitleKey, ex.Event), lang.T(ex.Lang, "msg."+string(ex.Event)+".title"))
+			out.Subject = string(mailView{edit: msg.edit}.Show(msg.own(title)))
 		}
 		page, err := e.html(msg, msg.Title, &images{load: ex.Images, address: inPage})
 		if err != nil {

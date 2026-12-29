@@ -7296,7 +7296,7 @@ function readChannelForm(form) {
   const type = form.elements.type.value;
   const def = state.channelTypes.find((x) => x.type === type);
   const config = readChannelConfig(form);
-  const common = type === 'email' ? /^(language$|mail_|(title|body|headline)_template)/ : /^(language$|(title|body)_template)/;
+  const common = type === 'email' ? /^(language$|mail_|(title|body|headline|lead)_template)/ : /^(language$|(title|body)_template)/;
   for (const key of Object.keys(config)) {
     if (!common.test(key) && !def.fields.some((spec) => spec.key === key)) delete config[key];
   }

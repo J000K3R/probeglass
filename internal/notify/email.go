@@ -215,6 +215,7 @@ func (e *emailNotifier) compose(msg Message) []byte {
 			if msg.Report != nil {
 				text = strings.ReplaceAll(text, reportMark, msg.Report.Body)
 			}
+			text = strings.ReplaceAll(text, factsMark, factsText(msg.facts()))
 		}
 	}
 	if err != nil {
