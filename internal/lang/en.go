@@ -23,6 +23,13 @@ var en = map[string]string{
 	"status.report":   "report",
 	"fallback.failed": "sensor failed",
 
+	"event.down":       "Outage",
+	"event.up":         "Recovery",
+	"event.reminder":   "Reminder",
+	"event.escalation": "Escalation",
+	"event.test":       "Test",
+	"event.report":     "Weekly report",
+
 	"mail.down.headline":       "%s is down.",
 	"mail.still.headline":      "%s is still down.",
 	"mail.up.headline":         "%s is back up.",

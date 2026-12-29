@@ -52,6 +52,7 @@ type Message struct {
 	Images func(id int64) (mediaType string, data []byte, err error)
 
 	edit *editing // set while the message is drawn for the editor
+	chat chatText // Body with its formatting; empty for one that goes out as typed
 }
 
 // Notifier sends one message to one destination.
@@ -108,6 +109,8 @@ type TypeInfo struct {
 	Label     string      `json:"label"`
 	Fields    []FieldSpec `json:"fields"`
 	Templates bool        `json:"templates"`
+	// Formatting is what the service can show in a text, for the message editor.
+	Formatting []string `json:"formatting,omitempty"`
 
 	// Setup is the recipe for this type: where the token comes from, where the
 	// chat or the room comes from, in the order somebody does it the first time.
@@ -127,6 +130,7 @@ func TypeInfos() []TypeInfo {
 	out := make([]TypeInfo, 0, len(order))
 	for _, t := range order {
 		if info, ok := typeInfos[t]; ok {
+			info.Formatting = formatting[t]
 			out = append(out, info)
 		}
 	}
@@ -500,7 +504,7 @@ func (d *Dispatcher) deliver(ctx context.Context, ch model.Channel, msg Message)
 		return
 	}
 	msg.Lang, msg.Images = d.Language(ctx, ch), d.Images(ctx)
-	msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
+	msg.compose(ch.Type, ch.Config)
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -547,7 +551,7 @@ func (d *Dispatcher) SendTest(ctx context.Context, ch model.Channel, sensor mode
 		Time:   time.Now().UTC(),
 	}
 	msg.Lang, msg.Images = d.Language(ctx, ch), d.Images(ctx)
-	msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
+	msg.compose(ch.Type, ch.Config)
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -581,7 +585,7 @@ func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, b
 				msg := Message{Event: EventReport, URL: d.baseURL, Time: time.Now().UTC(), Lang: d.Language(ctx, ch), Images: d.Images(ctx)}
 				report := build(msg.Lang)
 				msg.Report = &report
-				msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
+				msg.compose(ch.Type, ch.Config)
 				err = n.Send(ctx, msg)
 			}
 			if err != nil {

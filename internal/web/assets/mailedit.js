@@ -1,19 +1,22 @@
 /**
- * The mail editor. The mail itself is the editor: its subject, headline, text, button
- * and footer are written where they stand, under a ribbon with everything else.
+ * The message editor. The message itself is the editor: a mail's subject, headline,
+ * text, button and footer, or the title and the text of a notification, are written
+ * where they stand, under a ribbon with everything else.
  *
  * It edits a draft, which is a plain copy of the channel's `mail_…` and text
  * settings, and hands that back when it is accepted. The mail is always drawn by the
  * server (`/api/channels/preview`), by the same code and template that send the real
  * one; with `edit` its variables come as blocks. What is written into it goes back
- * into the draft through mailtext.js.
+ * into the draft through mailtext.js. A mail stands in a frame of its own; the other
+ * messages are drawn by chatframes.js, with only the formatting their service can show.
  *
  * The formatting itself is the browser's (`execCommand`), which is old and will stay.
  * What it is not good at is done here: it tears a paragraph apart around a block that
  * cannot be written in, so those are placed by hand, and that needs an undo of our own.
  */
 import { t, language } from './i18n.js';
-import { plainText, richText, hex } from './mailtext.js';
+import { plainText, richText, chatText, hex } from './mailtext.js';
+import { chatFrame, paintFrame, isChat } from './chatframes.js';
 
 const EMOJI = ['🔴', '🟢', '🟡', '🔵', '⚠️', '✅', '❌', '🚨', '🔔', '📢', '🎉', '👍',
   '🔧', '🛠️', '🔥', '💾', '🖥️', '🖨️', '📡', '🌐', '🔌', '🔋', '🌡️', '🐳',
@@ -27,10 +30,13 @@ const INKS = ['#d9304a', '#d9622b', '#a87400', '#1c8f5a', '#0f8a94', '#3f74e8', 
 const MARKERS = ['#ffe58a', '#ffc9a3', '#ffc4cc', '#c4f0d6', '#bfe6f5', '#d5ccff'];
 
 /** The texts of one message, and those that every mail of the channel shares. */
-const PARTS = ['title', 'headline', 'lead', 'body'];
-const SHARED = ['brand', 'button', 'footer'];
-const RICH = ['body', 'footer'];
-const BLOCKS = ['FACTS', 'REPORT'];
+const MAIL = {
+  parts: ['title', 'headline', 'lead', 'body'],
+  shared: ['brand', 'button', 'footer'],
+  rich: ['body', 'footer'],
+  blocks: ['FACTS', 'REPORT'],
+};
+const CHAT = { parts: ['title', 'body'], shared: [], rich: ['body'], blocks: [] };
 
 const ICONS = {
   undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
@@ -48,11 +54,12 @@ const ICONS = {
   table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14',
   variable: 'M8 4c-3 0-1 7-4 8 3 1 1 8 4 8M16 4c3 0 1 7 4 8-3 1-1 8-4 8M10 9.5l4 5M14 9.5l-4 5',
   down: 'm7 10 5 5 5-5',
+  code: 'm8 7-5 5 5 5M16 7l5 5-5 5',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 
 /** isMailSetting says whether a channel setting is one this editor looks after. */
-export const isMailSetting = (key) => /^(mail_|(title|body|headline|lead)_template)/.test(key);
+export const isMailSetting = (key) => /^(mail_|text_format$|(title|body|headline|lead)_template)/.test(key);
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -80,9 +87,12 @@ const EDIT_CSS = `
  * mountMailEditor draws the editor into host and returns its controller.
  *
  * channel() is the channel as the form behind has it (its type, language and server);
- * texts is the answer of /api/message-texts.
+ * texts is the answer of /api/message-texts, formats what the service can show.
  */
-export function mountMailEditor(host, { api, toast, docsURL, linked, texts, channel, config }) {
+export function mountMailEditor(host, { api, toast, docsURL, linked, texts, channel, config, formats = [] }) {
+  const chat = isChat(channel().type);
+  const { parts: PARTS, shared: SHARED, rich: RICH, blocks: BLOCKS } = chat ? CHAT : MAIL;
+  const word = (name) => t(chat ? `channels.example.${name}` : `mail.${name}`);
   const draft = Object.fromEntries(Object.entries(config).filter(([key]) => isMailSetting(key)));
   let event = texts.messages[0].event;
   let timer = 0;
@@ -130,7 +140,17 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
   const emojiButton = wide('data-drop="emoji" aria-expanded="false"', 'emoji', t('mail.emoji'), true);
   const linkButton = wide('data-drop="link" aria-expanded="false"', 'link', t('mail.link'), true);
 
-  const tabs = {
+  const unpressed = ' aria-pressed="false"';
+  const chatTools = () => {
+    const styles = [['bold', 'bold', '<b>B</b>'], ['italic', 'italic', '<i>I</i>'], ['underline', 'underline', '<u>U</u>'],
+      ['strike', 'strikeThrough', '<s>S</s>'], ['code', 'code', icon('code')]].filter(([name]) => formats.includes(name));
+    return group(tool('undo', t('mail.undo'), icon('undo')), tool('redo', t('mail.redo'), icon('redo')))
+      + (styles.length ? group(...styles.map(([name, command, face]) => tool(command, t(name === 'code' ? 'channels.example.code' : `mail.${name}`), face, unpressed)),
+        tool('clear', t('mail.clear'), icon('clear'))) : '')
+      + group(variableButton, emojiButton, formats.includes('link') ? linkButton : '');
+  };
+
+  const tabs = chat ? { start: chatTools() } : {
     start: group(tool('undo', t('mail.undo'), icon('undo')), tool('redo', t('mail.redo'), icon('redo')))
       + group(`<select data-block aria-label="${esc(t('mail.style'))}">${['p', 'h1', 'h2', 'h3'].map((tag) => `<option value="${tag}">${esc(t(`mail.style.${tag}`))}</option>`).join('')}</select>`,
         `<select data-size aria-label="${esc(t('mail.size'))}"><option value="">${esc(t('mail.size'))}</option>${[12, 15, 18, 22, 28, 36].map((n) => `<option value="${n}">${n}</option>`).join('')}</select>`)
@@ -175,11 +195,11 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       ${field(t('channels.message.which'), `<select id="mail-event">${texts.messages.map((m) => `<option value="${esc(m.event)}"></option>`).join('')}<option value="any"></option></select>`)}
       <button type="button" class="btn btn-small" data-act="clear" id="mail-clear">${esc(t('channels.message.clear'))}</button>
       ${segment('view', [['edit', t('mail.view.edit')], ['mail', t('channels.message.preview')]])}
-      ${segment('width', [['desktop', t('mail.width.desktop')], ['phone', t('mail.width.phone')]])}
+      ${chat ? '' : segment('width', [['desktop', t('mail.width.desktop')], ['phone', t('mail.width.phone')]])}
       ${segment('scheme', [['', t('mail.view.auto')], ['light', t('mail.view.light')], ['dark', t('mail.view.dark')]])}
     </div>
     <div class="mail-ribbon">
-      <div class="mail-tabs" role="tablist">${Object.keys(tabs).map((name, i) =>
+      <div class="mail-tabs" role="tablist"${chat ? ' hidden' : ''}>${Object.keys(tabs).map((name, i) =>
         `<button type="button" role="tab" data-tab="${name}" aria-selected="${i === 0}" id="mail-tab-${name}" aria-controls="mail-panel-${name}">${esc(t(`mail.tab.${name}`))}</button>`).join('')}</div>
       ${Object.entries(tabs).map(([name, tools], i) =>
         `<div class="mail-panel" role="tabpanel" id="mail-panel-${name}" aria-labelledby="mail-tab-${name}" data-panel="${name}"${i ? ' hidden' : ''}>${tools}</div>`).join('')}
@@ -189,9 +209,9 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     <p class="form-error" id="mail-problem" role="alert"></p>
     <div class="mail-stage">
       <div class="mail-paper">
-        <div class="mail-subject"><span id="mail-subject-label">${esc(t('mail.subject'))}</span><div id="mail-subject" data-region="title"></div></div>
-        <div class="mail-frame"><iframe id="mail-page" title="${esc(t('mail.title'))}"></iframe></div>
-        ${linked ? '' : `<p class="muted small">${esc(t('mail.noAddress'))} <a href="${esc(docsURL('configuration/environment'))}" target="_blank" rel="noopener noreferrer">${esc(t('settings.link.docs'))}</a></p>`}
+        ${chat ? `<div id="chat-page"></div><p class="muted small">${esc(t('channels.example.note'))}</p>` : `<div class="mail-subject"><span id="mail-subject-label">${esc(t('mail.subject'))}</span><div id="mail-subject" data-region="title"></div></div>
+        <div class="mail-frame"><iframe id="mail-page" title="${esc(t('mail.title'))}"></iframe></div>`}
+        ${linked || chat ? '' : `<p class="muted small">${esc(t('mail.noAddress'))} <a href="${esc(docsURL('configuration/environment'))}" target="_blank" rel="noopener noreferrer">${esc(t('settings.link.docs'))}</a></p>`}
       </div>
       <aside class="mail-side" id="mail-side" hidden></aside>
     </div>
@@ -200,8 +220,8 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
   const frame = $('#mail-page');
   const drop = $('#mail-drop');
   const viewing = () => $('.mail-edit').classList.contains('is-viewing');
-  const page = () => frame.contentDocument;
-  const region = (name) => (name === 'title' ? $('#mail-subject') : page()?.querySelector(`[data-region="${name}"]`));
+  const page = () => (chat ? document : frame.contentDocument);
+  const region = (name) => (chat ? $(`#chat-page [data-region="${name}"]`) : name === 'title' ? $('#mail-subject') : page()?.querySelector(`[data-region="${name}"]`));
   const nameOf = (el) => el.dataset.region;
 
   /** mark shows what is chosen, on the controls that are not inputs. */
@@ -219,6 +239,38 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     $('#mail-clear').hidden = !PARTS.some((part) => draft[key(part)]);
   }
 
+  /**
+   * Texts from before there was an editor for them are rewritten once, all together,
+   * in the notation it keeps. They look the same as they did.
+   */
+  let upgraded = null;
+  const upgrade = async () => {
+    if (!chat || draft.text_format) return;
+    const body = channel();
+    upgraded ??= api('/api/channels/preview', { method: 'POST', body: { ...body, config: { ...body.config, ...draft }, event: 'down', edit: true } });
+    try {
+      const { config: rewritten } = await upgraded;
+      if (!draft.text_format) Object.assign(draft, rewritten);
+    } catch (err) {
+      upgraded = null;
+      throw err;
+    }
+  };
+
+  /** drawChat puts the notification on the page. */
+  function drawChat(out, edit) {
+    const root = $('#chat-page');
+    root.style.colorScheme = scheme;
+    root.innerHTML = chatFrame(channel().type, { ...out, title: edit ? out.subject : esc(out.title) }, channel().config);
+    paintFrame(root, out.frame);
+    picked = null;
+    if (caret && !caret.region.isConnected) caret = null;
+    root.onclick = (e) => { if (e.target.closest('a')) e.preventDefault(); };
+    if (!edit) return;
+    document.execCommand('defaultParagraphSeparator', false, 'div');
+    write();
+  }
+
   /** redraw fetches the mail again, a moment after the last change. */
   function redraw(delay = 200) {
     clearTimeout(timer);
@@ -226,10 +278,13 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       const mine = ++turn;
       const edit = !viewing();
       try {
+        await upgrade();
+        if (mine !== turn || !host.isConnected) return;
         const out = await render(edit);
         if (mine !== turn || !host.isConnected) return; // a newer one is on its way
         $('#mail-problem').textContent = '';
         values = out.values || values;
+        if (chat) { drawChat(out, edit); return; }
         const subject = $('#mail-subject');
         if (!edit) subject.textContent = out.title;
         else if (document.activeElement !== subject || subject.dataset.event !== event) subject.innerHTML = out.subject;
@@ -249,7 +304,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     }, delay);
   }
 
-  const fit = () => { if (page()?.body) frame.style.height = `${Math.ceil(page().body.scrollHeight)}px`; };
+  const fit = () => { if (!chat && page()?.body) frame.style.height = `${Math.ceil(page().body.scrollHeight)}px`; };
   const sizes = new ResizeObserver(fit);
 
   // ------------------------------------------------------------------- the mail
@@ -269,30 +324,35 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     style.textContent = EDIT_CSS;
     doc.head.append(style);
     doc.execCommand('defaultParagraphSeparator', false, 'p');
+    write();
+    region('logo')?.addEventListener('click', () => openTab('look'));
+    doc.addEventListener('selectionchange', () => remember(doc));
+  }
+
+  /** write opens the regions of what was just drawn for writing. */
+  function write() {
     drawn = {};
     for (const name of [...PARTS, ...SHARED]) {
       const el = region(name);
       if (!el) continue;
       el.contentEditable = 'true';
       el.setAttribute('role', 'textbox');
-      el.setAttribute('aria-label', t(`mail.region.${name}`));
+      el.setAttribute('aria-label', word(`region.${name}`));
       if (RICH.includes(name)) el.setAttribute('aria-multiline', 'true');
       drawn[name] = read(el);
-      if (name !== 'title') listen(el);
+      if (chat || name !== 'title') listen(el);
       hint(el);
       keep(el);
     }
-    region('logo')?.addEventListener('click', () => openTab('look'));
-    doc.addEventListener('selectionchange', () => remember(doc));
     showNames();
   }
 
-  const read = (el) => (RICH.includes(nameOf(el)) ? richText(el) : plainText(el));
+  const read = (el) => (RICH.includes(nameOf(el)) ? (chat ? chatText : richText)(el) : plainText(el));
 
   /** hint shows where there is something to write that has no words yet. */
   function hint(el) {
     const name = nameOf(el);
-    if (name === 'body') {
+    if (name === 'body' && !chat) {
       const paragraphs = [...el.children].filter((p) => p.nodeName === 'P');
       const void_ = (p) => !p.textContent.replace(/[\u200b\s]/g, '') && !p.querySelector('img');
       const written = richText(el).replace(/%(FACTS|REPORT)%/g, '').trim();
@@ -304,7 +364,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       }
       return;
     }
-    el.dataset.hint = t(`mail.region.${name}`);
+    el.dataset.hint = name === 'body' ? t('mail.hint.body') : word(`region.${name}`);
     el.classList.toggle('pg-void', !read(el));
   }
 
@@ -314,7 +374,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     const text = read(el);
     keep(el);
     if (text === drawn[name] && !draft[key(name)]) return;
-    if (name === 'body') {
+    if (name === 'body' && !chat) {
       // A text of one's own replaces the line under the headline, unless that is set
       // as well. Here it is still to be seen, so it stays.
       const lead = region('lead');
@@ -323,7 +383,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     if (name === 'lead' && !text && !draft[key('body')]) draft[key('body')] = drawn.body;
     put(key(name), text);
     // The headline repeats a subject of one's own until it has its own words.
-    if (name === 'title' && !draft[key('headline')]) redraw(600);
+    if (!chat && name === 'title' && !draft[key('headline')]) redraw(600);
   }
 
   // Undo: the regions as they were, each with its caret. A redraw does not end it, as
@@ -408,6 +468,8 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     el.addEventListener('focus', () => { closeDrop(); note(); });
     el.addEventListener('blur', () => left(el));
     el.addEventListener('beforeinput', (e) => {
+      const look = { formatBold: 'bold', formatItalic: 'italic', formatUnderline: 'underline', formatStrikeThrough: 'strike' }[e.inputType];
+      if (chat && look && !formats.includes(look)) e.preventDefault();
       if (/^history/.test(e.inputType)) { e.preventDefault(); step(e.inputType === 'historyUndo'); }
       if (!rich && /^(insertParagraph|insertLineBreak|format)/.test(e.inputType)) e.preventDefault();
     });
@@ -415,7 +477,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       if (picked && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault();
         remove();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && rich) {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && rich && (!chat || formats.includes('link'))) {
         e.preventDefault();
         openDrop('link');
       } else if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
@@ -427,16 +489,17 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     el.addEventListener('paste', (e) => {
       e.preventDefault();
       const file = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
-      if (file && rich) { void picture(file); return; }
+      if (file && rich && !chat) { void picture(file); return; }
       const lines = e.clipboardData.getData('text/plain').replace(/\r/g, '').split('\n');
-      if (!rich || lines.length === 1) doc.execCommand('insertText', false, lines.join(' '));
+      if (rich && chat && lines.length > 1) doc.execCommand('insertHTML', false, lines.map((line) => `<div>${esc(line) || '<br>'}</div>`).join(''));
+      else if (!rich || lines.length === 1) doc.execCommand('insertText', false, lines.join(' '));
       else doc.execCommand('insertHTML', false, lines.join('\n').split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''));
     });
     el.addEventListener('dragstart', (e) => e.preventDefault());
     el.addEventListener('drop', (e) => {
       e.preventDefault();
       const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'));
-      if (file && rich) void picture(file);
+      if (file && rich && !chat) void picture(file);
     });
   }
 
@@ -490,7 +553,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     el.focus({ preventScroll: true });
     const at = doc.getSelection();
     if (range) at.setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
-    else at.collapse(el.querySelector('p') || el, 0);
+    else at.collapse(el.querySelector(chat ? 'div' : 'p') || el, 0);
     return doc;
   }
 
@@ -562,6 +625,41 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     if (block) redraw(0); // the server draws the table
   }
 
+  const codeAt = () => {
+    const node = caret?.range.startContainer;
+    return (node?.nodeType === 1 ? node : node?.parentElement)?.closest('code');
+  };
+
+  /** code is no command of a browser either. It goes the way of the sizes. */
+  function code() {
+    const doc = back(true);
+    if (!doc) return;
+    const el = caret.region;
+    const now = codeAt();
+    if (now) {
+      const [first, last] = [now.firstChild, now.lastChild];
+      now.replaceWith(...now.childNodes);
+      if (first) doc.getSelection().setBaseAndExtent(first, 0, last, last.nodeType === 3 ? last.length : last.childNodes.length);
+    } else {
+      if (doc.getSelection().isCollapsed) return;
+      doc.execCommand('styleWithCSS', false, false);
+      busy = true;
+      doc.execCommand('fontSize', false, '7');
+      busy = false;
+      for (const font of el.querySelectorAll('font[size="7"]')) {
+        const box = doc.createElement('code');
+        box.append(...font.childNodes);
+        font.replaceWith(box);
+        // Without something behind it there is no way out of it at the end of a line.
+        if (!box.nextSibling) box.after(doc.createTextNode('\u200b'));
+        doc.getSelection().selectAllChildren(box);
+      }
+    }
+    remember(doc);
+    store(el);
+    ribbon();
+  }
+
   /** size is not a command browsers have in pixels, so theirs is replaced at once. */
   function resize(px) {
     const doc = back(true);
@@ -606,7 +704,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     const el = node.closest('[data-region]');
     choose(null);
     node.remove();
-    if (nameOf(el) === 'body' && !el.querySelector('p')) el.insertAdjacentHTML('afterbegin', '<p><br></p>');
+    if (chat && nameOf(el) === 'body') { if (!el.childNodes.length) el.innerHTML = '<div><br></div>'; } else if (nameOf(el) === 'body' && !el.querySelector('p')) el.insertAdjacentHTML('afterbegin', '<p><br></p>');
     hint(el);
     store(el);
   }
@@ -626,7 +724,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       el.innerHTML = `<code>${esc(picked.dataset.src)}</code> <span>${esc(known ? t(`channels.var.${name}`) : t('mail.code'))}</span>${button}`;
     } else {
       const name = caret?.region?.isConnected ? nameOf(caret.region) : '';
-      const where = !name ? t('mail.start') : `${t(`mail.region.${name}`)}. ${SHARED.includes(name) ? t('mail.shared') : event === 'any' ? t('channels.message.anyHint') : ''}`;
+      const where = !name ? word('start') : `${word(`region.${name}`)}. ${SHARED.includes(name) ? t('mail.shared') : event === 'any' ? t('channels.message.anyHint') : ''}`;
       if (el.textContent !== where) el.textContent = where;
     }
   }
@@ -637,9 +735,10 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     const doc = caret.region.ownerDocument;
     const rich = RICH.includes(nameOf(caret.region));
     for (const button of host.querySelectorAll('[data-panel="start"] [data-tool], [data-panel="start"] [data-drop]')) {
-      if (!/^(undo|redo)$/.test(button.dataset.tool || '') && button.dataset.drop !== 'variables') button.disabled = !rich;
-      if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(rich && doc.queryCommandState(button.dataset.tool)));
+      if (!/^(undo|redo)$/.test(button.dataset.tool || '') && !/^(variables|emoji)$/.test(button.dataset.drop || '')) button.disabled = !rich;
+      if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(rich && (button.dataset.tool === 'code' ? !!codeAt() : doc.queryCommandState(button.dataset.tool))));
     }
+    if (chat) return;
     const kind = $('[data-block]');
     const size = $('[data-size]');
     kind.disabled = size.disabled = !rich;
@@ -653,7 +752,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
 
   /** showNames writes on every variable either its example or its name. */
   function showNames() {
-    for (const root of [$('#mail-subject'), page()?.body]) {
+    for (const root of chat ? [$('#chat-page')] : [$('#mail-subject'), page()?.body]) {
       for (const el of root?.querySelectorAll('.pg-chip') || []) {
         const name = el.dataset.src.replace(/%/g, '');
         if (/^\w+$/.test(name)) el.textContent = names ? name : values[name] || name;
@@ -882,7 +981,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     else if (data.drop) { if (!drop.hidden && drop.dataset.menu === data.drop) closeDrop(); else openDrop(data.drop, el); } else if (data.variable) { closeDrop(); insertVariable(data.variable); } else if (data.insert) run('insertText', data.insert);
     else if (data.ink !== undefined) { closeDrop(); ink('foreColor', data.ink); } else if (data.marker !== undefined) { closeDrop(); ink('hiliteColor', data.marker); } else if (data.tool === 'rule') run('insertHorizontalRule');
     else if (data.tool === 'table') insertVariable(event === 'report' ? 'REPORT' : 'FACTS');
-    else if (data.tool === 'clear') clear(); else if (data.tool === 'undo' || data.tool === 'redo') step(data.tool === 'undo'); else if (data.tool) run(data.tool);
+    else if (data.tool === 'code') code(); else if (data.tool === 'clear') clear(); else if (data.tool === 'undo' || data.tool === 'redo') step(data.tool === 'undo'); else if (data.tool) run(data.tool);
     else if (data.template) set('mail_template', data.template === texts.mail.templates[0] ? '' : data.template);
     else if (data.logo === '' || data.logo === 'none') set('mail_logo', data.logo);
     else if (data.view) {
@@ -925,11 +1024,11 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     if (!doc) return;
     const at = doc.getSelection();
     const { anchorNode: node, anchorOffset: offset, isCollapsed: point } = at;
-    const block = (node.nodeType === 1 ? node : node.parentElement).closest('p, li, h1, h2, h3');
+    const block = (node.nodeType === 1 ? node : node.parentElement).closest(chat ? '[data-region] > div' : 'p, li, h1, h2, h3');
     busy = true;
-    if (point && block) at.selectAllChildren(block);
+    if (point && (block || chat)) at.selectAllChildren(block || caret.region);
     doc.execCommand('removeFormat');
-    doc.execCommand('formatBlock', false, '<p>');
+    if (!chat) doc.execCommand('formatBlock', false, '<p>');
     busy = false;
     if (point) {
       if (node.isConnected) at.collapse(node, Math.min(offset, node.length ?? node.childNodes.length));
@@ -961,8 +1060,10 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     else remember(document);
   });
 
-  listen($('#mail-subject'));
-  $('#mail-subject').setAttribute('aria-labelledby', 'mail-subject-label');
+  if (!chat) {
+    listen($('#mail-subject'));
+    $('#mail-subject').setAttribute('aria-labelledby', 'mail-subject-label');
+  }
   mark();
   side();
   note();

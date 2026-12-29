@@ -38,12 +38,15 @@ func (s *slackNotifier) Type() string { return "slack" }
 
 // Send implements Notifier.
 func (s *slackNotifier) Send(ctx context.Context, msg Message) error {
-	text := "*" + msg.Title + "*\n" + msg.Body
+	text := "*" + msg.Title + "*\n" + truncateRunes(msg.Body, 3500)
+	if msg.chat != nil {
+		text = "*" + slackEscape(msg.Title) + "*\n" + msg.chat.limit(3500).write("\n", slackMarkdown)
+	}
 	if msg.URL != "" {
-		text += "\n<" + msg.URL + "|Open in ProbeGlass>"
+		text += "\n<" + msg.URL + "|" + msg.linkLabel() + ">"
 	}
 	payload := map[string]any{
-		"text":         truncateRunes(text, 3500),
+		"text":         text,
 		"unfurl_links": false,
 	}
 	if s.channel != "" {

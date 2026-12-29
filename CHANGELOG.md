@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | A map that shows what is wrong and where, sites placed by searching instead of typing coordinates, Telegram alerts without looking for a chat ID, and a status page in the look of the dashboard |
+| [Unreleased] | — | An editor for the messages of every channel, a map that shows what is wrong and where, sites placed by searching instead of typing coordinates, Telegram alerts without looking for a chat ID, and a status page in the look of the dashboard |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
@@ -28,6 +28,13 @@ here and what the release says are the same document.
 
 ### Added
 
+- **An editor for the messages of every channel.** Telegram, Discord, Slack, Matrix,
+  ntfy, Gotify, Home Assistant and webhooks now have what e-mail has: the channel's
+  form shows an example of its message, and the editor writes right in it. Variables are
+  blocks, and bold, italic, underlined, struck-through and fixed-width words and links
+  are offered where the service can show them. Texts you already wrote go out as before
+  until the editor takes them over, and they look the same afterwards. In a
+  configuration file `text_format: rich` switches the formatting on.
 - **Telegram without looking for a chat ID.** Paste the bot token, press **Connect to
   Telegram**, open the bot with the button or the QR code and tap **Start**. The chat
   shows up in the dialog; confirming it fills in the chat ID, and the topic of a forum
@@ -41,6 +48,9 @@ here and what the release says are the same document.
 
 ### Changed
 
+- **Messages follow their language to the last word.** The link under a Slack message
+  and the small line under a Discord one were always English.
+- **Matrix shows alerts as ordinary text** instead of a grey block of code.
 - **Pins say more.** A pin shows the site's symbol inside a ring in the status colour,
   the number of sensors that are down, and a line such as "1 of 31 down" under the name.
 - **Sites on the same spot share a pin** with their number on it, instead of one hiding
@@ -52,6 +62,10 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **What a device answers no longer turns into formatting.** Signs such as `_` and `*`
+  in a name or an error came out as italics in Discord and Slack, and `<` could be read
+  as a mention in Slack.
+- **A very long Telegram message** could be cut inside a sign and was then refused.
 - **Hop sensors no longer mix up their answers.** Hop sensors that ran at the same
   moment could each take the answer meant for another one, name the wrong address and
   report a hop as reachable that had not answered. Every probe now recognises its own

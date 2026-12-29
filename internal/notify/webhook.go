@@ -86,8 +86,7 @@ type webhookIncident struct {
 	Cause      string     `json:"cause,omitempty"`
 }
 
-// Send implements Notifier.
-func (w *webhookNotifier) Send(ctx context.Context, msg Message) error {
+func payloadOf(msg Message) webhookPayload {
 	payload := webhookPayload{
 		Event:     string(msg.Event),
 		Title:     msg.Title,
@@ -119,8 +118,12 @@ func (w *webhookNotifier) Send(ctx context.Context, msg Message) error {
 			Cause:      inc.Cause,
 		}
 	}
+	return payload
+}
 
-	body, err := json.Marshal(payload)
+// Send implements Notifier.
+func (w *webhookNotifier) Send(ctx context.Context, msg Message) error {
+	body, err := json.Marshal(payloadOf(msg))
 	if err != nil {
 		return permanentError("encode payload: %v", err)
 	}
