@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Only the latest `0.x` minor release receives security fixes. Older minor
-releases are not supported.
+Only the newest release receives security fixes. An update within `1.x` is meant to
+need nothing but the new image, so the way to a fix is the newest release.
 
-| Version      | Supported |
-| ------------ | --------- |
-| latest `0.x` | Yes       |
-| older `0.x`  | No        |
+| Version        | Supported |
+| -------------- | --------- |
+| newest `1.x`   | Yes       |
+| older releases | No        |
 
 ## Reporting a vulnerability
 

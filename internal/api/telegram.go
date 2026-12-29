@@ -42,7 +42,9 @@ func (s *Server) failTelegram(w http.ResponseWriter, err error) {
 	case errors.Is(err, notify.ErrTelegramBusy):
 		writeError(w, http.StatusConflict, "%s", err.Error())
 	default:
-		s.fail(w, err, http.StatusBadGateway, "could not reach Telegram: %s", err.Error())
+		// The status says that Telegram was not reached, and the dashboard puts that
+		// into words, so the message is the reason alone.
+		s.fail(w, err, http.StatusBadGateway, "%s", err.Error())
 	}
 }
 

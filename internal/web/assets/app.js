@@ -7091,11 +7091,15 @@ async function openChannelEditor(existing) {
 
 /** One field of a channel type, built from the API's spec. */
 function channelField(spec, def, config) {
-  const override = t(`channels.opt.${def.type}.${spec.key}`);
-  const label = override === `channels.opt.${def.type}.${spec.key}` ? spec.label : override;
-  // The field's Help and Example are written in Go (internal/notify) and arrive
-  // with the type definition, so they need no catalogue entry here.
-  const help = helpButtonText(spec.help, spec.example);
+  // The words are written in Go (internal/notify) and arrive with the type
+  // definition; the catalogues carry them in every language of the interface.
+  const words = (kind, fallback) => {
+    const key = `channels.${kind}.${def.type}.${spec.key}`;
+    const text = t(key);
+    return text === key ? fallback : text;
+  };
+  const label = words('opt', spec.label);
+  const help = helpButtonText(words('help', spec.help), spec.example);
   const value = config?.[spec.key];
   const required = spec.required ? ' required' : '';
   const type = spec.secret ? 'password' : 'text';
