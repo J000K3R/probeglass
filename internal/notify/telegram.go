@@ -48,10 +48,10 @@ func (t *telegramNotifier) Type() string { return "telegram" }
 
 // Send implements Notifier.
 func (t *telegramNotifier) Send(ctx context.Context, msg Message) error {
-	text := fmt.Sprintf("<b>%s</b>\n%s", htmlEscape(msg.Title), htmlEscape(msg.Body))
+	text := fmt.Sprintf("<b>%s</b>\n%s", htmlEscape(truncateRunes(msg.Title, 300)), msg.lines().limit(3600).write("\n", chatHTML))
 	payload := map[string]any{
 		"chat_id":              t.chatID,
-		"text":                 truncateRunes(text, 4000),
+		"text":                 text,
 		"parse_mode":           "HTML",
 		"disable_notification": t.silent,
 		"link_preview_options": map[string]any{"is_disabled": true},

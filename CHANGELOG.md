@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Nothing yet |
+| [Unreleased] | — | An editor for the messages of every channel, and a status page in the dashboard's look |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
@@ -26,10 +26,30 @@ here and what the release says are the same document.
 
 ## [Unreleased]
 
+### Added
+
+- **An editor for the messages of every channel.** Telegram, Discord, Slack, Matrix,
+  ntfy, Gotify, Home Assistant and webhooks now have what e-mail has: the channel's
+  form shows an example of its message, and the editor writes right in it. Variables are
+  blocks, and bold, italic, underlined, struck-through and fixed-width words and links
+  are offered where the service can show them. Texts you already wrote go out as before
+  until the editor takes them over, and they look the same afterwards. In a
+  configuration file `text_format: rich` switches the formatting on.
+
 ### Changed
 
+- **Messages follow their language to the last word.** The link under a Slack message
+  and the small line under a Discord one were always English.
+- **Matrix shows alerts as ordinary text** instead of a grey block of code.
 - **The public status page looks like the dashboard.** It uses the same two fonts and
   the same colours, including the accents, in the light and the dark theme.
+
+### Fixed
+
+- **What a device answers no longer turns into formatting.** Signs such as `_` and `*`
+  in a name or an error came out as italics in Discord and Slack, and `<` could be read
+  as a mention in Slack.
+- **A very long Telegram message** could be cut inside a sign and was then refused.
 
 ## [0.8.0] - 2026-12-29
 

@@ -11,6 +11,8 @@ const FONT_SIZES = [0, 10, 13, 16, 18, 24, 32, 48]; // what <font size> means to
 
 const isBlock = (node) => node.nodeType === 1 && node.matches(BLOCKS);
 const words = (text) => text.replace(/[\u200b\ufeff]/g, '').replace(/[\s\u00a0]+/g, ' ');
+/** Where a message is not a page, a space is one that somebody typed. */
+const typed = (text) => text.replace(/[\u200b\ufeff]/g, '').replace(/\u00a0/g, ' ');
 
 /** hex is a CSS colour as #rrggbb, or '' for one that is not plain. */
 export function hex(colour) {
@@ -80,6 +82,36 @@ export function richText(region) {
     .replace(/\s*(%(?:FACTS|REPORT)%)\s*/g, '\n\n$1\n\n').trim();
 }
 
+/**
+ * chatText is a message for a chat: lines, with the little formatting a chat has.
+ * internal/notify/chat.go reads it.
+ */
+export function chatText(region) {
+  const lines = [];
+  let loose = [];
+  const close = () => {
+    if (!loose.length) return;
+    const found = inline(loose, null);
+    // The break a browser leaves at the end of a line is not one more line.
+    if (found.length > 1 && !found.at(-1)) found.pop();
+    lines.push(...found);
+    loose = [];
+  };
+  const walk = (parent) => {
+    for (const node of parent.childNodes) {
+      if (!isBlock(node)) { if (node.nodeType === 1 || node.nodeType === 3) loose.push(node); continue; }
+      close();
+      if (node.querySelector(BLOCKS)) walk(node);
+      else loose = [...node.childNodes];
+      if (!loose.length && !node.childNodes.length) lines.push('');
+      close();
+    }
+  };
+  walk(region);
+  close();
+  return lines.map((line) => line.trimEnd()).join('\n').trim();
+}
+
 const side = (el) => {
   const align = el.style.textAlign || el.getAttribute('align');
   return align === 'center' ? '{centre} ' : align === 'right' ? '{right} ' : '';
@@ -105,7 +137,7 @@ const escape = (text) => text.replace(/[\\*[\]]/g, '\\$&');
 
 /** marksOf reads the formatting of a node from everything it stands in. */
 function marksOf(node, usual) {
-  const m = { bold: null, italic: null, underline: false, strike: false, colour: '', background: '', size: 0, href: '' };
+  const m = { bold: null, italic: null, underline: false, strike: false, code: false, colour: '', background: '', size: 0, href: '' };
   for (let el = node.nodeType === 1 ? node : node.parentElement; el && !el.dataset.region && !isBlock(el); el = el.parentElement) {
     const { nodeName: tag, style } = el;
     const weight = style.fontWeight || (/^(B|STRONG)$/.test(tag) ? '700' : '');
@@ -115,17 +147,19 @@ function marksOf(node, usual) {
     const line = style.textDecorationLine || style.textDecoration;
     if (tag === 'U' || /underline/.test(line)) m.underline = true;
     if (/^(S|STRIKE|DEL)$/.test(tag) || /line-through/.test(line)) m.strike = true;
+    if (tag === 'A') m.href ||= el.dataset.href || el.getAttribute('href') || '';
+    if (tag === 'CODE') m.code = true;
+    if (!usual) continue; // a chat has no colours or sizes
     m.colour ||= hex(style.color || (tag === 'FONT' && el.color));
     m.background ||= hex(style.backgroundColor);
     m.size ||= tag === 'FONT' && el.size ? FONT_SIZES[el.size] || 0 : /px$/.test(style.fontSize) ? Math.round(parseFloat(style.fontSize)) : 0;
-    if (tag === 'A') m.href ||= el.dataset.href || el.getAttribute('href') || '';
   }
-  if (m.colour === usual.colour) m.colour = '';
-  if (m.size === usual.size) m.size = 0;
+  if (m.colour === usual?.colour) m.colour = '';
+  if (m.size === usual?.size) m.size = 0;
   return m;
 }
 
-/** inline is the content of one paragraph, line by line. */
+/** inline is the content of one paragraph, line by line. Without usual it is a chat's. */
 function inline(nodes, usual) {
   const lines = [[]];
   const add = (text, node) => {
@@ -136,7 +170,7 @@ function inline(nodes, usual) {
   };
   const walk = (node) => {
     if (node.nodeType === 3) {
-      const text = words(node.data);
+      const text = (usual ? words : typed)(node.data);
       if (text) add(escape(text), node);
     } else if (node.nodeType !== 1) return;
     else if (node.nodeName === 'BR') lines.push([]);
@@ -148,7 +182,8 @@ function inline(nodes, usual) {
     else node.childNodes.forEach(walk);
   };
   nodes.forEach(walk);
-  return lines.map((runs) => runs.reduce((out, run) => out + format(run, out), '').replace(/ {2,}/g, ' ').trim());
+  return lines.map((runs) => runs.reduce((out, run) => out + format(run, out), ''))
+    .map((line) => (usual ? line.replace(/ {2,}/g, ' ').trim() : line));
 }
 
 /** format writes one run of words that look the same; before is what stands in front. */
@@ -160,7 +195,7 @@ function format({ text, marks: m }, before) {
     const url = m.href.replace(/[\s()]/g, encodeURIComponent).replace(/\(/g, '%28').replace(/\)/g, '%29');
     out = core.replace(/\\/g, '') === m.href ? core : `[${core}](${url})`;
   }
-  const options = [m.bold && 'bold', m.italic && 'italic', m.underline && 'underline', m.strike && 'strike',
+  const options = [m.bold && 'bold', m.italic && 'italic', m.underline && 'underline', m.strike && 'strike', m.code && !m.href && 'code',
     m.colour && `colour=${m.colour}`, m.background && `background=${m.background}`, m.size && `size=${m.size}`].filter(Boolean);
   if (options.length === 1 && (m.bold || m.italic) && !(before + lead).endsWith('*')) {
     const star = m.bold ? '**' : '*';
