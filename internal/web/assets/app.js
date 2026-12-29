@@ -780,6 +780,7 @@ async function boot() {
   mountWidgets();
   try {
     state.session = await api('/api/session');
+    $('#docs-link').href = docsURL();
 
     Object.assign(ui, state.session.ui || {});
     applyUIPreferences();
@@ -7078,6 +7079,12 @@ function channelFields(def, config = {}) {
 }
 
 /**
+ * docsURL is a page of the documentation for this very build: the server knows
+ * whether it is a release, whose pages have no version in their address.
+ */
+const docsURL = (page = '') => state.session.docs_url + page;
+
+/**
  * mailDesign stands where the other types have their message texts: a mail has a look
  * as well, so both are edited in a window of their own. What that window decided is
  * kept here in hidden fields, which makes it part of the form like everything else.
@@ -7098,7 +7105,7 @@ function openMailEditor() {
   const form = $('#modal-form');
   mailModal.open({ title: t('mail.title'), body: '', mode: 'mail', saveLabel: t('mail.apply') });
   mailEditor = mountMailEditor($('#mail-editor'), {
-    api, toast, texts: state.messageTexts, config: readChannelConfig(form),
+    api, toast, docsURL, texts: state.messageTexts, config: readChannelConfig(form),
     // Without the mail's own settings: those are the editor's draft.
     channel: () => {
       const channel = readChannelForm(form);
@@ -7176,7 +7183,7 @@ function messageTexts(config) {
   return `<details class="adv-fold" id="message-texts">
       <summary>${esc(t('channels.templates'))}</summary>
       <p class="muted small">${esc(t('channels.message.hint'))}
-        <a href="https://j000k3r.github.io/probeglass-docs/concepts/alerts#message-templates" target="_blank" rel="noopener noreferrer">${esc(t('channels.message.docs'))}</a></p>
+        <a href="${esc(docsURL('concepts/alerts#message-templates'))}" target="_blank" rel="noopener noreferrer">${esc(t('channels.message.docs'))}</a></p>
       <label class="field"><span>${esc(t('channels.message.which'))}</span>
         <select id="message-pick">${events.map((event) => `<option value="${esc(event)}">${esc(label(event))}</option>`).join('')}</select></label>
       ${panels}

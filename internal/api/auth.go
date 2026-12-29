@@ -640,10 +640,13 @@ type sessionAccount struct {
 }
 
 type sessionResponse struct {
-	Authenticated   bool              `json:"authenticated"`
-	SetupRequired   bool              `json:"setup_required"`
-	Version         string            `json:"version"`
-	BaseURL         string            `json:"base_url,omitempty"`
+	Authenticated bool   `json:"authenticated"`
+	SetupRequired bool   `json:"setup_required"`
+	Version       string `json:"version"`
+	BaseURL       string `json:"base_url,omitempty"`
+	// DocsURL is where the documentation for this build starts: the released one, or
+	// the one being written for a build that is ahead of it.
+	DocsURL         string            `json:"docs_url"`
 	UI              map[string]string `json:"ui"`
 	User            *sessionAccount   `json:"user,omitempty"`
 	RetentionRaw    int               `json:"retention_raw_hours"`
@@ -662,6 +665,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		SetupRequired: s.setupRequired(),
 		Version:       model.Version,
 		BaseURL:       s.cfg.BaseURL,
+		DocsURL:       model.DocsURL(""),
 		UI:            uiSettings(p.User),
 	}
 	if p.User != nil {

@@ -29,7 +29,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
  * channel() is the channel as the form behind has it (its type, language and server);
  * texts is the answer of /api/message-texts.
  */
-export function mountMailEditor(host, { api, toast, texts, channel, config }) {
+export function mountMailEditor(host, { api, toast, docsURL, texts, channel, config }) {
   const draft = Object.fromEntries(Object.entries(config).filter(([key]) => isMailSetting(key)));
   let event = texts.messages[0].event;
   let timer = 0;
@@ -91,7 +91,7 @@ export function mountMailEditor(host, { api, toast, texts, channel, config }) {
       </div>
       <details open><summary>${esc(t('channels.message.variables'))}</summary>
         <p class="muted small">${esc(t('channels.message.variablesHint'))}
-          <a href="https://j000k3r.github.io/probeglass-docs/concepts/alerts#message-templates" target="_blank" rel="noopener noreferrer">${esc(t('channels.message.docs'))}</a></p>
+          <a href="${esc(docsURL('concepts/alerts#message-templates'))}" target="_blank" rel="noopener noreferrer">${esc(t('channels.message.docs'))}</a></p>
         <ul class="message-vars" id="mail-vars"></ul></details>
       <details><summary>${esc(t('mail.emoji'))}</summary>
         <div class="mail-emoji">${EMOJI.map((e) => `<button type="button" data-insert="${e}">${e}</button>`).join('')}</div></details>

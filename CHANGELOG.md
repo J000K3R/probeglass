@@ -31,7 +31,9 @@ here and what the release says are the same document.
   and errors 🔴, and under each of them what to do about it and a link to the
   documentation. The advice follows the dashboard's language, and one line after the
   start says whether anything went wrong. `log_colour`, `log_language` and `log_hints`
-  adjust it.
+  adjust it. The dashboard's links to the documentation follow the same rule as
+  those in the log: a release opens the released pages, any other build the ones for
+  the version being worked on.
 - **E-mails that look like ProbeGlass.** The test mail, every alert and the weekly
   report arrive as a laid-out message with the logo, a headline that says what
   happened, the facts in a table and a button to the sensor. Red is an outage and
