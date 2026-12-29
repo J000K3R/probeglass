@@ -525,6 +525,34 @@ func hashesPasswords(r *http.Request) bool {
 		strings.HasSuffix(r.URL.Path, "/password")
 }
 
+// waitsForOthers reports whether the route is one that talks to a device or a service
+// while the browser waits, so that a slow answer says something about the other side
+// and nothing about this machine's disk. It takes the pattern the router matched.
+func waitsForOthers(pattern string) bool {
+	switch pattern {
+	case "GET /api/sensors/{id}/ups", "POST /api/sensors/{id}/probe", "POST /api/sensors/validate",
+		"POST /api/sensor-templates/{id}/check", "POST /api/sensor-templates/{id}/discover",
+		"POST /api/channels/test", "POST /api/channels/{id}/test", "POST /api/report/send",
+		"GET /api/icons/search", "GET /api/icons/preview/{name}", "POST /api/icons/import":
+		return true
+	}
+	return false
+}
+
+// onlyReads reports whether the route changes nothing. The mail editor's preview is a
+// POST because it sends a draft along, and it comes with every pause in the typing.
+//
+// The two downloads count as more than reading: a file with every setting in it has
+// left the installation, and nothing else in the log says so.
+func onlyReads(r *http.Request) bool {
+	switch r.Pattern {
+	case "GET /api/config/export", "GET /api/backups/{name}":
+		return false
+	}
+	return r.Method == http.MethodGet || r.Method == http.MethodHead ||
+		r.Pattern == "POST /api/channels/preview"
+}
+
 func (s *Server) withMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -546,17 +574,19 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 		elapsed := time.Since(start)
 
 		// Exactly one request line per request, at error for a server-side
-		// failure, at debug for a health check that passed or a request the browser
-		// called off, and at info otherwise. The error line carries the same four
+		// failure, at debug for a read that worked or a request the browser called
+		// off, and at info otherwise. The error line carries the same four
 		// fields plus what went wrong, so it is a strict superset of the info
 		// line and nothing is lost by not also writing that one.
 		//
-		// Assets are excluded from the info line because a single page load
-		// pulls half a dozen of them and none of them is ever the interesting
-		// one. Everything else is logged, because the sequence of non-asset
-		// requests is what tells a stuck dashboard apart from a broken one: a
-		// browser that shows a spinner and never asks for /api/session never ran
-		// app.js at all, and that is worth being able to read off the terminal.
+		// A read that worked is at debug because an open dashboard asks all day, and
+		// so do the container's health check and Prometheus. Thousands of lines that
+		// say nothing happened are where the one that matters gets lost. At debug the
+		// sequence still tells a stuck dashboard apart from a broken one: a browser
+		// that shows a spinner and never asks for /api/session never ran app.js.
+		//
+		// Assets are left out even there: a single page load pulls half a dozen of
+		// them and none of them is ever the interesting one.
 		//
 		// A 4xx stays at info. It is not a defect — the dashboard produces 409,
 		// 401 and 429 as ordinary traffic — and the body already carries the
@@ -579,27 +609,32 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 				attrs = append(attrs, "error", rec.cause)
 			}
 			s.log.Error("http request failed", attrs...)
-		case r.URL.Path == "/healthz" && rec.status < 400:
-			// The container asks every thirty seconds, all day. Three thousand lines
-			// that say nothing happened are where the one that matters gets lost.
+		case strings.HasPrefix(r.URL.Path, "/assets/") && rec.status < 400:
+		case onlyReads(r) && rec.status < 400:
 			s.log.Debug("http request",
-				"method", r.Method, "path", r.URL.Path,
+				"method", r.Method, "path", logPath(r.URL.Path),
 				"status", rec.status, "duration_ms", elapsed.Milliseconds())
-		case !strings.HasPrefix(r.URL.Path, "/assets/") || rec.status >= 400:
+		default:
 			s.log.Info("http request",
 				"method", r.Method, "path", logPath(r.URL.Path),
 				"status", rec.status, "duration_ms", elapsed.Milliseconds())
 		}
 
 		// A request that took seconds did not fail loudly, it just hung, and the
-		// user sees a spinner. Say so, and say which of the two causes to look at
-		// first — the database, or a handler that is slow because hashing is
-		// expensive by design. Both are real; guessing the wrong one costs the
-		// reader an evening with a disk that was never at fault.
+		// user sees a spinner. Say so, and say which of the causes to look at first —
+		// the database, a handler that is slow because hashing is expensive by
+		// design, or a device that did not answer. All are real; guessing the wrong
+		// one costs the reader an evening with a disk that was never at fault.
 		//
 		// The event stream is left out: how long it lasted is how long the
-		// dashboard was open.
-		if elapsed >= s.slowAfter && !isEventStream(rec.Header()) {
+		// dashboard was open. So is the network scan, whose size decides.
+		switch {
+		case elapsed < s.slowAfter || isEventStream(rec.Header()) || r.Pattern == "POST /api/scan":
+		case waitsForOthers(r.Pattern):
+			s.log.Warn("slow answer from a device or service",
+				"method", r.Method, "path", logPath(r.URL.Path),
+				"status", rec.status, "duration_ms", elapsed.Milliseconds())
+		default:
 			hint := "the database may be locked or on a stalled disk"
 			if hashesPasswords(r) {
 				hint = "this one hashes a password, and bcrypt is slow on purpose; " +

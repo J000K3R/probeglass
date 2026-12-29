@@ -93,6 +93,7 @@ var de = map[string]string{
 	"log.sign-in-locked":   "Jemand hat zu oft ein falsches Passwort oder einen falschen Code eingegeben. Warst du das, warte kurz. Wenn nicht, sieh dir die Adresse in dieser Zeile an.",
 	"log.no-account":       "Öffne die Weboberfläche und lege das erste Konto an.",
 	"log.slow-request":     "Der Datenträger oder die Datenbank war ausgelastet. Wiederholt sich das, prüfe die Last des Rechners und wo der Datenordner liegt.",
+	"log.slow-answer":      "ProbeGlass hat auf eine Gegenstelle gewartet, nicht auf den eigenen Datenträger. Prüfe, ob das Gerät oder der Dienst läuft und erreichbar ist. Ein Speedtest dauert immer so lange.",
 	"log.request-failed":   "Das Dashboard konnte etwas nicht laden oder speichern. Das Ende der Zeile nennt die Ursache.",
 	"log.internal":         "ProbeGlass läuft weiter. Wiederholt sich das, melde es mit dieser Zeile auf GitHub.",
 }

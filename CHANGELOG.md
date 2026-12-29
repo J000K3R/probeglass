@@ -88,6 +88,9 @@ here and what the release says are the same document.
 
 ### Changed
 
+- **The log leaves out what an open dashboard loads.** Requests that only read and work
+  are at `debug` now; an open dashboard alone made up a third of the lines. Changes,
+  refused requests, warnings and errors stay.
 - **The project has its own domain.** The website is at
   [probeglass.dev](https://probeglass.dev/), the documentation at
   [docs.probeglass.dev](https://docs.probeglass.dev/), and every link in the
@@ -155,6 +158,9 @@ here and what the release says are the same document.
   logged a 500 with `context canceled`; it is now a line at debug level.
 - **The window of a UPS that does not answer opens at once.** It stood on "Loading…"
   for ten seconds. History and the last values are drawn first, the live ones follow.
+- **A device that does not answer is not blamed on the database.** Waiting for a UPS,
+  a probe run by hand or a test message was logged as a slow request, with a hint at a
+  locked database. The line now names the other side, and a network scan has none.
 
 ## [0.7.0] - 2026-12-11
 

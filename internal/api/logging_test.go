@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -278,17 +280,7 @@ func TestSlowRequestLeavesTheEventStreamOut(t *testing.T) {
 	h := newHarnessWith(t, logs.logger())
 	h.setup()
 
-	// A server of its own: the harness is already answering requests, and the
-	// threshold must not change underneath one.
-	srv, err := New(context.Background(), Options{
-		Config: h.server.cfg, Store: h.store, Scheduler: h.server.sched,
-		Dispatcher: h.server.dispatcher, Broker: h.server.broker, Logger: h.server.log,
-	})
-	if err != nil {
-		t.Fatalf("build server: %v", err)
-	}
-	srv.slowAfter = 0
-	handler := srv.Handler()
+	handler := h.slowServer()
 
 	do := func(ctx context.Context, path string) {
 		req := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
@@ -310,6 +302,79 @@ func TestSlowRequestLeavesTheEventStreamOut(t *testing.T) {
 	if len(forPath(slow, "/api/sensors")) != 1 {
 		t.Errorf("an ordinary slow request is no longer reported:\n%s", dump(slow))
 	}
+}
+
+// TestReadsStayOutOfTheLog holds the level of each kind of request. An open dashboard
+// reads all day; what somebody changed, took out or was refused has to stay visible beside that.
+func TestReadsStayOutOfTheLog(t *testing.T) {
+	logs := newCapturedLogs()
+	h := newHarnessWith(t, logs.logger())
+	h.setup()
+
+	for _, c := range []struct {
+		method, path string
+		body         any
+		want         slog.Level
+	}{
+		{http.MethodGet, "/healthz", nil, slog.LevelDebug},
+		{http.MethodGet, "/api/sensors", nil, slog.LevelDebug},
+		{http.MethodPost, "/api/channels/preview", map[string]any{"type": "email", "event": "down"}, slog.LevelDebug},
+		{http.MethodGet, "/api/sensors/999", nil, slog.LevelInfo},
+		{http.MethodGet, "/api/config/export", nil, slog.LevelInfo},
+		{http.MethodPut, "/api/settings", map[string]any{"ui": map[string]any{"language": "de"}}, slog.LevelInfo},
+	} {
+		// Straight into the handler: over the network the answer can arrive before
+		// the line about it is written.
+		body, err := json.Marshal(c.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(c.method, c.path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "http://"+req.Host)
+		req.AddCookie(h.cookie)
+		h.http.Config.Handler.ServeHTTP(httptest.NewRecorder(), req)
+		lines := forPath(logs.find("http request"), c.path)
+		if len(lines) != 1 || lines[0].Level != c.want {
+			t.Errorf("%s %s: want exactly one line at %s, got:\n%s", c.method, c.path, c.want, dump(lines))
+		}
+	}
+}
+
+// TestSlowDeviceIsNotBlamedOnTheDatabase asks for a UPS with the threshold at zero.
+func TestSlowDeviceIsNotBlamedOnTheDatabase(t *testing.T) {
+	logs := newCapturedLogs()
+	h := newHarnessWith(t, logs.logger())
+	h.setup()
+	srv := h.slowServer()
+
+	const path = "/api/sensors/1/ups"
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.AddCookie(h.cookie)
+	srv.ServeHTTP(httptest.NewRecorder(), req)
+
+	if slow := forPath(logs.find("slow request"), path); len(slow) != 0 {
+		t.Errorf("a slow UPS is blamed on the database:\n%s", dump(slow))
+	}
+	if n := len(forPath(logs.find("slow answer from a device or service"), path)); n != 1 {
+		t.Errorf("got %d lines about the slow device, want 1", n)
+	}
+}
+
+// slowServer answers like the harness does and finds every request slow. It is a server
+// of its own: the harness is already answering requests, and the threshold must not
+// change underneath one.
+func (h *harness) slowServer() http.Handler {
+	h.t.Helper()
+	srv, err := New(context.Background(), Options{
+		Config: h.server.cfg, Store: h.store, Scheduler: h.server.sched,
+		Dispatcher: h.server.dispatcher, Broker: h.server.broker, Logger: h.server.log,
+	})
+	if err != nil {
+		h.t.Fatalf("build server: %v", err)
+	}
+	srv.slowAfter = 0
+	return srv.Handler()
 }
 
 // TestHashesPasswordsKnowsTheSlowRoutes pins the list that decides which hint comes

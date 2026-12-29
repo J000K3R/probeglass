@@ -298,7 +298,7 @@ the right one for the one caller there is.
 
 ## Logging and diagnostics
 
-Every request produces exactly one log line (only at `debug` for a health check that passes, and for a request that failed because the browser called it off): `info` as `msg="http request"` with the
+Every request produces exactly one log line (only at `debug` for a read that worked, which an open dashboard sends all day, and for a request that failed because the browser called it off): `info` as `msg="http request"` with the
 method, path, status and duration — or, when the status is `500` or worse, `error` as
 `msg="http request failed"` with the same fields plus `message` (what the client was
 told) and `error` (what actually went wrong, which the client never sees). The
@@ -309,8 +309,9 @@ is still logged. Two things bypass it deliberately — a panic, which `net/http`
 into its own `ErrorLog`, and a background error that does not spoil the response (a
 reconcile failing after an already-successful `201`), which is logged where it happens.
 A request that took longer than ten seconds logs a separate `warn` on top, because
-"slow" and "failed" are different statements. The event stream is exempt: it is
-meant to stay open.
+"slow" and "failed" are different statements. Where the handler waits for a device or
+a service, the line says that instead of pointing at the database. The event stream and
+the network scan are exempt: they are meant to take long.
 
 `internal/logtext` is the default `text` format: it marks warnings and errors and puts
 advice and a documentation link under them. Which advice belongs to a line is decided in

@@ -13,7 +13,7 @@ var Topics = []string{
 	"scratch-folder", "database",
 	"alert-delivery", "weekly-report", "syslog-port",
 	"backup", "sign-in-locked", "no-account",
-	"slow-request", "request-failed", "internal",
+	"slow-request", "slow-answer", "request-failed", "internal",
 }
 
 // StartFailed is the message of the line that says why the process ended.
@@ -69,6 +69,7 @@ var messages = []rule{
 	{"second factor locked out", "sign-in-locked"},
 	{"no user account yet", "no-account"},
 	{"slow request", "slow-request"},
+	{"slow answer from a device or service", "slow-answer"},
 	{"http request failed", "request-failed"},
 	{"store ", "database"},
 	{"read ", "database"},
