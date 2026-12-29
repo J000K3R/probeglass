@@ -972,6 +972,16 @@ CREATE TABLE IF NOT EXISTS mos_reports (
 			return fmt.Sprintf("rebuilt %d daily rollups from the hourly ones", n), nil
 		},
 	},
+	{
+		version: 24,
+		name:    "manual-results",
+		sql: `
+-- Which probes somebody ran by hand. They do not move a sensor's status, so the
+-- status a restart rebuilds from this table must not count them. Rows from before
+-- this column cannot be told apart and stay 0.
+ALTER TABLE results ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;
+`,
+	},
 }
 
 // rowExecer is the part of *sql.DB and *sql.Tx that the settings sweeps below use.

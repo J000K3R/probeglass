@@ -97,6 +97,8 @@ here and what the release says are the same document.
   in place of a password or token, and the test sent that marker to the device.
 - **Stopping or editing a sensor while its probe runs no longer counts as a failed
   probe.** The cancelled probe could open an outage and send an alert.
+- **A failed "Run now" no longer turns into an outage at the next restart.** The
+  status is rebuilt from the scheduled probes alone, the only ones that ever moved it.
 - **A view chosen right after the tour stays chosen.** The dashboard could fall back
   to the cards a moment later while the switcher still named the chosen view.
 

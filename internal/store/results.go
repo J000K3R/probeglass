@@ -70,10 +70,10 @@ func (s *Store) InsertResult(ctx context.Context, r *model.Result) error {
 // insertResult is the shared implementation behind InsertResult and Tx.
 func insertResult(ctx context.Context, ex execer, r *model.Result) error {
 	res, err := ex.ExecContext(ctx, `
-		INSERT INTO results (sensor_id, ts, ok, latency_ms, status_code, message, excused, metrics)
-		VALUES (?,?,?,?,?,?,?,?)`,
+		INSERT INTO results (sensor_id, ts, ok, latency_ms, status_code, message, excused, metrics, manual)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
 		r.SensorID, fmtTime(r.TS), boolInt(r.Success), r.LatencyMS, r.StatusCode, r.Message,
-		boolInt(r.Excused), encodeMetrics(r.Metrics))
+		boolInt(r.Excused), encodeMetrics(r.Metrics), boolInt(r.Manual))
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func insertResult(ctx context.Context, ex execer, r *model.Result) error {
 	return nil
 }
 
-const resultColumns = `id, sensor_id, ts, ok, latency_ms, status_code, message, excused, metrics`
+const resultColumns = `id, sensor_id, ts, ok, latency_ms, status_code, message, excused, metrics, manual`
 
 // encodeMetrics stores a metrics map as JSON, and no metrics as an empty string.
 func encodeMetrics(m map[string]float64) string {
@@ -115,8 +115,9 @@ func scanResult(sc rowScanner) (model.Result, error) {
 		code    int
 		excused int
 		metrics string
+		manual  int
 	)
-	if err := sc.Scan(&r.ID, &r.SensorID, &ts, &ok, &r.LatencyMS, &code, &r.Message, &excused, &metrics); err != nil {
+	if err := sc.Scan(&r.ID, &r.SensorID, &ts, &ok, &r.LatencyMS, &code, &r.Message, &excused, &metrics, &manual); err != nil {
 		return r, err
 	}
 	r.TS = parseTime(ts)
@@ -124,6 +125,7 @@ func scanResult(sc rowScanner) (model.Result, error) {
 	r.StatusCode = code
 	r.Excused = excused != 0
 	r.Metrics = decodeMetrics(metrics)
+	r.Manual = manual != 0
 	return r, nil
 }
 
@@ -205,13 +207,15 @@ func (s *Store) LastResults(ctx context.Context, perSensor int) (map[int64][]mod
 // TrailingFailures reports how many probes failed in the unbroken run at the
 // end of a sensor's history, when that run started, and when the sensor last
 // succeeded. The scheduler uses it to rebuild its state after a restart, so an
-// outage that began while ProbeGlass was down is neither lost nor invented.
+// outage that began while ProbeGlass was down is neither lost nor invented. Probes
+// run by hand are left out: they did not count when they were made.
 func (s *Store) TrailingFailures(ctx context.Context, sensorID int64, limit int) (count int, firstFailure, lastSuccess time.Time, err error) {
 	if limit <= 0 || limit > 5000 {
 		limit = 200
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT ts, ok FROM results WHERE sensor_id = ? ORDER BY ts DESC LIMIT ?`, sensorID, limit)
+		`SELECT ts, ok FROM results WHERE sensor_id = ? AND manual = 0
+		 ORDER BY ts DESC LIMIT ?`, sensorID, limit)
 	if err != nil {
 		return 0, time.Time{}, time.Time{}, err
 	}
