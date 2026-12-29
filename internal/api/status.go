@@ -61,10 +61,10 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
-	// No script, no image, no font, no frame. The styles are inline because the
-	// page is one file by design; everything else is refused.
+	// No script and no frame. The styles are inline, the two fonts are the
+	// dashboard's own files from this server, and everything else is refused.
 	h.Set("Content-Security-Policy",
-		"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; base-uri 'none'; form-action 'none'")
+		"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; font-src 'self'; base-uri 'none'; form-action 'none'")
 
 	if err := status.Render(w, page, r.Header.Get("Accept-Language")); err != nil && r.Context().Err() == nil {
 		s.log.Error("render the public status page", "error", err)

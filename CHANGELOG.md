@@ -26,6 +26,11 @@ here and what the release says are the same document.
 
 ## [Unreleased]
 
+### Changed
+
+- **The public status page looks like the dashboard.** It uses the same two fonts and
+  the same colours, including the accents, in the light and the dark theme.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
