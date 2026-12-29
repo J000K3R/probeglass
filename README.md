@@ -35,10 +35,10 @@ outage: *what is down, since when, and how often has it happened?*
 **New here?** Watch [What is ProbeGlass?](https://youtu.be/onl3qld-LlU) on YouTube,
 in under two minutes, or click through the [live demo](https://demo.probeglass.dev).
 
-> **0.8.0: mail worth reading, disks and bandwidth watched.** A sensor for NASes
-> running MOS and a speed test over time; alerts and reports as laid-out e-mails you
-> can edit, in English or German; a container log that says what to do; and
-> long-term uptime that counts every probe.
+> **0.9.0: alerts in your words, a map that shows what is wrong.** An editor for the
+> messages of every channel; Telegram without looking for a chat ID; a map whose pins
+> say what is down, and sites placed on it with a click; and Docker sensors that need
+> nothing but the socket.
 
 <a name="what-it-looks-like"></a>
 <p><img src="docs/images/headings/looks.svg" alt="What it looks like" width="100%"></p>
@@ -133,11 +133,11 @@ docker run -d --name probeglass --restart unless-stopped \
   --cap-add SETUID --cap-add SETGID --cap-add NET_RAW \
   --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m \
   --security-opt no-new-privileges:true \
-  ghcr.io/j000k3r/probeglass:0.8.0
+  ghcr.io/j000k3r/probeglass:0.9.0
 ```
 
-Then open <http://localhost:8080> and create the first account. Tags: `0.8.0`
-is exact, `0.8` follows patch releases, `latest` the newest release. More in
+Then open <http://localhost:8080> and create the first account. Tags: `0.9.0`
+is exact, `0.9` follows patch releases, `latest` the newest release. More in
 [Installation](https://docs.probeglass.dev/getting-started/install).
 
 <a name="why-another-monitor"></a>
@@ -173,9 +173,9 @@ vulnerability and what is checked: [SECURITY.md](SECURITY.md).
 <a name="status"></a>
 <p><img src="docs/images/headings/status.svg" alt="Status" width="100%"></p>
 
-Version 0.8.0 — the foundation works and is in daily use; the feature set is
-still growing. What comes next is decided with your votes on the
-[live roadmap](https://probeglass.dev/roadmap.html#vote); what is done is in the
+Version 0.9.0 — the foundation works and is in daily use. Next is 1.0, which adds
+no features and is about being stable. What comes after it is decided with your
+votes on the [live roadmap](https://probeglass.dev/roadmap.html#vote); what is done is in the
 [roadmap](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 > **A hobby project, written with an AI coding agent, without warranty.** There is
