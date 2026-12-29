@@ -33,13 +33,14 @@
 //
 //   * Colour already means status everywhere else in the dashboard, so it means
 //     status here too, and the kind of place — in the house or somewhere else —
-//     is carried by shape: a filled disc against a hollow diamond. Shape also
+//     is carried by shape: a round pin against a diamond. Shape also
 //     survives being printed, being photographed and being seen by somebody who
 //     cannot tell red from green.
 
 import { t } from './i18n.js';
-import { esc } from './charts.js';
-import { worstStatus } from './layouts.js';
+import { esc, fmtLatency, sensorReading } from './charts.js';
+import { iconMarkup } from './icons.js';
+import { RANK, worstStatus } from './layouts.js';
 import { overlayHost } from './tooltip.js';
 import { SVG_NS, createOutline } from './outline.js';
 
@@ -50,6 +51,25 @@ const MAX_ZOOM = 19;
 // straight to 15 because the arithmetic allows it would drop the reader onto one
 // rooftop with no idea which town it is in.
 const START_ZOOM = 11;
+// How deep "zoom to these places" may go. Deeper than START_ZOOM because the reader
+// asked for it, and it is the zoom that decides whether two places can be told apart.
+const SPLIT_ZOOM = 15;
+
+// Two pins closer than this many pixels are drawn as one. It is a little less than the
+// width of a pin: nearer than that and the lower one can neither be seen nor pressed.
+const CLUSTER_PX = 28;
+const CLUSTER_PX_COMPACT = 10;
+
+// The wheel. The first event of a gesture always zooms one step, so a mouse whose
+// notches are small still answers; after that a step costs this much scrolling and this
+// much time, because a trackpad sends dozens of events for one swipe and used to go
+// from a continent to a rooftop on it.
+const WHEEL_STEP = 80;
+const WHEEL_GAP_MS = 80;
+const WHEEL_IDLE_MS = 250;
+
+// A press that moves less than this is a click.
+const CLICK_SLOP = 5;
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
@@ -118,16 +138,28 @@ function tileAddress(template, z, x, y) {
 export function mount(host, opts = {}) {
   if (!host) return () => {};
 
-  const sites = (opts.sites || []).filter((s) => placed(s));
+  let sites = (opts.sites || []).filter((s) => placed(s));
   const sensorsBySite = new Map();
-  for (const sensor of opts.sensors || []) {
-    const key = sensor.site || '';
-    if (!sensorsBySite.has(key)) sensorsBySite.set(key, []);
-    sensorsBySite.get(key).push(sensor);
+  // The header's mini map: 150 pixels, no names, and pins that are dots.
+  const compact = opts.labels === false;
+  // The map in the site editor: a press on it answers with a coordinate.
+  const picking = typeof opts.onPick === 'function';
+
+  function takeSensors(sensors) {
+    sensorsBySite.clear();
+    for (const sensor of sensors || []) {
+      const key = sensor.site || '';
+      if (!sensorsBySite.has(key)) sensorsBySite.set(key, []);
+      sensorsBySite.get(key).push(sensor);
+    }
   }
+  takeSensors(opts.sensors);
 
   const view = { z: START_ZOOM, cx: 0, cy: 0 };
   let dragging = null;
+  let pinch = null;
+  // The pins as they were last drawn: one entry per pin, with the places behind it.
+  let groups = [];
   let settleTimer = null;
   let tilesOK = 0;
   let tilesFailed = 0;
@@ -135,10 +167,10 @@ export function mount(host, opts = {}) {
   // --- the furniture -------------------------------------------------------
 
   const canvas = document.createElement('div');
-  canvas.className = 'map-canvas';
+  canvas.className = `map-canvas${compact ? ' is-compact' : ''}${picking ? ' is-picking' : ''}`;
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'application');
-  canvas.setAttribute('aria-label', t('map.aria'));
+  canvas.setAttribute('aria-label', t(picking ? 'map.pickAria' : 'map.aria'));
 
   const outline = createOutline();
   // The water, the border and name layers are built empty here and filled by modules
@@ -174,7 +206,13 @@ export function mount(host, opts = {}) {
   // The order is the design: coastlines, then the water inside them, then the country
   // borders, then the province borders, then whatever tiles somebody configured, then
   // the names, then the pins. See the second rule at the top of the file.
-  canvas.append(outline.node, waterNode, borderNode, tiles, labelNode, markers);
+  const layers = [outline.node, waterNode, borderNode, tiles, labelNode, markers];
+  canvas.append(...layers);
+
+  /** Move every layer at once. One list, so that none can be left behind. */
+  function shiftLayers(transform) {
+    for (const layer of layers) layer.style.transform = transform;
+  }
 
   // null until the module that fills the layer arrives, and one of them may arrive
   // without the others.
@@ -216,7 +254,7 @@ export function mount(host, opts = {}) {
   controls.innerHTML = `
     <button type="button" data-map="in" title="${esc(t('map.zoomIn'))}" aria-label="${esc(t('map.zoomIn'))}">+</button>
     <button type="button" data-map="out" title="${esc(t('map.zoomOut'))}" aria-label="${esc(t('map.zoomOut'))}">−</button>
-    <button type="button" data-map="fit" title="${esc(t('map.reset'))}" aria-label="${esc(t('map.reset'))}">⌂</button>`;
+    <button type="button" data-map="fit" title="${esc(t(picking ? 'map.center' : 'map.reset'))}" aria-label="${esc(t(picking ? 'map.center' : 'map.reset'))}">⌂</button>`;
 
   const legend = document.createElement('div');
   legend.className = 'map-legend';
@@ -233,6 +271,7 @@ export function mount(host, opts = {}) {
   // With no tile server there is nobody to credit, and an empty bordered box in
   // the corner reads as something that failed to load.
   credit.hidden = credit.innerHTML === '';
+  legend.hidden = picking;
 
   host.append(canvas, controls, legend, note, credit);
 
@@ -240,42 +279,86 @@ export function mount(host, opts = {}) {
   // could not be drawn — is remembered so that unmount can take it away again.
   const outside = [];
   const unplaced = (opts.sites || []).filter((s) => !placed(s));
-  if (unplaced.length) {
-    const line = document.createElement('div');
-    line.className = 'map-unplaced';
-    line.innerHTML = `<strong>${esc(t('map.unplaced', { count: unplaced.length }))}</strong> ` +
-      `${esc(t('map.unplacedHint'))} ${unplaced.map((s) => esc(s.name)).join(', ')}`;
-    host.after(line);
-    outside.push(line);
+  const missing = document.createElement('div');
+  missing.className = 'map-unplaced';
+  if (!picking) {
+    host.after(missing);
+    outside.push(missing);
+  }
+
+  /**
+   * updateMissing says what this map is not showing.
+   *
+   * Two things can be absent: a place without coordinates, and a sensor that is on no
+   * drawn place. The second matters more, because a map whose pins are all green while
+   * a sensor that is not on it is down is a map that says "fine" and is wrong.
+   */
+  function updateMissing() {
+    const drawn = new Set(sites.map((s) => s.name));
+    let count = 0;
+    let down = 0;
+    for (const [name, list] of sensorsBySite) {
+      if (drawn.has(name)) continue;
+      count += list.length;
+      down += list.filter(isFailing).length;
+    }
+    const lines = [];
+    if (unplaced.length) {
+      lines.push(`<strong>${esc(t('map.unplaced', { count: unplaced.length }))}</strong> ` +
+        `${esc(t('map.unplacedHint'))} ${unplaced.map((s) => esc(s.name)).join(', ')}`);
+    }
+    if (count) {
+      const text = t(count === 1 ? 'map.offMapOne' : 'map.offMap', { count });
+      lines.push(esc(text) + (down
+        ? ` <strong class="is-down">${esc(t('map.offMapDown', { count: down }))}</strong>` : ''));
+    }
+    missing.hidden = !lines.length;
+    missing.innerHTML = lines.map((line) => `<div>${line}</div>`).join('');
   }
 
   // --- the view ------------------------------------------------------------
 
-  function fit() {
+  /**
+   * fitTo chooses the deepest zoom at which every one of these places is in view.
+   *
+   * In view means clear of the furniture as well: the legend lies over the bottom of
+   * the map and the buttons over its right edge, and on a phone a pin that was fitted
+   * under the legend could be seen through it and not pressed.
+   */
+  function fitTo(list, deepest) {
     const w = host.clientWidth || 640;
     const h = host.clientHeight || 400;
-    if (!sites.length) {
-      view.z = 2;
-      view.cx = TILE * 2;
-      view.cy = TILE * 2;
-      return;
-    }
-    const top = Math.min(START_ZOOM, MAX_ZOOM);
-    for (let z = top; z >= MIN_ZOOM; z--) {
-      const xs = sites.map((s) => lonToX(s.lon, z));
-      const ys = sites.map((s) => latToY(s.lat, z));
+    const pad = compact || picking
+      ? { x: w * 0.1, top: h * 0.1, bottom: h * 0.1 }
+      : { x: Math.min(60, w * 0.18), top: 34, bottom: Math.min(legend.offsetHeight + 60, h * 0.35) };
+    for (let z = deepest; z >= MIN_ZOOM; z--) {
+      const xs = list.map((s) => lonToX(s.lon, z));
+      const ys = list.map((s) => latToY(s.lat, z));
       const dx = Math.max(...xs) - Math.min(...xs);
       const dy = Math.max(...ys) - Math.min(...ys);
-      if (dx <= w * 0.8 && dy <= h * 0.8) {
-        view.z = z;
-        view.cx = (Math.max(...xs) + Math.min(...xs)) / 2;
-        view.cy = (Math.max(...ys) + Math.min(...ys)) / 2;
-        return;
-      }
+      if (z > MIN_ZOOM && (dx > w - 2 * pad.x || dy > h - pad.top - pad.bottom)) continue;
+      view.z = z;
+      view.cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+      view.cy = (Math.max(...ys) + Math.min(...ys)) / 2 + (pad.bottom - pad.top) / 2;
+      return;
     }
-    view.z = MIN_ZOOM;
-    view.cx = TILE;
-    view.cy = TILE;
+  }
+
+  function fit() {
+    if (sites.length) {
+      fitTo(sites, START_ZOOM);
+      return;
+    }
+    // No pin yet. In the site editor that is a new place, and the likeliest spot for
+    // it is near the ones there already are.
+    const near = (opts.near || []).filter((s) => placed(s));
+    if (near.length) {
+      fitTo(near, 6);
+      return;
+    }
+    view.z = 2;
+    view.cx = TILE * 2;
+    view.cy = TILE * 2;
   }
 
   /** Keep the centre inside the world; centre it when the world is smaller. */
@@ -323,10 +406,15 @@ export function mount(host, opts = {}) {
       }
     }
     tiles.innerHTML = tileHTML;
-    // After the tiles, because a name has to be readable over them, and before the
-    // pins, because a pin is the thing the map is actually about.
-    if (labels) labels.draw(view.z, left, top, w, h);
+    // The pins first, although they lie on top: the names give way to them. A pin is
+    // the thing the map is actually about, and a town's name half under it is neither
+    // a name nor a clean pin.
     drawMarkers();
+    if (labels) {
+      labels.draw(view.z, left, top, w, h,
+        [...markers.querySelectorAll('.site-marker, .site-marker-label'), legend]
+          .map((el) => el.getBoundingClientRect()));
+    }
     updateNote();
   }
 
@@ -352,25 +440,70 @@ export function mount(host, opts = {}) {
     const left = view.cx - w / 2;
     const top = view.cy - h / 2;
 
+    groups = groupPins();
     let markerHTML = '';
-    for (const site of sites) {
-      const px = lonToX(site.lon, view.z) - left;
-      const py = latToY(site.lat, view.z) - top;
-      if (px < -60 || px > w + 60 || py < -60 || py > h + 60) continue;
-      const list = sensorsBySite.get(site.name) || [];
+    groups.forEach((group, index) => {
+      const px = group.x - left;
+      const py = group.y - top;
+      if (px < -60 || px > w + 60 || py < -60 || py > h + 60) return;
+      const list = sensorsOf(group);
       const status = list.length ? worstStatus(list) : 'unknown';
       // A site whose sensors are all inside maintenance windows is marked as such,
       // so that a pin which is red for a reason somebody arranged does not send
       // anybody to look at the map. Every one of them, not any: one sensor excused
       // among nine that are fine is not what the pin is about.
       const allExpected = list.length > 0 && list.every((c) => c.excuse);
-      const kind = site.kind === 'external' ? 'k-external' : 'k-local';
-      markerHTML += `<button type="button" class="site-marker ${kind} st-${esc(status)}${allExpected ? ' in-excused in-maintenance' : ''}"` +
-        ` data-site="${esc(site.name)}" style="left:${px.toFixed(1)}px;top:${py.toFixed(1)}px"` +
-        ` title="${esc(site.name)}">` +
-        `<span class="site-marker-label">${esc(site.name)}</span></button>`;
-    }
+      const many = group.sites.length > 1;
+      const kind = group.sites.every((s) => s.kind === 'external') ? 'k-external' : 'k-local';
+      const name = groupName(group);
+      const failing = list.filter(isFailing).length;
+      const face = many
+        ? `<b>${group.sites.length}</b>`
+        : iconMarkup(siteIcon(group.sites[0]), { size: 15 });
+      markerHTML += `<button type="button" class="site-marker ${kind} st-${esc(status)}${many ? ' is-group' : ''}` +
+        `${allExpected ? ' in-excused in-maintenance' : ''}"` +
+        ` data-pin="${index}" data-site="${esc(group.sites[0].name)}"` +
+        ` style="left:${px.toFixed(1)}px;top:${py.toFixed(1)}px"` +
+        ` aria-label="${esc(`${group.sites.map((s) => s.name).join(', ')}: ${summaryText(list)}`)}">` +
+        `<span class="site-marker-face" aria-hidden="true">${face}</span>` +
+        (failing ? `<span class="site-marker-badge" aria-hidden="true">${failing}</span>` : '') +
+        (picking ? '' : `<span class="site-marker-label" aria-hidden="true">${esc(name)}` +
+          `<small${failing ? ' class="is-down"' : ''}>${esc(summaryText(list))}</small></span>`) +
+        '</button>';
+    });
     markers.innerHTML = markerHTML;
+  }
+
+  /**
+   * groupPins gathers the places that would be drawn on top of each other.
+   *
+   * Two servers in one data centre are one spot on any map, and drawn separately the
+   * upper pin hides the lower one completely — including when the lower one is red.
+   * The distance is measured in pixels at this zoom, so a pair comes apart as soon as
+   * there is room for both, and it does not depend on where the view is, so panning
+   * never regroups anything.
+   */
+  function groupPins() {
+    const reach = compact ? CLUSTER_PX_COMPACT : CLUSTER_PX;
+    const out = [];
+    for (const site of sites) {
+      const x = lonToX(site.lon, view.z);
+      const y = latToY(site.lat, view.z);
+      const near = out.find((g) => Math.hypot(g.x - x, g.y - y) < reach);
+      if (near) {
+        near.sites.push(site);
+        const n = near.sites.length;
+        near.x += (x - near.x) / n;
+        near.y += (y - near.y) / n;
+      } else {
+        out.push({ x, y, sites: [site] });
+      }
+    }
+    return out;
+  }
+
+  function sensorsOf(group) {
+    return group.sites.flatMap((s) => sensorsBySite.get(s.name) || []);
   }
 
   /**
@@ -388,7 +521,7 @@ export function mount(host, opts = {}) {
       const offline = tilesFailed > 0 && tilesOK === 0;
       note.hidden = !offline;
       if (offline) note.textContent = t('map.offline');
-      else if (!sites.length) {
+      else if (!sites.length && !picking) {
         note.hidden = false;
         note.textContent = t('map.empty');
       }
@@ -423,21 +556,51 @@ export function mount(host, opts = {}) {
   function zoomTo(next, px, py) {
     const z = clamp(Math.round(next), MIN_ZOOM, MAX_ZOOM);
     if (z === view.z) return;
+    moveTo(z, px, py, px, py);
+  }
+
+  /** Go to zoom z with the point that is now at (px, py) ending up at (toX, toY). */
+  function moveTo(z, px, py, toX, toY) {
+    const at = pointAt(px, py);
     const w = host.clientWidth || 640;
     const h = host.clientHeight || 400;
-    const lon = xToLon(view.cx - w / 2 + px, view.z);
-    const lat = yToLat(view.cy - h / 2 + py, view.z);
     view.z = z;
-    view.cx = lonToX(lon, z) - px + w / 2;
-    view.cy = latToY(lat, z) - py + h / 2;
+    view.cx = lonToX(at.lon, z) - toX + w / 2;
+    view.cy = latToY(at.lat, z) - toY + h / 2;
     clampCentre();
+    // The list hangs off a pin, and that pin has just gone somewhere else.
+    closePopover();
     draw();
   }
 
+  /** The coordinate under a point of the canvas. */
+  function pointAt(px, py) {
+    const w = host.clientWidth || 640;
+    const h = host.clientHeight || 400;
+    return {
+      lon: xToLon(view.cx - w / 2 + px, view.z),
+      lat: yToLat(view.cy - h / 2 + py, view.z),
+    };
+  }
+
+  const wheel = { sum: 0, last: 0, stepped: 0 };
   function onWheel(event) {
     event.preventDefault();
+    if (!event.deltaY) return;
+    const now = performance.now();
+    // deltaMode 1 counts lines rather than pixels, which is what Firefox sends for a
+    // mouse wheel.
+    const delta = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
+    const fresh = now - wheel.last > WHEEL_IDLE_MS || Math.sign(delta) !== Math.sign(wheel.sum || delta);
+    wheel.last = now;
+    wheel.sum = fresh ? delta : wheel.sum + delta;
+    if (!fresh && (Math.abs(wheel.sum) < WHEEL_STEP || now - wheel.stepped < WHEEL_GAP_MS)) return;
+    const step = delta < 0 ? 1 : -1;
+    // Not zero: the sign is what the next event is compared with.
+    wheel.sum = -step * 0.001;
+    wheel.stepped = now;
     const box = canvas.getBoundingClientRect();
-    zoomTo(view.z + (event.deltaY < 0 ? 1 : -1), event.clientX - box.left, event.clientY - box.top);
+    zoomTo(view.z + step, event.clientX - box.left, event.clientY - box.top);
   }
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
@@ -450,6 +613,8 @@ export function mount(host, opts = {}) {
     else if (button.dataset.map === 'out') zoomTo(view.z - 1, w / 2, h / 2);
     else {
       fit();
+      clampCentre();
+      closePopover();
       draw();
     }
   });
@@ -461,6 +626,7 @@ export function mount(host, opts = {}) {
       view.cx += pan[0];
       view.cy += pan[1];
       clampCentre();
+      closePopover();
       draw();
       event.preventDefault();
       return;
@@ -473,56 +639,119 @@ export function mount(host, opts = {}) {
 
   // --- drag ----------------------------------------------------------------
 
+  // Every finger that is down on the map, by pointer id. One drags, two pinch.
+  const fingers = new Map();
+
+  /** The middle of the two fingers and how far apart they are, in canvas pixels. */
+  function span2() {
+    const [a, b] = [...fingers.values()];
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: (a.x + b.x) / 2 - box.left,
+      y: (a.y + b.y) / 2 - box.top,
+      gap: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    };
+  }
+
   canvas.addEventListener('pointerdown', (event) => {
     // A press that starts on a marker is a press on a button, not a drag: if it
     // were treated as one, the redraw on pointerup would replace the marker
     // before the click could land on it.
     if (event.button !== 0 || event.target.closest('.site-marker')) return;
-    dragging = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
-    canvas.classList.add('is-dragging');
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     canvas.setPointerCapture(event.pointerId);
+    if (fingers.size === 1) {
+      dragging = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+      canvas.classList.add('is-dragging');
+    } else if (fingers.size === 2) {
+      // What the first finger has dragged so far is kept, and the pinch starts there.
+      if (dragging) {
+        view.cx -= dragging.dx;
+        view.cy -= dragging.dy;
+        dragging = null;
+        shiftLayers('');
+        clampCentre();
+        draw();
+      }
+      closePopover();
+      const from = span2();
+      pinch = { from, to: from };
+    }
   });
 
   canvas.addEventListener('pointermove', (event) => {
+    if (!fingers.has(event.pointerId)) return;
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch && fingers.size === 2) {
+      pinch.to = span2();
+      const { from, to } = pinch;
+      const scale = to.gap / from.gap;
+      shiftLayers(`translate(${to.x - from.x * scale}px, ${to.y - from.y * scale}px) scale(${scale})`);
+      return;
+    }
     if (!dragging) return;
     dragging.dx = event.clientX - dragging.x;
     dragging.dy = event.clientY - dragging.y;
     // The whole layer moves as one compositor operation; nothing is recomputed
     // and no tile is fetched until the finger comes off. The coastlines move with
-    // it, on the same three lines of transform: they are a layer of the map like
-    // any other, and a view that jumped back to where it started dragging would be
-    // worse than no map at all. Every layer the map has is in this list — a border
-    // or a name left behind would slide against the country it belongs to.
-    const shift = `translate(${dragging.dx}px, ${dragging.dy}px)`;
-    outline.node.style.transform = shift;
-    waterNode.style.transform = shift;
-    borderNode.style.transform = shift;
-    tiles.style.transform = shift;
-    labelNode.style.transform = shift;
-    markers.style.transform = shift;
+    // it, on the same transform: they are a layer of the map like any other, and a
+    // view that jumped back to where it started dragging would be worse than no map
+    // at all. Every layer the map has takes it — a border or a name left behind
+    // would slide against the country it belongs to.
+    shiftLayers(`translate(${dragging.dx}px, ${dragging.dy}px)`);
   });
 
-  function endDrag(event) {
-    if (!dragging) return;
-    const { dx, dy } = dragging;
-    dragging = null;
+  /**
+   * endPinch settles two fingers onto a whole zoom step.
+   *
+   * The map only has whole zooms, so the scale is rounded to the nearest one — except
+   * that a pinch somebody clearly made always counts for at least one step. One that
+   * rounded to nothing would snap back and feel like a map that refused.
+   */
+  function endPinch() {
+    const { from, to } = pinch;
+    pinch = null;
     canvas.classList.remove('is-dragging');
+    shiftLayers('');
+    const steps = Math.log2(to.gap / from.gap);
+    const whole = Math.abs(steps) > 0.25 ? Math.sign(steps) * Math.max(1, Math.round(Math.abs(steps))) : 0;
+    moveTo(clamp(view.z + whole, MIN_ZOOM, MAX_ZOOM), from.x, from.y, to.x, to.y);
+  }
+
+  function endDrag(event) {
+    if (!fingers.delete(event.pointerId)) return;
     try {
       canvas.releasePointerCapture(event.pointerId);
     } catch {
       /* the pointer was already released */
     }
-    outline.node.style.transform = '';
-    waterNode.style.transform = '';
-    borderNode.style.transform = '';
-    tiles.style.transform = '';
-    labelNode.style.transform = '';
-    markers.style.transform = '';
+    if (pinch) {
+      endPinch();
+      return;
+    }
+    if (!dragging) return;
+    const { dx, dy } = dragging;
+    dragging = null;
+    canvas.classList.remove('is-dragging');
+    shiftLayers('');
+    if (picking && event.type === 'pointerup' && Math.hypot(dx, dy) < CLICK_SLOP) {
+      const box = canvas.getBoundingClientRect();
+      const at = pointAt(event.clientX - box.left, event.clientY - box.top);
+      opts.onPick(clamp(at.lat, -85, 85), clamp(at.lon, -180, 180));
+      return;
+    }
     view.cx -= dx;
     view.cy -= dy;
     clampCentre();
     draw();
   }
+
+  canvas.addEventListener('dblclick', (event) => {
+    // Not in the editor: there each of the two clicks has already moved the pin.
+    if (picking || event.target.closest('.site-marker')) return;
+    const box = canvas.getBoundingClientRect();
+    zoomTo(view.z + 1, event.clientX - box.left, event.clientY - box.top);
+  });
 
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
@@ -533,65 +762,117 @@ export function mount(host, opts = {}) {
 
   function closePopover() {
     if (!popover) return;
-    popover.remove();
+    // Somebody who walked into the list with the keyboard goes back to the pin it hung
+    // off, rather than to the top of the page.
+    const inside = popover.node.contains(document.activeElement);
+    const { key } = popover;
+    popover.node.remove();
     popover = null;
+    if (inside) pinFor(key)?.focus();
+  }
+
+  /** What identifies a pin across redraws: the places behind it. */
+  function groupKey(group) {
+    return group.sites.map((s) => s.name).join('\n');
+  }
+
+  function pinFor(key) {
+    const index = groups.findIndex((g) => groupKey(g) === key);
+    return markers.querySelector(`[data-pin="${index}"]`);
+  }
+
+  /** Whether zooming in would pull the places behind one pin apart. */
+  function canSplit(group) {
+    const xs = group.sites.map((s) => lonToX(s.lon, SPLIT_ZOOM));
+    const ys = group.sites.map((s) => latToY(s.lat, SPLIT_ZOOM));
+    return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > CLUSTER_PX * 2;
   }
 
   /**
-   * openMarker lists what is at one place.
+   * popoverMarkup lists what is behind one pin, worst first.
+   *
+   * A house is easily eighty sensors, and the one that is down is the reason the pin
+   * was pressed; in the order they were made it could be the last of the eighty.
+   */
+  function popoverMarkup(group) {
+    const many = group.sites.length > 1;
+    const sections = group.sites.map((site) => {
+      const list = [...(sensorsBySite.get(site.name) || [])].sort((a, b) =>
+        (RANK[b.status] ?? RANK.unknown) - (RANK[a.status] ?? RANK.unknown) || a.name.localeCompare(b.name));
+      return `
+        <div class="map-pop-head">
+          ${iconMarkup(siteIcon(site), { size: 16 })}
+          <span class="map-pop-name">${esc(site.name)}</span>
+          <span class="map-pop-sum${list.some(isFailing) ? ' is-down' : ''}">${esc(summaryText(list))}</span>
+        </div>
+        ${list.map((sensor) => `
+          <button class="map-pop-item" type="button" data-sensor="${sensor.id}">
+            <span class="legend-dot st-${esc(sensor.status)}" aria-hidden="true"></span>
+            <span class="map-pop-name">${esc(sensor.name)}</span>
+            <span class="map-pop-value">${esc(readingText(sensor))}</span>
+          </button>`).join('')}`;
+    }).join('');
+    return `<div class="map-pop-list">${sections}</div>${many && !compact && canSplit(group)
+      ? `<button class="map-pop-item map-pop-zoom" type="button" data-pop-zoom>${esc(t('map.zoomToGroup'))}</button>` : ''}`;
+  }
+
+  /**
+   * openMarker lists what is at one pin.
    *
    * A marker stands for a site, and a site is usually several sensors, so
    * opening "the" sensor would be picking one at random. The list is the honest
    * answer, and each entry opens that sensor exactly as clicking its card does.
    */
-  function openMarker(site, anchor) {
+  function openMarker(group, anchor, byKeyboard) {
     closePopover();
-    const list = sensorsBySite.get(site.name) || [];
     const pop = document.createElement('div');
     pop.className = 'map-pop';
-    pop.innerHTML = `
-      <div class="map-pop-head">${esc(site.name)}</div>
-      ${list.length ? list.map((sensor) => `
-        <button class="map-pop-item" type="button" data-sensor="${sensor.id}">
-          <span class="legend-dot st-${esc(sensor.status)}" aria-hidden="true"></span>
-          <span class="map-pop-name">${esc(sensor.name)}</span>
-        </button>`).join('')
-        : `<p class="muted small">${esc(t('map.noSensors'))}</p>`}`;
+    pop.setAttribute('role', 'group');
+    pop.setAttribute('aria-label', group.sites.map((s) => s.name).join(', '));
+    pop.innerHTML = popoverMarkup(group);
     overlayHost().append(pop);
 
+    // On whichever side of the pin has more room, and never taller than that room: the
+    // list scrolls inside it.
     const at = anchor.getBoundingClientRect();
-    pop.style.left = '0px';
-    pop.style.top = '0px';
+    const above = at.top - 16;
+    const below = window.innerHeight - at.bottom - 16;
+    const wants = Math.min(pop.offsetHeight, 420);
+    const under = below >= wants || below >= above;
+    pop.style.maxHeight = `${Math.max(140, Math.min(420, under ? below : above))}px`;
     const box = pop.getBoundingClientRect();
-    const left = clamp(at.left + at.width / 2 - box.width / 2, 8, window.innerWidth - box.width - 8);
-    const top = at.bottom + 8 + box.height > window.innerHeight - 8
-      ? Math.max(8, at.top - 8 - box.height)
-      : at.bottom + 8;
-    pop.style.left = `${left}px`;
-    pop.style.top = `${top}px`;
+    pop.style.left = `${clamp(at.left + at.width / 2 - box.width / 2, 8, Math.max(8, window.innerWidth - box.width - 8))}px`;
+    pop.style.top = `${under ? at.bottom + 8 : Math.max(8, at.top - 8 - box.height)}px`;
 
     pop.addEventListener('click', (event) => {
+      if (event.target.closest('[data-pop-zoom]')) {
+        event.stopPropagation();
+        closePopover();
+        fitTo(group.sites, SPLIT_ZOOM);
+        clampCentre();
+        draw();
+        return;
+      }
       const button = event.target.closest('[data-sensor]');
       if (!button) return;
       closePopover();
       opts.onOpenSensor(Number(button.dataset.sensor));
     });
-    popover = pop;
+    popover = { node: pop, key: groupKey(group) };
+    if (byKeyboard) pop.querySelector('button')?.focus();
   }
 
   markers.addEventListener('click', (event) => {
     const button = event.target.closest('.site-marker');
-    if (!button) return;
+    if (!button || picking) return;
     // Otherwise the click also reaches the canvas, and in a dashboard that is
     // where "dismiss whatever is open" lives.
     event.stopPropagation();
-    const site = sites.find((s) => s.name === button.dataset.site);
-    if (!site) return;
-    if (popover && popover.dataset.site === site.name) closePopover();
-    else {
-      openMarker(site, button);
-      popover.dataset.site = site.name;
-    }
+    const group = groups[Number(button.dataset.pin)];
+    if (!group) return;
+    if (popover && popover.key === groupKey(group)) closePopover();
+    // A click that came from Enter or Space carries no press count.
+    else openMarker(group, button, event.detail === 0);
   });
 
   function onDocumentClick(event) {
@@ -600,10 +881,17 @@ export function mount(host, opts = {}) {
   function onKey(event) {
     if (event.key === 'Escape') closePopover();
   }
+  // The list is fixed to the window and the pin is not, so a page that scrolls would
+  // leave it hanging over something else. Its own scrolling is not that.
+  function onScroll(event) {
+    if (popover && !popover.node.contains(event.target)) closePopover();
+  }
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('scroll', onScroll, true);
 
   function onResize() {
+    closePopover();
     clampCentre();
     draw();
   }
@@ -614,6 +902,7 @@ export function mount(host, opts = {}) {
   fit();
   clampCentre();
   draw();
+  updateMissing();
 
   /**
    * refresh recolours the pins from a fresh sensor list.
@@ -625,13 +914,40 @@ export function mount(host, opts = {}) {
    * redrawn.
    */
   function refresh(sensors) {
-    sensorsBySite.clear();
-    for (const sensor of sensors || []) {
-      const key = sensor.site || '';
-      if (!sensorsBySite.has(key)) sensorsBySite.set(key, []);
-      sensorsBySite.get(key).push(sensor);
-    }
+    takeSensors(sensors);
+    // The pins are replaced, so a focused one would drop the keyboard to the page.
+    const focused = document.activeElement?.closest?.('.site-marker');
+    const focusKey = focused && markers.contains(focused) ? groupKey(groups[Number(focused.dataset.pin)]) : null;
     drawMarkers();
+    if (focusKey !== null) pinFor(focusKey)?.focus();
+    updateMissing();
+    if (!popover) return;
+    // The open list follows as well, and stays where the reader had scrolled it.
+    const group = groups.find((g) => groupKey(g) === popover.key);
+    if (!group) return;
+    const { node } = popover;
+    const at = node.querySelector('.map-pop-list').scrollTop;
+    const on = node.contains(document.activeElement) ? document.activeElement.dataset.sensor : null;
+    node.innerHTML = popoverMarkup(group);
+    node.querySelector('.map-pop-list').scrollTop = at;
+    if (on) node.querySelector(`[data-sensor="${on}"]`)?.focus({ preventScroll: true });
+  }
+
+  /**
+   * place puts one pin on the map, or takes it away — the site editor's half of the
+   * conversation that onPick is the other half of. `show` brings it into view, which
+   * is right after a search and wrong after a click: there it is already under the
+   * pointer.
+   */
+  function place(site, { show = false } = {}) {
+    sites = placed(site || {}) ? [site] : [];
+    if (show && sites.length) {
+      view.z = Math.max(view.z, START_ZOOM);
+      view.cx = lonToX(site.lon, view.z);
+      view.cy = latToY(site.lat, view.z);
+      clampCentre();
+    }
+    draw();
   }
 
   /** Stop the map: drop the listeners, the popover and anything it added outside. */
@@ -642,11 +958,47 @@ export function mount(host, opts = {}) {
     window.removeEventListener('resize', onResize);
     document.removeEventListener('click', onDocumentClick);
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('scroll', onScroll, true);
     for (const node of outside) node.remove();
     host.innerHTML = '';
   }
 
-  return { unmount, refresh };
+  return { unmount, refresh, place };
+}
+
+/** Down for no reason anybody knows of: maintenance and a dead parent do not count. */
+function isFailing(sensor) {
+  return sensor.status === 'down' && !sensor.excuse;
+}
+
+/** The symbol inside a pin: the site's own, or the one its kind stands for. */
+function siteIcon(site) {
+  return site.icon || (site.kind === 'external' ? 'builtin:cloud' : 'builtin:router');
+}
+
+/** The words under a pin that stands for several places: two names, then a number. */
+function groupName(group) {
+  const names = group.sites.map((s) => s.name);
+  return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+}
+
+/** One line for a set of sensors: what is wrong, or how many there are. */
+function summaryText(list) {
+  if (!list.length) return t('map.noSensors');
+  const failing = list.filter(isFailing).length;
+  if (failing) return t('map.sumDown', { count: list.length, down: failing });
+  const warn = list.filter((s) => s.status === 'warn' && !s.excuse).length;
+  if (warn) return t('map.sumWarn', { count: list.length, warn });
+  return t(list.length === 1 ? 'map.sumOne' : 'map.sum', { count: list.length });
+}
+
+/** What a row in the list says on its right: the reason, or the last measurement. */
+function readingText(sensor) {
+  if (sensor.excuse === 'maintenance') return t('map.maintenance');
+  if (sensor.status === 'up' || sensor.status === 'warn') {
+    return sensorReading(sensor) || fmtLatency(sensor.latency_ms);
+  }
+  return t({ down: 'status.down', paused: 'status.paused' }[sensor.status] || 'status.unknown');
 }
 
 /** A site is drawable when it has both coordinates — half a pair is never stored. */

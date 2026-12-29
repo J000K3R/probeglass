@@ -147,8 +147,11 @@ export function fill(node, project) {
     .map((l) => ({ ...l, kind: 'district', stem: l.name.replace(/\(Stadt\)$/, '') }));
 
   return {
-    /** draw places the names for one view. Called from the map's own draw(). */
-    draw(z, left, top, width, height) {
+    /**
+     * draw places the names for one view. Called from the map's own draw(), with the
+     * boxes that are spoken for already: the pins and what is written under them.
+     */
+    draw(z, left, top, width, height, taken = []) {
       if (z < MIN_LABEL_ZOOM) {
         node.textContent = '';
         return;
@@ -208,6 +211,7 @@ export function fill(node, project) {
         // far enough for two "Salzburg"s to sit on the page at once without touching.
         // See samePlace for why that is measured and not guessed.
         if (keptPlaces.some((other) => samePlace(other, placed[i])) ||
+            taken.some((other) => clashes(boxes[i], other)) ||
             kept.some((other) => clashes(boxes[i], other))) {
           built[i].remove();
           continue;
@@ -217,6 +221,34 @@ export function fill(node, project) {
       }
     },
   };
+}
+
+/**
+ * places lists every city and town the map can name, for the search in the site editor.
+ *
+ * `zoom` is the zoom the name first appears at, which stands in for size: the smaller it
+ * is, the bigger the place. A town that is in both files comes back once.
+ */
+export function places() {
+  const seen = new Map();
+  const out = [];
+  for (const [points, names] of [[WORLD_CITY_POINTS, WORLD_CITY_NAMES], [WORLD_TOWN_POINTS, WORLD_TOWN_NAMES]]) {
+    for (const { name, lat, lon, zoom } of read(points, names)) {
+      const label = { name, lat, lon, zoom, kind: 'city' };
+      const twins = seen.get(name) || [];
+      const twin = twins.find((other) => samePlace(other, label));
+      if (twin) {
+        // The second file has the better point: the first puts its anchor where the name
+        // reads well on a small map, which can be a valley away from the town.
+        twin.lat = lat;
+        twin.lon = lon;
+        continue;
+      }
+      seen.set(name, [...twins, label]);
+      out.push(label);
+    }
+  }
+  return out;
 }
 
 // SAME_PLACE is how far apart two labels with the same name can be and still be the same

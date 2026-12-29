@@ -15,6 +15,7 @@ import { start as startTour, TOUR_VERSION } from './tour.js';
 import * as usersUI from './users.js';
 import * as layouts from './layouts.js';
 import * as mapUI from './map.js';
+import * as placeUI from './placepick.js';
 import * as userUI from './user.js';
 import * as searchUI from './search.js';
 import * as widgetsUI from './widgets.js';
@@ -8919,8 +8920,8 @@ function openSiteDialog(existing, { onSaved, onClosed, hint } = {}) {
     id: existing ? existing.name : '',
     body: `
       ${hint ? `<p class="muted small sheet-note">${esc(hint)}</p>` : ''}
-      <label class="field adv-hide"><span>${esc(t('sites.name'))}</span>
-        <input name="site_name" value="${esc(site.name)}" maxlength="64" required></label>
+      <label class="field"><span>${esc(t('sites.name'))}</span>
+        <input type="text" name="site_name" value="${esc(site.name)}" maxlength="64" required></label>
       <p class="muted small adv-hide">${esc(t('sites.nameHint'))}</p>
       ${choiceGroup('kind', site.kind, [
         { value: 'local', label: t('sites.kind.local') },
@@ -8928,6 +8929,7 @@ function openSiteDialog(existing, { onSaved, onClosed, hint } = {}) {
       ], esc(t('sites.kind')))}
       <div class="field adv-hide"><span>${withHelp(t('icons.label'), 'help.sites.icon')}</span>
         ${iconUI.iconFieldMarkup(site.icon || '')}</div>
+      ${placeUI.markup()}
       <div class="grid-2">
         <label class="field"><span>${esc(t('sites.latitude'))}</span>
           <input name="lat" type="number" step="any" min="-90" max="90" value="${esc(coord(site.lat))}"></label>
@@ -8939,8 +8941,18 @@ function openSiteDialog(existing, { onSaved, onClosed, hint } = {}) {
   // The dialog element outlives every opening, so this listener is added per
   // opening and taken off again by the first close: a listener left behind would
   // run once for every window that has been closed before.
+  // After open(), because the map measures its host and a closed dialog has no size.
+  // The other places say where a new one is likely to be.
+  const map = (state.settings && state.settings.map) || {};
+  const stopPicker = placeUI.mount(form, {
+    tileURL: map.tile_url || '',
+    attribution: map.attribution || '',
+    borders: map.borders !== 'off',
+    near: state.sites || [],
+  });
   const settled = () => {
     dialog.removeEventListener('close', settled);
+    stopPicker();
     const name = form.dataset.saved;
     if (name) onSaved?.(name);
     else onClosed?.();
