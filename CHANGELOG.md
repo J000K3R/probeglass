@@ -137,6 +137,16 @@ here and what the release says are the same document.
   status is rebuilt from the scheduled probes alone, the only ones that ever moved it.
 - **A view chosen right after the tour stays chosen.** The dashboard could fall back
   to the cards a moment later while the switcher still named the chosen view.
+- **The settings overview fits a phone.** It was wider than the screen, which cut
+  off the theme switch and the tiles on the right.
+- **The glow behind the dashboard changes with the headline.** After an outage or a
+  recovery it kept the old colour until the next refresh.
+- **The log no longer warns about an open dashboard.** The live connection was
+  reported as a slow request, with a hint at a locked database.
+- **A request the browser calls off is not an error.** Closing or reloading a page
+  logged a 500 with `context canceled`; it is now a line at debug level.
+- **The window of a UPS that does not answer opens at once.** It stood on "Loading…"
+  for ten seconds. History and the last values are drawn first, the live ones follow.
 
 ## [0.7.0] - 2026-12-11
 

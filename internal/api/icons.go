@@ -90,7 +90,7 @@ func (s *Server) handleIconBytes(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	if _, err := w.Write(data); err != nil {
+	if _, err := w.Write(data); err != nil && r.Context().Err() == nil {
 		s.log.Error("writing an icon", "id", id, "error", err)
 	}
 }
@@ -294,7 +294,7 @@ func (s *Server) handleIconPreview(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Length", strconv.Itoa(len(fitted)))
 	h.Set("ETag", `"preview-`+name+`"`)
 	h.Set("Cache-Control", "private, max-age=86400")
-	if _, err := w.Write(fitted); err != nil {
+	if _, err := w.Write(fitted); err != nil && r.Context().Err() == nil {
 		s.log.Error("writing an icon preview", "name", name, "error", err)
 	}
 }

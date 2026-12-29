@@ -1923,6 +1923,7 @@ const en = {
   'ups.lastTransfer': 'Last switch to battery',
   'ups.agentName': 'Name',
   'ups.driver': 'Driver',
+  'ups.reading': 'Reading the UPS… Until it answers, the values below are from the last probe.',
   'ups.liveError': 'The UPS could not be read just now ({error}). The values below are from the last probe.',
   'ups.noHistory': 'No history yet: the charts fill in with the next probes.',
   'ups.chartLevels': 'Battery and load',

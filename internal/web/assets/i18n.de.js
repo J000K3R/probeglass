@@ -1922,6 +1922,7 @@ export const de = {
   'ups.lastTransfer': 'Letzter Wechsel auf Batterie',
   'ups.agentName': 'Name',
   'ups.driver': 'Treiber',
+  'ups.reading': 'Die USV wird abgefragt … Bis sie antwortet, stammen die Werte unten von der letzten Messung.',
   'ups.liveError': 'Die USV ließ sich gerade nicht abfragen ({error}). Die Werte unten stammen von der letzten Messung.',
   'ups.noHistory': 'Noch kein Verlauf: Die Kurven füllen sich mit den nächsten Messungen.',
   'ups.chartLevels': 'Akku und Last',
