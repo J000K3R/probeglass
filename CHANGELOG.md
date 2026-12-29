@@ -72,6 +72,11 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **A backup keeps what maintenance excused.** The history in a backup did not say
+  which probes fell into a maintenance window or happened while a parent sensor was
+  down, so after a restore they counted as ordinary probes and uptime read lower
+  than it was. Backups written by earlier versions still restore, without that
+  information.
 - **Long-term uptime counts every probe again.** Clearing out old readings
   rewrote a day's summary from what was still left of it, hour by hour, until only
   the end of its last hour counted, so every period longer than 90 days was
