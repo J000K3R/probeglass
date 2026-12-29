@@ -61,7 +61,7 @@ func (t *telegramNotifier) Send(ctx context.Context, msg Message) error {
 	}
 
 	// The token is part of the URL, so the request must never be logged.
-	endpoint := "https://api.telegram.org/bot" + t.token + "/sendMessage"
+	endpoint := telegramAPI + "/bot" + t.token + "/sendMessage"
 	body, err := t.client.doJSON(ctx, http.MethodPost, endpoint, nil, payload)
 	if err != nil {
 		return err

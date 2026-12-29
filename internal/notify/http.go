@@ -15,11 +15,13 @@ import (
 
 // httpDoer is the small HTTP client every webhook-style notifier shares.
 type httpDoer struct {
-	client *http.Client
+	client  *http.Client
+	maxBody int64 // how much of an answer is read
 }
 
 func newHTTPDoer(timeout time.Duration) *httpDoer {
 	return &httpDoer{
+		maxBody: 8192,
 		client: &http.Client{
 			Timeout: timeout,
 			Transport: &http.Transport{
@@ -67,7 +69,7 @@ func (d *httpDoer) do(ctx context.Context, method, rawURL string, headers map[st
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, d.maxBody))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return respBody, statusError(resp.StatusCode, string(respBody))
 	}

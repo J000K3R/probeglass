@@ -2544,6 +2544,27 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
   .mail-open { flex-wrap: wrap; }
 }
 
+/* Finding a Telegram chat: the bot to open, then the chats that spoke to it. */
+.tg-connect { display: grid; gap: var(--sp-3); margin: var(--pad) 0; padding: var(--pad-sm) var(--pad); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.tg-connect.is-done { border-color: var(--ok); }
+.tg-connect p { margin: 0; }
+.tg-connect .form-error:empty, .tg-found:empty, .tg-chats:empty { display: none; }
+.tg-start, .tg-chats li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.tg-start > div, .tg-chats li > div { min-width: 0; overflow-wrap: anywhere; }
+.tg-start .btn, .tg-chats .btn { flex: none; }
+.tg-found { display: grid; gap: var(--sp-3); }
+.tg-open { display: flex; align-items: center; gap: var(--pad); }
+.tg-open .qr { flex: none; width: 148px; height: 148px; padding: 0; image-rendering: auto; }
+.tg-links { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.tg-chats { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.tg-chats li { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.tg-chats li.is-matched { border-color: var(--ok); }
+.tg-now { color: var(--ok); }
+@media (max-width: 520px) {
+  .tg-start, .tg-open, .tg-chats li { flex-direction: column; align-items: stretch; }
+  .tg-open .qr { align-self: center; }
+}
+
 /* The words of a channel's messages: one message at a time, its variables below. */
 .message-text h4 { margin: var(--pad) 0 0; font-size: var(--text-3); font-weight: 500; }
 .message-text textarea { width: 100%; }

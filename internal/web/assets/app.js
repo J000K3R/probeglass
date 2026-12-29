@@ -21,6 +21,7 @@ import * as widgetsUI from './widgets.js';
 import * as iconUI from './icons.js';
 import * as settingsView from './settingsview.js';
 import * as securityUI from './security.js';
+import { bindTelegram, telegramPanel } from './telegram.js';
 
 const esc = C.esc;
 
@@ -7111,7 +7112,8 @@ function channelField(spec, def, config) {
  */
 function channelFields(def, config = {}) {
   const isTemplate = (spec) => spec.key === 'title_template' || spec.key === 'body_template';
-  const plain = def.fields.filter((s) => !isTemplate(s)).map((s) => channelField(s, def, config)).join('');
+  const plain = def.fields.filter((s) => !isTemplate(s)).map((s) => channelField(s, def, config)
+    + (def.type === 'telegram' && s.key === 'bot_token' ? telegramPanel() : '')).join('');
   return plain + languageField(def, config)
     + (def.type === 'email' ? mailDesign(config) : messageTexts(config)) + channelSetup(def);
 }
@@ -7163,6 +7165,9 @@ $('#mail-form').addEventListener('submit', (event) => {
 $('#modal').addEventListener('click', (event) => {
   if (event.target.closest('#mail-open')) openMailEditor();
 });
+
+// A confirmed Telegram chat proves itself with a test message right away.
+bindTelegram($('#modal'), { api, chosen: () => $('#modal-test').click() });
 
 /** loadMessageTexts reads the built-in messages and the variables they may use. */
 async function loadMessageTexts() {
@@ -7307,11 +7312,14 @@ $('#modal').addEventListener('click', (event) => {
  * together, and a recipe that talks about a box the form no longer has is worse
  * than none. It is drawn in full, not behind a fold — the reader who needs it is
  * exactly the reader who does not know it is worth opening — and it is rebuilt
- * with the fields whenever the type changes, so the two can never disagree.
+ * with the fields whenever the type changes, so the two can never disagree. A type
+ * whose recipe has been translated has it in the catalogue as well, one step a line.
  */
 function channelSetup(def) {
   if (!def.setup || !def.setup.length) return '';
-  const steps = def.setup.map((step) => `<li>${esc(step)}</li>`).join('');
+  const key = `channels.setup.${def.type}`;
+  const translated = t(key);
+  const steps = (translated === key ? def.setup : translated.split('\n')).map((step) => `<li>${esc(step)}</li>`).join('');
   return `<div class="channel-setup">
       <h4>${esc(t('channels.setup', { type: def.label }))}</h4>
       <ol>${steps}</ol>
