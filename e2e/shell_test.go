@@ -279,9 +279,14 @@ func TestAccountMenuSpeaksForTheSignedInAccount(t *testing.T) {
 	if !slices.Contains(menu.Switches, "theme") || !slices.Contains(menu.Switches, "density") {
 		t.Errorf("the menu offers the quick switches %v, want theme and density among them", menu.Switches)
 	}
-	if !equal(menu.Items, []string{"settings", "signout"}) {
-		t.Errorf("the menu's items are %v, want [settings signout]", menu.Items)
+	// Settings has a tab of its own in the same bar and is not offered twice.
+	if !equal(menu.Items, []string{"signout"}) {
+		t.Errorf("the menu's items are %v, want [signout]", menu.Items)
 	}
+	// Sign out is the only button in here, so a menu that focuses its first button
+	// would sign somebody out on a second press of Enter.
+	eventually(t, ctx, `document.activeElement?.matches('.user-menu [data-setting="theme"]')`,
+		"the open account menu does not have its first switch focused", dir, "menu-focus", 5*time.Second)
 
 	// --- it can be dismissed the two ways a popover is ----------------------
 
