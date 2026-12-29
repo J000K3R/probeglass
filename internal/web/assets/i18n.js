@@ -1523,7 +1523,6 @@ const en = {
   // ------------------------------------------------------------ the account menu
   'user.menuAria': 'Account menu for {name}',
   'user.unknown': 'Not signed in',
-  'user.settings': 'Settings',
 
   // ------------------------------------------------------------------ the sites
   'sites.title': 'Sites',

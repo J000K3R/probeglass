@@ -7,6 +7,9 @@
 // density, language — come along so that changing the theme does not mean a trip
 // to a settings page.
 //
+// There is no way to Settings in here on purpose: it has its own tab in the same
+// bar, on screen at every width, and two entries for one page read as two pages.
+//
 // A leaf module, like users.js: it imports the catalogue, the escape helper and
 // the overlay rule, and never app.js. Everything it needs from the dashboard
 // arrives as an option, which is what keeps it testable on its own and keeps the
@@ -147,7 +150,9 @@ function open() {
 
   current.menu = menu;
   current.host.setAttribute('aria-expanded', 'true');
-  menu.querySelector('button')?.focus();
+  // The first switch, not the first button: the only button is Sign out, and a
+  // menu that opens with that focused signs somebody out on a second Enter.
+  menu.querySelector('select')?.focus();
 }
 
 /** Put the menu under the chip, right-aligned, and on screen whatever the width. */
@@ -183,9 +188,6 @@ function menuMarkup() {
     ${field('density', ui.density, ['comfortable', 'compact'])}
     ${available.length > 1 ? field('language', ui.language, available, nameOf) : ''}
     <div class="user-menu-sep"></div>
-    <button class="user-menu-item" type="button" data-menu="settings" role="menuitem">
-      ${esc(t('user.settings'))}
-    </button>
     <button class="user-menu-item is-danger" type="button" data-menu="signout" role="menuitem">
       ${esc(t('nav.signOut'))}
     </button>`;
@@ -221,10 +223,9 @@ function onMenuChange(event) {
 function onMenuClick(event) {
   const button = event.target.closest('[data-menu]');
   if (!button) return;
-  // Close first: both of these leave the chip, and a menu left hanging over the
-  // page it just navigated away from is a stray element nobody can dismiss.
+  // Close first: signing out leaves the page the menu hangs over, and a menu left
+  // behind on it is a stray element nobody can dismiss.
   const what = button.dataset.menu;
   close();
-  if (what === 'settings') current.opts.onSettings();
-  else if (what === 'signout') void current.opts.onSignOut();
+  if (what === 'signout') void current.opts.onSignOut();
 }

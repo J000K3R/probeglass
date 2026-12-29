@@ -1521,7 +1521,6 @@ export const de = {
   // ------------------------------------------------------------ das Kontomenü
   'user.menuAria': 'Kontomenü für {name}',
   'user.unknown': 'Nicht angemeldet',
-  'user.settings': 'Einstellungen',
 
   // ------------------------------------------------------------ die Standorte
   'sites.title': 'Standorte',
