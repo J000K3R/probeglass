@@ -16,12 +16,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,6 +36,8 @@ import (
 	"github.com/j000k3r/probeglass/internal/backups"
 	"github.com/j000k3r/probeglass/internal/config"
 	"github.com/j000k3r/probeglass/internal/event"
+	"github.com/j000k3r/probeglass/internal/lang"
+	"github.com/j000k3r/probeglass/internal/logtext"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/notify"
 	"github.com/j000k3r/probeglass/internal/privdrop"
@@ -47,9 +51,9 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		// doctor prints its own report, so the sentinel it returns on a failure
-		// is not a message to repeat. Everything else is.
-		if !errors.Is(err, errFindings) {
+		// doctor prints its own report and serve may have logged its own end, so
+		// the sentinels they return are not messages to repeat. Everything else is.
+		if !errors.Is(err, errFindings) && !errors.Is(err, errLogged) {
 			fmt.Fprintf(os.Stderr, "probeglass: %v\n", err)
 		}
 		os.Exit(1)
@@ -60,6 +64,9 @@ func main() {
 // because the report has already been written to standard output, and printing
 // "doctor found failures" underneath it would only repeat the summary line.
 var errFindings = errors.New("doctor found failures")
+
+// errLogged is returned when the reason the daemon ended is already in the log.
+var errLogged = errors.New("the reason is in the log")
 
 func run(args []string) error {
 	if len(args) > 0 {
@@ -105,7 +112,7 @@ Flags for serve:
   -listen ADDR     address to serve the dashboard on (default :8080)
   -data DIR        directory for the database (default /data)
   -log-level LVL   debug, info, warn or error (default info)
-  -log-format FMT  text or json (default text)
+  -log-format FMT  text, logfmt or json (default text)
 
 Every flag has a PROBEGLASS_* environment variable equivalent; the environment
 wins over the file. See docs/CONFIGURATION.md.
@@ -128,7 +135,7 @@ func serve(args []string) error {
 	listen := fs.String("listen", "", "address to listen on, for example :8080")
 	dataDir := fs.String("data", "", "directory holding the database")
 	logLevel := fs.String("log-level", "", "debug, info, warn or error")
-	logFormat := fs.String("log-format", "", "text or json")
+	logFormat := fs.String("log-format", "", "text, logfmt or json")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -140,11 +147,52 @@ func serve(args []string) error {
 		LogFormat: *logFormat,
 	})
 	if err != nil {
-		return err
+		// There is no configuration to take the format from, only what was asked for
+		// outside the file.
+		format := *logFormat
+		if format == "" {
+			format = os.Getenv("PROBEGLASS_LOG_FORMAT")
+		}
+		early := config.Default()
+		if format == "logfmt" || format == "json" {
+			early.LogFormat = format
+		}
+		if code := os.Getenv("PROBEGLASS_LOG_LANGUAGE"); code != "" {
+			early.LogLanguage = strings.ToLower(code)
+		}
+		return logEnd(err, early, lang.Default)
 	}
 
-	logger := newLogger(cfg)
+	logger, text := newLogger(cfg, os.Stdout)
 	slog.SetDefault(logger)
+
+	if err := runDaemon(cfg, logger, text); err != nil {
+		code := lang.Default
+		if text != nil {
+			code = text.Language()
+		}
+		return logEnd(err, cfg, code)
+	}
+	return nil
+}
+
+// logEnd writes the error the daemon ended with the way the rest of the log looks,
+// to standard error. In the formats for programs it stays the plain line main prints.
+func logEnd(err error, cfg *config.Config, language string) error {
+	_, text := newLogger(cfg, os.Stderr)
+	if text == nil {
+		return err
+	}
+	if cfg.LogLanguage == "auto" {
+		text.SetLanguage(language)
+	}
+	slog.New(text).Error(logtext.StartFailed, "error", err)
+	return errLogged
+}
+
+// runDaemon is everything between a valid configuration and the end of the process.
+// text is nil unless the log is in the format for people.
+func runDaemon(cfg *config.Config, logger *slog.Logger, text *logtext.Handler) error {
 
 	// Before the store is opened, and before anything else has been written
 	// anywhere: the data directory is handed to the user this process is about to
@@ -187,6 +235,17 @@ func serve(args []string) error {
 
 	dispatcher := notify.NewDispatcher(st, logger, cfg.BaseURL)
 	sched := scheduler.New(st, dispatcher, broker, logger)
+	followLanguage := func(ctx context.Context) {
+		if text == nil || cfg.LogLanguage != "auto" {
+			return
+		}
+		// DashboardLanguage answers English when it cannot read the accounts, and a
+		// database in trouble is no reason to change the language.
+		if _, err := st.ListUsers(ctx); err == nil {
+			text.SetLanguage(dispatcher.DashboardLanguage(ctx))
+		}
+	}
+	followLanguage(context.Background())
 
 	// The backup history lives beside the database, in the directory the container
 	// already keeps.
@@ -237,6 +296,8 @@ func serve(args []string) error {
 		// No WriteTimeout: the dashboard keeps a Server-Sent Events stream open,
 		// and a write deadline would cut it off.
 		IdleTimeout: 120 * time.Second,
+		// Otherwise a panic in a handler would be logged at info.
+		ErrorLog:    log.New(serverErrors{logger}, "", 0),
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
@@ -262,6 +323,24 @@ func serve(args []string) error {
 		}
 	}()
 	logger.Info("dashboard listening", "url", "http://"+config.DisplayAddr(ln.Addr().String()))
+	if text != nil {
+		if err := text.Started(); err != nil {
+			return fmt.Errorf("write the log: %w", err)
+		}
+		// The language is a setting of an account and can change at any time.
+		go func() {
+			tick := time.NewTicker(time.Minute)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick.C:
+					followLanguage(ctx)
+				}
+			}
+		}()
+	}
 
 	select {
 	case err := <-errCh:
@@ -279,7 +358,23 @@ func serve(args []string) error {
 	return nil
 }
 
-func newLogger(cfg *config.Config) *slog.Logger {
+// serverErrors passes on what net/http has to say. A panic in a handler is a defect;
+// the rest is a client that broke off or spoke nonsense.
+type serverErrors struct{ log *slog.Logger }
+
+func (s serverErrors) Write(p []byte) (int, error) {
+	msg := strings.TrimSpace(string(p))
+	if strings.Contains(msg, "panic") {
+		s.log.Error("web server", "error", msg)
+	} else {
+		s.log.Warn("web server", "error", msg)
+	}
+	return len(p), nil
+}
+
+// newLogger builds the logger for the configured format. The handler is returned as
+// well when it is the one for people, and is nil otherwise.
+func newLogger(cfg *config.Config, out *os.File) (*slog.Logger, *logtext.Handler) {
 	var level slog.Level
 	switch cfg.LogLevel {
 	case "debug":
@@ -292,10 +387,37 @@ func newLogger(cfg *config.Config) *slog.Logger {
 		level = slog.LevelInfo
 	}
 	opts := &slog.HandlerOptions{Level: level}
-	if cfg.LogFormat == "json" {
-		return slog.New(slog.NewJSONHandler(os.Stdout, opts))
+	switch cfg.LogFormat {
+	case "json":
+		return slog.New(slog.NewJSONHandler(out, opts)), nil
+	case "logfmt":
+		return slog.New(slog.NewTextHandler(out, opts)), nil
 	}
-	return slog.New(slog.NewTextHandler(os.Stdout, opts))
+	text := logtext.New(out, logtext.Options{
+		Level:    level,
+		Colour:   useColour(cfg.LogColour, out),
+		Hints:    cfg.LogHints,
+		Language: cfg.LogLanguage,
+		DocsURL:  model.DocsURL("operations/log-messages"),
+	})
+	return slog.New(text), text
+}
+
+// useColour decides about colours. A container's log is a pipe unless it was started
+// with a terminal, and a viewer that does not know the codes would print them, so
+// "auto" is careful; the marks on warnings and errors need no colours.
+func useColour(setting string, out *os.File) bool {
+	switch setting {
+	case "always":
+		return true
+	case "never":
+		return false
+	}
+	if os.Getenv("NO_COLOR") != "" { //nolint:misspell // the name of a convention, no-color.org
+		return false
+	}
+	info, err := out.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // ---------------------------------------------------------------------------

@@ -25,6 +25,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/j000k3r/probeglass/internal/lang"
 	"github.com/j000k3r/probeglass/internal/model"
 )
 
@@ -240,13 +241,17 @@ type Retention struct {
 
 // Config is the fully resolved runtime configuration.
 type Config struct {
-	Listen     string `yaml:"listen"`
-	DataDir    string `yaml:"data_dir"`
-	DBPath     string `yaml:"db_path"`
-	BaseURL    string `yaml:"base_url"`
-	LogLevel   string `yaml:"log_level"`
-	LogFormat  string `yaml:"log_format"`
-	TrustProxy bool   `yaml:"trust_proxy"`
+	Listen    string `yaml:"listen"`
+	DataDir   string `yaml:"data_dir"`
+	DBPath    string `yaml:"db_path"`
+	BaseURL   string `yaml:"base_url"`
+	LogLevel  string `yaml:"log_level"`
+	LogFormat string `yaml:"log_format"`
+	// How the text format looks. The other two formats ignore all three.
+	LogColour   string `yaml:"log_colour"`
+	LogLanguage string `yaml:"log_language"`
+	LogHints    bool   `yaml:"log_hints"`
+	TrustProxy  bool   `yaml:"trust_proxy"`
 	// SyslogListen is where syslog messages are received, UDP and TCP on the
 	// same address ("" = off). An unprivileged port such as :5514, mapped from
 	// 514 by the container, is the usual choice.
@@ -268,10 +273,13 @@ type Config struct {
 // Default returns the built-in defaults.
 func Default() *Config {
 	return &Config{
-		Listen:    ":8080",
-		DataDir:   "./data",
-		LogLevel:  "info",
-		LogFormat: "text",
+		Listen:      ":8080",
+		DataDir:     "./data",
+		LogLevel:    "info",
+		LogFormat:   "text",
+		LogColour:   "auto",
+		LogLanguage: "auto",
+		LogHints:    true,
 		Retention: Retention{
 			Raw:    Duration(7 * 24 * time.Hour),
 			Hourly: Duration(90 * 24 * time.Hour),
@@ -465,6 +473,15 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("PROBEGLASS_LOG_FORMAT"); v != "" {
 		cfg.LogFormat = v
 	}
+	if v := os.Getenv("PROBEGLASS_LOG_COLOUR"); v != "" {
+		cfg.LogColour = v
+	}
+	if v := os.Getenv("PROBEGLASS_LOG_LANGUAGE"); v != "" {
+		cfg.LogLanguage = v
+	}
+	if v := os.Getenv("PROBEGLASS_LOG_HINTS"); v != "" {
+		cfg.LogHints = truthy(v)
+	}
 	if v := os.Getenv("PROBEGLASS_ADMIN_PASSWORD"); v != "" {
 		cfg.AdminPassword = v
 	}
@@ -505,6 +522,8 @@ func (c *Config) finalise() {
 		c.Listen = ":8080"
 	}
 	c.LogLevel = strings.ToLower(c.LogLevel)
+	c.LogColour = strings.ToLower(c.LogColour)
+	c.LogLanguage = strings.ToLower(c.LogLanguage)
 	c.BaseURL = strings.TrimRight(c.BaseURL, "/")
 }
 
@@ -516,9 +535,17 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("invalid log_level %q (want debug, info, warn or error)", c.LogLevel)
 	}
 	switch c.LogFormat {
-	case "", "text", "json":
+	case "", "text", "logfmt", "json":
 	default:
-		return fmt.Errorf("invalid log_format %q (want text or json)", c.LogFormat)
+		return fmt.Errorf("invalid log_format %q (want text, logfmt or json)", c.LogFormat)
+	}
+	switch c.LogColour {
+	case "", "auto", "always", "never":
+	default:
+		return fmt.Errorf("invalid log_colour %q (want auto, always or never)", c.LogColour)
+	}
+	if c.LogLanguage != "" && c.LogLanguage != "auto" && !lang.Known(c.LogLanguage) {
+		return fmt.Errorf("invalid log_language %q (want auto, %s)", c.LogLanguage, strings.Join(lang.Codes, ", "))
 	}
 	if c.Retention.Raw.D() < time.Hour {
 		return fmt.Errorf("retention.raw must be at least 1h")

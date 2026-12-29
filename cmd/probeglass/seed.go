@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 
 	"github.com/j000k3r/probeglass/internal/config"
 	"github.com/j000k3r/probeglass/internal/demo"
@@ -40,7 +41,7 @@ func seed(args []string) error {
 	if err != nil {
 		return err
 	}
-	logger := newLogger(cfg)
+	logger, _ := newLogger(cfg, os.Stdout)
 
 	// Same preflight as serve: seed writes the database, so it needs the directory
 	// just as much, and it must not do it as root either.

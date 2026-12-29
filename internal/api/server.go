@@ -524,7 +524,7 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 		elapsed := time.Since(start)
 
 		// Exactly one request line per request, at error for a server-side
-		// failure and at info otherwise. The error line carries the same four
+		// failure, at debug for a health check that passed and at info otherwise. The error line carries the same four
 		// fields plus what went wrong, so it is a strict superset of the info
 		// line and nothing is lost by not also writing that one.
 		//
@@ -551,6 +551,12 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 				attrs = append(attrs, "error", rec.cause)
 			}
 			s.log.Error("http request failed", attrs...)
+		case r.URL.Path == "/healthz" && rec.status < 400:
+			// The container asks every thirty seconds, all day. Three thousand lines
+			// that say nothing happened are where the one that matters gets lost.
+			s.log.Debug("http request",
+				"method", r.Method, "path", r.URL.Path,
+				"status", rec.status, "duration_ms", elapsed.Milliseconds())
 		case !strings.HasPrefix(r.URL.Path, "/assets/") || rec.status >= 400:
 			s.log.Info("http request",
 				"method", r.Method, "path", logPath(r.URL.Path),

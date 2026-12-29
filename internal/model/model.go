@@ -52,6 +52,18 @@ func BuildChannelNote() string {
 	}
 }
 
+// DocsURL is the address of a page of the documentation, for example
+// "operations/log-messages#disk-full". A release links to the current documentation;
+// every other build links to the one for the version being worked on, because a page
+// about something new exists only there.
+func DocsURL(page string) string {
+	const base = "https://j000k3r.github.io/probeglass-docs/"
+	if BuildChannel == "release" {
+		return base + page
+	}
+	return base + "dev/" + page
+}
+
 // BuildInfo renders the version and, when the build stamped them in, the commit
 // and build date.
 func BuildInfo() string {
