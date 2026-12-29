@@ -157,7 +157,7 @@ jobs:
             grep -E '^--- FAIL' "$log" | awk '{print $3}' | sort -u | while IFS= read -r name; do
               echo "::error title=Browser test::--- FAIL: $name"
               awk -v t="$name" '$0 == "=== RUN   " t {on=1; next} on && /^(=== RUN|--- )/ {on=0} on' "$log" \
-                | grep -v 'server: time=\|^[[:space:]]*time=' | head -20 | while IFS= read -r line; do
+                | grep -vE '_test\.go:[0-9]+: (server|seed): |^[[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} |↳)' | head -20 | while IFS= read -r line; do
                   echo "::error title=Browser test::$line"
                 done
             done
