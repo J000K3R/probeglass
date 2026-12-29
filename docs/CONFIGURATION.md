@@ -24,7 +24,7 @@ re-applied on every start.
 | `data_dir` | `PROBEGLASS_DATA_DIR` | `./data` in a checkout, `/data` in the image | holds the database and the default config file |
 | `db_path` | `PROBEGLASS_DB` | `<data_dir>/probeglass.db` | full path to the SQLite file |
 | `base_url` | `PROBEGLASS_BASE_URL` | empty | public URL, used in links inside alerts; a trailing slash is trimmed |
-| `log_level` | `PROBEGLASS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `log_level` | `PROBEGLASS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. `debug` adds every page and every list the dashboard loads |
 | `log_format` | `PROBEGLASS_LOG_FORMAT` | `text` | `text` to read along, `logfmt` (`level=INFO msg=…`) or `json` for a program |
 | `log_colour` | `PROBEGLASS_LOG_COLOUR` | `auto` | colours in the `text` format: `auto` (only on a terminal, and not with `NO_COLOR`), `always` or `never` |
 | `log_language` | `PROBEGLASS_LOG_LANGUAGE` | `auto` | language of the advice under warnings and errors: `en`, `de`, or `auto` for the dashboard's |

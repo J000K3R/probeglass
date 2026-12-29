@@ -96,6 +96,7 @@ var en = map[string]string{
 	"log.sign-in-locked":   "Somebody typed a wrong password or code too often. If that was you, wait a moment. If not, look at the address in this line.",
 	"log.no-account":       "Open the web interface and create the first account.",
 	"log.slow-request":     "The disk or the database was busy. If this repeats, check the load of the machine and where the data folder is.",
+	"log.slow-answer":      "ProbeGlass waited for something it asked, not for its own disk. Check that the device or service is switched on and reachable. A speed test takes this long by nature.",
 	"log.request-failed":   "The dashboard could not load or save something. The end of the line names the cause.",
 	"log.internal":         "ProbeGlass keeps running. If this repeats, report it on GitHub with this line.",
 }
