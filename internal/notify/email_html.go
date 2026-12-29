@@ -118,13 +118,22 @@ type mailView struct {
 	Lead     string
 	Lamps    []string
 	LampText string
-	Text     template.HTML // a text of one's own
-	After    template.HTML // the same, below the sections of a report
-	Facts    []mailFact
-	Sections []ReportSection
+	Blocks   []mailBlock
 	URL      string
 	Action   string
 	Footer   template.HTML
+
+	facts    []mailFact
+	sections []ReportSection
+	edit     *editing
+}
+
+// mailBlock is one part of what stands on the sheet: words of one's own, the table of
+// details or the report.
+type mailBlock struct {
+	Text     template.HTML
+	Facts    []mailFact
+	Sections []ReportSection
 }
 
 // The measures that follow from the template's own.
@@ -255,7 +264,7 @@ func (e *emailNotifier) view(msg Message, subject string, pics *images) mailView
 	tr := func(key string, args ...any) string { return lang.T(msg.Lang, "mail."+key, args...) }
 	v := mailView{
 		Lang: firstNonEmpty(msg.Lang, lang.Default), Subject: subject, Style: styleFor(e.cfg, msg.Event),
-		URL: msg.URL, Brand: "ProbeGlass",
+		URL: msg.URL, Brand: "ProbeGlass", edit: msg.edit,
 	}
 	if msg.Event == EventTest || msg.Event == EventReport {
 		v.Action = tr("open.dashboard")
@@ -273,33 +282,35 @@ func (e *emailNotifier) view(msg Message, subject string, pics *images) mailView
 	// would have said and keeps the frame around it.
 	if own := customText(e.cfg, HeadlineKey, msg.Event); own != "" {
 		v.Headline = firstNonEmpty(msg.own(own), v.Headline)
-	} else if customText(e.cfg, TemplateTitleKey, msg.Event) != "" {
-		v.Headline = subject
+	} else if title := customText(e.cfg, TemplateTitleKey, msg.Event); title != "" {
+		if v.Headline = subject; msg.edit != nil {
+			v.Headline = msg.own(title)
+		}
 	}
-	custom := customText(e.cfg, TemplateBodyKey, msg.Event)
-	if custom != "" {
+	if custom := customText(e.cfg, TemplateBodyKey, msg.Event); custom != "" {
 		rich := msg.rich(custom)
 		if rich == "" { // broken, so the built-in text went out instead
 			rich = protectLines(msg.Body)
 		}
-		// In a report %REPORT% is the report itself: what stands before it goes above
-		// the sections and the rest below them, and a text without it is a mail
-		// without them.
-		before, after, whole := strings.Cut(rich, reportMark)
-		v.Text, v.After = markdown(before, v.Style, pics.ref), markdown(after, v.Style, pics.ref)
-		if !whole {
-			v.Sections = nil
-		}
 		v.Lead = ""
-	}
-	switch FieldValue(e.cfg, mailFactsKey) {
-	case "always":
-	case "never":
-		v.Facts = nil
-	default:
-		if custom != "" {
-			v.Facts = nil
+		e.ownBlocks(&v, rich, formatter{style: v.Style, image: pics.ref, edit: msg.edit})
+	} else {
+		space := mailBlock{Text: "<p><br></p>"} // somewhere to write
+		if msg.edit != nil {
+			v.Blocks = append(v.Blocks, space)
 		}
+		if len(v.facts) > 0 && FieldValue(e.cfg, mailFactsKey) != "never" {
+			v.Blocks = append(v.Blocks, mailBlock{Facts: v.facts})
+		}
+		if len(v.sections) > 0 {
+			v.Blocks = append(v.Blocks, mailBlock{Sections: v.sections})
+		}
+		if msg.edit != nil && len(v.Blocks) > 1 {
+			v.Blocks = append(v.Blocks, space)
+		}
+	}
+	if own := customText(e.cfg, LeadKey, msg.Event); own != "" {
+		v.Lead = msg.own(own)
 	}
 
 	switch logo := FieldValue(e.cfg, mailLogoKey); logo {
@@ -331,7 +342,7 @@ func (e *emailNotifier) view(msg Message, subject string, pics *images) mailView
 		if own := FieldValue(e.cfg, mailFooterKey); own != "" {
 			small := v.Style
 			small.TextSize, small.Main.Text = 12, small.Main.Dim
-			v.Footer = markdown(msg.rich(own), small, pics.ref)
+			v.Footer = formatter{style: small, image: pics.ref, edit: msg.edit}.html(msg.rich(own))
 		} else {
 			v.Footer = template.HTML(template.HTMLEscapeString(tr("footer"))) //nolint:gosec // escaped
 		}
@@ -339,37 +350,64 @@ func (e *emailNotifier) view(msg Message, subject string, pics *images) mailView
 	return v
 }
 
-func (e *emailNotifier) viewAlert(v *mailView, msg Message, tr func(string, ...any) string) {
-	name, reason := msg.Sensor.Name, firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed"))
-	at := lang.Time(msg.Lang, msg.Time)
-	downFor, since := "", ""
+// ownBlocks lays out a text of one's own. %REPORT% and %FACTS% in it are the report and
+// the table themselves, so what was written stands above and below them.
+func (e *emailNotifier) ownBlocks(v *mailView, rich string, f formatter) {
+	marks, hasFacts := reportMark+factsMark, false
+	for rest := rich; ; {
+		i := strings.IndexAny(rest, marks)
+		text := rest
+		if i >= 0 {
+			text = rest[:i]
+		}
+		if words := f.html(text); words != "" {
+			v.Blocks = append(v.Blocks, mailBlock{Text: words})
+		} else if f.edit != nil { // somewhere to write
+			v.Blocks = append(v.Blocks, mailBlock{Text: "<p><br></p>"})
+		}
+		if i < 0 {
+			break
+		}
+		if rest[i:i+1] == reportMark {
+			v.Blocks = append(v.Blocks, mailBlock{Sections: v.sections})
+		} else {
+			v.Blocks, hasFacts = append(v.Blocks, mailBlock{Facts: v.facts}), true
+		}
+		rest = rest[i+1:]
+	}
+	if !hasFacts && len(v.facts) > 0 && FieldValue(e.cfg, mailFactsKey) == "always" {
+		v.Blocks = append(v.Blocks, mailBlock{Facts: v.facts})
+	}
+}
+
+// facts is the table of details, as label and value.
+func (msg Message) facts() []mailFact {
+	var out []mailFact
+	fact := func(key, value string) {
+		if strings.TrimSpace(value) != "" {
+			out = append(out, mailFact{lang.T(msg.Lang, "mail.fact."+key), value})
+		}
+	}
+	at, downFor, since := lang.Time(msg.Lang, msg.Time), "", ""
 	if msg.Incident != nil {
 		downFor = humanDuration(msg.Time.Sub(msg.Incident.StartedAt))
 		since = lang.Time(msg.Lang, msg.Incident.StartedAt)
 	}
-	fact := func(key, value string) {
-		if strings.TrimSpace(value) != "" {
-			v.Facts = append(v.Facts, mailFact{tr("fact." + key), value})
-		}
+	if msg.Event == EventReport {
+		return nil
 	}
-	about := func() {
-		fact("target", msg.Sensor.Target)
-		fact("type", string(msg.Sensor.Type))
-		fact("group", msg.Sensor.Group)
-	}
-
-	switch msg.Event {
-	case EventTest:
-		v.Headline, v.Lead = tr("test.headline"), tr("test.lead")
+	if msg.Event == EventTest {
 		fact("sent", at)
-		fact("server", tr("fact.server.value", e.host, e.port))
-		fact("encryption", map[string]string{"starttls": "STARTTLS", "tls": "TLS", "none": tr("fact.encryption.off")}[e.security])
+		return out
+	}
+	if msg.Event == EventEscalation {
+		fact("error", firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed")))
+	}
+	fact("target", msg.Sensor.Target)
+	fact("type", string(msg.Sensor.Type))
+	fact("group", msg.Sensor.Group)
+	switch msg.Event { //nolint:exhaustive // the others returned above or are outages
 	case EventUp:
-		v.Headline = tr("up.headline", name)
-		if downFor != "" {
-			v.Lead = tr("up.lead", downFor)
-		}
-		about()
 		if msg.Result.StatusCode > 0 {
 			fact("response", fmt.Sprint(msg.Result.StatusCode))
 		}
@@ -377,29 +415,56 @@ func (e *emailNotifier) viewAlert(v *mailView, msg Message, tr func(string, ...a
 		fact("down_since", since)
 		fact("back_up", at)
 	default:
-		v.Headline, v.Lead = tr("down.headline", name), reason
-		if msg.Event != EventDown {
-			v.Headline = tr("still.headline", name)
-		}
-		if msg.Event == EventEscalation {
-			v.Lead = tr("escalation.lead")
-			fact("error", reason)
-		}
-		about()
 		if msg.Event != EventDown {
 			fact("down_for", downFor)
 		}
 		fact("down_since", firstNonEmpty(since, at))
+	}
+	return out
+}
+
+// factsText is the same table for a message that has no tables.
+func factsText(facts []mailFact) string {
+	lines := make([]string, len(facts))
+	for i, f := range facts {
+		lines[i] = f.Label + ": " + f.Value
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (e *emailNotifier) viewAlert(v *mailView, msg Message, tr func(string, ...any) string) {
+	name := msg.value("NAME", msg.Sensor.Name)
+	v.facts = msg.facts()
+	switch msg.Event {
+	case EventTest:
+		v.Headline, v.Lead = tr("test.headline"), tr("test.lead")
+		v.facts = append(v.facts, mailFact{tr("fact.server"), tr("fact.server.value", e.host, e.port)},
+			mailFact{tr("fact.encryption"), map[string]string{"starttls": "STARTTLS", "tls": "TLS", "none": tr("fact.encryption.off")}[e.security]})
+	case EventUp:
+		v.Headline = tr("up.headline", name)
+		if msg.Incident != nil {
+			v.Lead = tr("up.lead", msg.value("DOWN_FOR", humanDuration(msg.Time.Sub(msg.Incident.StartedAt))))
+		}
+	case EventEscalation:
+		v.Headline, v.Lead = tr("still.headline", name), tr("escalation.lead")
+	default:
+		v.Headline = tr("down.headline", name)
+		if msg.Event != EventDown {
+			v.Headline = tr("still.headline", name)
+		}
+		v.Lead = msg.value("MESSAGE", firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed")))
 	}
 }
 
 func viewReport(v *mailView, msg Message) {
 	r := msg.Report
 	if r == nil { // a report without its parts still has its text
-		v.Headline, v.Text = v.Subject, markdown(protectLines(msg.Body), v.Style, func(string) string { return "" })
+		v.Headline = v.Subject
+		v.Blocks = []mailBlock{{Text: markdown(protectLines(msg.Body), v.Style, func(string) string { return "" })}}
 		return
 	}
-	v.Headline, v.Lead, v.LampText, v.Sections = r.Headline, r.Summary, r.LampText, r.Sections
+	v.Headline, v.Lead = msg.value("HEADLINE", r.Headline), msg.value("SUMMARY", r.Summary)
+	v.LampText, v.sections = r.LampText, r.Sections
 	for _, t := range r.Lamps {
 		v.Lamps = append(v.Lamps, t.lamp())
 	}

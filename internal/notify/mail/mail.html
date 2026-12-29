@@ -26,11 +26,14 @@
   .button a { color: {{.Style.NightInk}} !important; }
 }
 {{- end}}
+{{- if .Editing}}
+{{.EditCSS}}
+{{- end}}
 </style>
 </head>
 {{- $s := .Style}}{{$m := .Style.Main}}
 <body class="page" bgcolor="{{$m.Page}}" style="margin:0;padding:0;background:{{$m.Page}};-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;">{{.Preview}}</div>
+<div style="display:none;max-height:0;overflow:hidden;">{{if not .Editing}}{{.Preview}}{{end}}</div>
 <table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{$m.Page}}" style="background:{{$m.Page}};">
 <tr><td align="center" style="padding:{{$s.Outer}}px 10px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;font-family:{{.Font}};">
@@ -42,17 +45,17 @@
   {{- if or .Logo .Brand}}
   <table role="presentation" cellpadding="0" cellspacing="0" border="0"{{if $s.Centre}} align="center"{{end}}><tr>
     {{- if .Logo}}
-    <td style="padding-right:9px;"><img src="{{.Logo}}" height="{{.LogoSize}}" alt="" style="display:block;border:0;height:{{.LogoSize}}px;width:auto;max-width:240px;"></td>
+    <td style="padding-right:9px;"><img{{.Region "logo"}} src="{{.Logo}}" height="{{.LogoSize}}" alt="" style="display:block;border:0;height:{{.LogoSize}}px;width:auto;max-width:240px;"></td>
     {{- end}}
     {{- if .Brand}}
-    <td class="{{.HeadText}}" style="font-family:{{.Font}};font-size:{{.BrandSize}}px;font-weight:700;color:{{$s.Head}};">{{.Brand}}</td>
+    <td class="{{.HeadText}}"{{.Region "brand"}} style="font-family:{{.Font}};font-size:{{.BrandSize}}px;font-weight:700;color:{{$s.Head}};">{{.Brand}}</td>
     {{- end}}
   </tr></table>
   {{- if $s.Centre}}<div style="clear:both;font-size:0;line-height:0;">&nbsp;</div>{{end}}
   {{- end}}
-  <h1 class="headline {{.HeadText}}" style="margin:{{.HeadGap}}px 0 0;font-family:{{.Font}};font-size:{{$s.Size}}px;line-height:1.15;font-weight:800;letter-spacing:{{if ge $s.Size 30}}-1px{{else}}-0.3px{{end}};color:{{$s.Head}};word-break:break-word;">{{.Headline}}</h1>
-  {{- if .Lead}}
-  <p class="{{.HeadDim}}" style="margin:{{if ge $s.Size 30}}12{{else}}5{{end}}px 0 0;font-family:{{.Font}};font-size:{{.LeadSize}}px;line-height:1.5;color:{{$s.Lead}};word-break:break-word;">{{.Lead}}</p>
+  <h1 class="headline {{.HeadText}}"{{.Region "headline"}} style="margin:{{.HeadGap}}px 0 0;font-family:{{.Font}};font-size:{{$s.Size}}px;line-height:1.15;font-weight:800;letter-spacing:{{if ge $s.Size 30}}-1px{{else}}-0.3px{{end}};color:{{$s.Head}};word-break:break-word;">{{.Show .Headline}}</h1>
+  {{- if or .Lead .Editing}}
+  <p class="{{.HeadDim}}"{{.Region "lead"}} style="margin:{{if ge $s.Size 30}}12{{else}}5{{end}}px 0 0;font-family:{{.Font}};font-size:{{.LeadSize}}px;line-height:1.5;color:{{$s.Lead}};word-break:break-word;">{{.Show .Lead}}</p>
   {{- end}}
   {{- if .Lamps}}
   <div aria-hidden="true" style="margin:18px 0 0;font-size:18px;line-height:26px;">{{range .Lamps}}<span style="display:inline-block;width:12px;height:20px;margin:0 5px 0 0;border-radius:3px;background:{{.}};">&nbsp;</span> {{end}}</div>
@@ -61,8 +64,14 @@
 </td></tr>
 
 <tr><td class="sheet pad" bgcolor="{{$m.Sheet}}" style="background:{{$m.Sheet}};border-radius:0 0 {{$s.Radius}}px {{$s.Radius}}px;padding:{{.BodyTop}}px {{$s.Pad}}px {{.BodyBottom}}px;">
-  {{.Text}}
+  {{- if .Editing}}<div class="text"{{.Region "body"}} style="font-family:{{.Font}};color:{{$m.Text}};word-break:break-word;">{{end}}
+  {{- range $at, $b := .Blocks}}
+  {{- if .Text}}
+  {{- if and $at (not $.Editing)}}<div style="height:{{$.SectionGap}}px;font-size:0;line-height:0;">&nbsp;</div>{{end}}
+  {{$.Rich .Text}}
+  {{- end}}
   {{- if .Facts}}
+  {{- if $.Editing}}<div class="pg-block" contenteditable="false" data-src="%FACTS%">{{end}}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
   {{- range $i, $f := .Facts}}
     <tr>
@@ -71,7 +80,10 @@
     </tr>
   {{- end}}
   </table>
+  {{- if $.Editing}}</div>{{end}}
   {{- end}}
+  {{- if .Sections}}
+  {{- if $.Editing}}<div class="pg-block" contenteditable="false" data-src="%REPORT%">{{end}}
   {{- range $n, $sec := .Sections}}
   <h2 class="text" style="margin:{{if $n}}{{$.SectionGap}}{{else}}0{{end}}px 0 4px;font-family:{{$.Font}};font-size:18px;line-height:1.3;font-weight:700;color:{{$m.Text}};">{{$sec.Title}}</h2>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -84,16 +96,19 @@
   {{- end}}
   </table>
   {{- end}}
-  {{- if .After}}<div style="height:{{.SectionGap}}px;font-size:0;line-height:0;">&nbsp;</div>{{.After}}{{end}}
+  {{- if $.Editing}}</div>{{end}}
+  {{- end}}
+  {{- end}}
+  {{- if .Editing}}</div>{{end}}
   {{- if and .URL .Action}}
   <table role="presentation" cellpadding="0" cellspacing="0" border="0"{{if $s.Centre}} align="center"{{end}} style="margin-top:{{.ButtonGap}}px;"><tr>
-    <td class="button" bgcolor="{{$m.Button}}" style="background:{{$m.Button}};border-radius:{{.ButtonRadius}}px;"><a href="{{.URL}}" style="display:inline-block;padding:{{.ButtonPad}};font-family:{{.Font}};font-size:{{$s.TextSize}}px;font-weight:700;color:{{$s.ButtonInk}};text-decoration:none;">{{.Action}}</a></td>
+    <td class="button" bgcolor="{{$m.Button}}" style="background:{{$m.Button}};border-radius:{{.ButtonRadius}}px;"><a href="{{.URL}}"{{.Region "button"}} style="display:inline-block;padding:{{.ButtonPad}};font-family:{{.Font}};font-size:{{$s.TextSize}}px;font-weight:700;color:{{$s.ButtonInk}};text-decoration:none;">{{.Show .Action}}</a></td>
   </tr></table>
   {{- end}}
 </td></tr>
 {{- if .Footer}}
 
-<tr><td class="dim pad" align="{{if $s.Centre}}center{{else}}left{{end}}" style="padding:14px {{$s.Pad}}px 4px;font-family:{{.Font}};font-size:12px;line-height:1.5;color:{{$m.Dim}};">{{.Footer}}</td></tr>
+<tr><td class="dim pad" align="{{if $s.Centre}}center{{else}}left{{end}}" style="padding:14px {{$s.Pad}}px 4px;font-family:{{.Font}};font-size:12px;line-height:1.5;color:{{$m.Dim}};">{{if .Editing}}<div{{.Region "footer"}}>{{.Rich .Footer}}</div>{{else}}{{.Footer}}{{end}}</td></tr>
 {{- end}}
 </table>
 </td></tr>

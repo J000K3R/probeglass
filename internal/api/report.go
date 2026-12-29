@@ -81,7 +81,7 @@ func (s *Server) handleReportPreview(w http.ResponseWriter, r *http.Request) {
 	if p, ok := principalOf(r); ok && p.User != nil {
 		code = p.User.Pref(model.PrefLanguage)
 	}
-	s.writePreview(w, r, model.Channel{}, notify.EventReport, code)
+	s.writePreview(w, r, model.Channel{}, notify.EventReport, code, false)
 }
 
 // messageText is one built-in message: a title and a body with their variables.
@@ -127,6 +127,7 @@ func (s *Server) handlePreviewChannel(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		channelInput
 		Event notify.Event `json:"event"`
+		Edit  bool         `json:"edit"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body: %s", err.Error())
@@ -134,10 +135,10 @@ func (s *Server) handlePreviewChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := in.toChannel(model.Channel{})
 	store.NormaliseChannel(&ch)
-	s.writePreview(w, r, ch, in.Event, s.dispatcher.Language(r.Context(), ch))
+	s.writePreview(w, r, ch, in.Event, s.dispatcher.Language(r.Context(), ch), in.Edit)
 }
 
-func (s *Server) writePreview(w http.ResponseWriter, r *http.Request, ch model.Channel, ev notify.Event, code string) {
+func (s *Server) writePreview(w http.ResponseWriter, r *http.Request, ch model.Channel, ev notify.Event, code string, edit bool) {
 	var rep *notify.Report
 	if ev == notify.EventReport && s.report != nil {
 		build, err := s.report.Build(r.Context(), time.Now())
@@ -150,7 +151,7 @@ func (s *Server) writePreview(w http.ResponseWriter, r *http.Request, ch model.C
 	}
 	out, err := notify.Preview(notify.Example{
 		Type: ch.Type, Config: ch.Config, Event: ev, Lang: code, BaseURL: s.cfg.BaseURL,
-		Report: rep, Images: s.dispatcher.Images(r.Context()), Now: time.Now().UTC(),
+		Report: rep, Images: s.dispatcher.Images(r.Context()), Now: time.Now().UTC(), Edit: edit,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "%s", err.Error())

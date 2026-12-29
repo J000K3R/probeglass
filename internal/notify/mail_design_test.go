@@ -91,10 +91,26 @@ func TestMarkdown(t *testing.T) {
 		{"[x](javascript:alert(1))", "[x](javascript:alert(1))"},
 		{`[x](https://a"onclick=b)`, `href="https://a&#34;onclick=b"`},
 		{"2 * 3 * 4", "2 * 3 * 4"},
+		{"***a***", "<strong><em>a</em></strong>"},
+		{`\*a\* \[x\](https://a.lan)`, "*a* [x]("},
+		{"\\- a", ">- a</p>"},
+		{"1. a\n2. b", "<li>a</li><li>b</li></ol>"},
+		{"28. December", ">28. December</p>"},
+		{"[a]{underline strike}", `<span style="text-decoration:underline line-through">a</span>`},
+		{"[a]{bold colour=#aa00bb size=20}", `font-weight:700;color:#aa00bb;font-size:20px">a<`}, //nolint:misspell // CSS
+		{"[a]{colour=red}", "[a]{colour=red}"},
+		{"[a]{size=20;x}", "[a]{size=20;x}"},
+		{"[[W](https://w.lan)]{italic}", `<span style="font-style:italic"><a `},
+		{"{centre} a\nb", `text-align:center;">a<br>b</p>`}, //nolint:misspell // CSS
+		{"{right} # A", `text-align:right;">A</h1>`},
+		{"a\n\u00a0\nb", "&nbsp;</p>"},
 	} {
 		if got := string(markdown(tc.in, style, image)); !strings.Contains(got, tc.want) || strings.ContainsAny(got, "\x02\x03") {
 			t.Errorf("%q gives %s", tc.in, got)
 		}
+	}
+	if got := plainText("{centre} ## [Hi]{bold}\n***a*** \\*b\\*"); got != "Hi\na *b*" {
+		t.Errorf("plain = %q", got)
 	}
 	if got := plainText("## Hi\n**b** [Wiki](https://w.lan) ![Rack|200](upload:7)"); got != "Hi\nb Wiki (https://w.lan) Rack" {
 		t.Errorf("plain = %q", got)
