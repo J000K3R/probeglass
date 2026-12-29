@@ -12,6 +12,7 @@ here and what the release says are the same document.
 | Version | Released | In one line |
 | --- | --- | --- |
 | [Unreleased] | — | Nothing yet |
+| [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
 | [0.5.0] | 2026-12-08 | Read-only API keys, scheduled backups, invitations, syslog, Duplicati, UPS and container-update sensors, e-mail and Home Assistant alerts, and a weekly report |
@@ -24,6 +25,8 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+## [0.8.0] - 2026-12-29
 
 ### Added
 
@@ -48,8 +51,8 @@ here and what the release says are the same document.
   for down, recovered, reminder, escalation, test and the weekly report, with
   variables such as `%NAME%` that the form lists and inserts, and a preview. The
   existing `title_template` and `body_template` keep working, Go templates included.
-- **An editor for the e-mails, in which the mail itself is written in.** Click into the
-  subject, the headline, the text, the button or the last line and type. A ribbon has
+- **An editor for the e-mails that works in the mail itself.** Click into the subject,
+  the headline, the text, the button or the last line and type. A ribbon has
   the formatting, colours, lists, links, emojis and pictures from the computer or phone,
   and a menu inserts variables, which stand in the mail as blocks and are explained in a
   list beside it. Six templates, each shown as a small preview in the dashboard's
@@ -142,8 +145,8 @@ here and what the release says are the same document.
   the sensor, channel, site, group and maintenance forms stands in the footer.
 - **Testing a saved sensor uses its stored credentials.** The form holds a marker
   in place of a password or token, and the test sent that marker to the device.
-- **Stopping or editing a sensor while its probe runs no longer counts as a failed
-  probe.** The cancelled probe could open an outage and send an alert.
+- **Stopping or editing a sensor mid-probe is not a failed probe.** The probe that was
+  cut off could open an outage and send an alert.
 - **A failed "Run now" no longer turns into an outage at the next restart.** The
   status is rebuilt from the scheduled probes alone, the only ones that ever moved it.
 - **A view chosen right after the tour stays chosen.** The dashboard could fall back
@@ -161,6 +164,11 @@ here and what the release says are the same document.
 - **A device that does not answer is not blamed on the database.** Waiting for a UPS,
   a probe run by hand or a test message was logged as a slow request, with a hint at a
   locked database. The line now names the other side, and a network scan has none.
+
+### Security
+
+- **`golang.org/x/net` is at 0.64.0**, which fixes CVE-2026-97044. ProbeGlass 0.7.0
+  never used the affected package of that module, but scanners report its version.
 
 ## [0.7.0] - 2026-12-11
 
@@ -2111,7 +2119,8 @@ it lands with, and every change made on the way to the tag.
 - The session cookie is `HttpOnly` and `SameSite=Strict` and deliberately omits
   `Secure`, because homelab installs commonly serve plain HTTP on the LAN.
 
-[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/j000k3r/probeglass/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/j000k3r/probeglass/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/j000k3r/probeglass/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/j000k3r/probeglass/compare/v0.4.0...v0.5.0
