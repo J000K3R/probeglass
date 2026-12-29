@@ -47,6 +47,9 @@ table, and that table is the whole authorization policy.
   happened — acknowledge and un-acknowledge an incident, pause or resume a
   sensor, run a probe by hand, run the diagnostics. Nothing here changes what is
   monitored or how.
+  Neither role is told a stored credential, the values of a sensor's request
+  headers, a password inside an address or a webhook's address, and testing a
+  stored sensor with changes is an administrator's.
 - **admin** may create, change and delete sensors, sites and channels, reorder the
   dashboard, point the map at a tile server, rotate the API key, and manage the
   accounts and the example data.

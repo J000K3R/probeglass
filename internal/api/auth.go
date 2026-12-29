@@ -36,6 +36,8 @@ const (
 	// minPasswordLength is deliberately only a floor; the threat model is a
 	// private network, not the public internet.
 	minPasswordLength = 8
+	// maxPasswordBytes is where bcrypt stops: it refuses anything longer.
+	maxPasswordBytes = 72
 	// maxUsernameLength is a sanity bound, not a security one.
 	maxUsernameLength = 64
 
@@ -202,8 +204,9 @@ func hashPassword(pw string) (string, error) {
 	if len(pw) < minPasswordLength {
 		return "", fmt.Errorf("password must be at least %d characters", minPasswordLength)
 	}
-	if len(pw) > 256 {
-		return "", errors.New("password must be at most 256 characters")
+	// bcrypt's own limit, and one of bytes: an umlaut counts twice.
+	if len(pw) > maxPasswordBytes {
+		return "", fmt.Errorf("password must be at most %d bytes (a letter such as ü counts as two)", maxPasswordBytes)
 	}
 	b, err := bcrypt.GenerateFromPassword([]byte(pw), bcryptCost)
 	if err != nil {
@@ -934,14 +937,19 @@ func (s *Server) handleLoginTOTP(w http.ResponseWriter, r *http.Request) {
 	// A code from a step this account has already spent is not a wrong code, it is
 	// a replayed one, and the two have different fixes — so they get different
 	// answers. Recognising it costs nothing: Verify has already done the work.
-	replayed := codeOK && step <= user.TOTPLastStep
-
-	if codeOK && !replayed {
-		if err := s.store.RecordTOTPStep(r.Context(), user.ID, step); err != nil {
+	// The store decides, not the account read above: two requests with one code can
+	// both have read it before either was recorded.
+	replayed := false
+	if codeOK {
+		fresh, err := s.store.RecordTOTPStep(r.Context(), user.ID, step)
+		if err != nil {
 			s.fail(w, err, http.StatusInternalServerError, "could not record the sign-in")
 			return
 		}
-	} else {
+		replayed = !fresh
+	}
+
+	if !codeOK || replayed {
 		used, err := s.store.ConsumeRecoveryCode(r.Context(), user.ID, in.Code, now)
 		if err != nil {
 			s.fail(w, err, http.StatusInternalServerError, "could not check the recovery code")

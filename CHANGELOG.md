@@ -89,6 +89,29 @@ here and what the release says are the same document.
   for the name there.
 - **A long device title in the network scan** no longer ends in a broken character.
 
+### Security
+
+- **Pausing a sensor no longer hands out its password.** The answer to an operator who
+  paused or resumed a sensor held its stored credentials in clear text: tokens,
+  passwords, SNMP communities.
+- **An operator can no longer send a stored credential elsewhere.** Testing a stored
+  sensor with a changed address used its stored credentials. That now needs an
+  administrator.
+- **Viewers and operators see less that can be a key**: the values of a sensor's own
+  request headers, a password inside an address, and the address of a webhook are
+  hidden from them. A password inside an address is also left out of messages, search
+  results and the list of certificates.
+- **An API key stays with its host.** An HTTP sensor passed the key on when it was
+  redirected to a different host.
+- **A code from the authenticator app opens one session**, also when two sign-ins send
+  it at the same moment.
+- **The password limit is the real one.** Passwords over 72 bytes were refused with a
+  message that named 256 characters.
+
+If you have accounts with the operator or viewer role, or read-only keys, change the
+credentials those people should not know. An installation that has neither is not
+affected by the first three points.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added

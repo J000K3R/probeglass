@@ -234,10 +234,12 @@ func (HTTPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 	if user := o.Str("basic_auth_user", ""); user != "" {
 		req.SetBasicAuth(user, o.Str("basic_auth_pass", ""))
 	}
+	keyHeader := ""
 	if key := strings.TrimSpace(o.Str("api_key", "")); key != "" {
 		header := strings.TrimSpace(o.Str("api_key_header", "X-Api-Key"))
 		if header != "" {
 			req.Header.Set(header, o.Str("api_key_prefix", "")+key)
+			keyHeader = header
 		}
 	}
 	if bodyReader != nil && req.Header.Get("Content-Type") == "" {
@@ -247,12 +249,17 @@ func (HTTPProber) Run(ctx context.Context, c model.Sensor) (out Outcome) {
 	follow := o.Bool("follow_redirects", true)
 	client := &http.Client{
 		Transport: httpTransport(o.Bool("insecure_skip_verify", false)),
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		CheckRedirect: func(next *http.Request, via []*http.Request) error {
 			if !follow {
 				return http.ErrUseLastResponse
 			}
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")
+			}
+			// The standard library leaves Authorization behind when a redirect
+			// goes to another host, but knows nothing of the key's own header.
+			if keyHeader != "" && !strings.EqualFold(next.URL.Hostname(), via[0].URL.Hostname()) {
+				next.Header.Del(keyHeader)
 			}
 			return nil
 		},
