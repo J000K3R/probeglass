@@ -25,7 +25,10 @@ re-applied on every start.
 | `db_path` | `PROBEGLASS_DB` | `<data_dir>/probeglass.db` | full path to the SQLite file |
 | `base_url` | `PROBEGLASS_BASE_URL` | empty | public URL, used in links inside alerts; a trailing slash is trimmed |
 | `log_level` | `PROBEGLASS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
-| `log_format` | `PROBEGLASS_LOG_FORMAT` | `text` | `text` or `json` |
+| `log_format` | `PROBEGLASS_LOG_FORMAT` | `text` | `text` to read along, `logfmt` (`level=INFO msg=…`) or `json` for a program |
+| `log_colour` | `PROBEGLASS_LOG_COLOUR` | `auto` | colours in the `text` format: `auto` (only on a terminal, and not with `NO_COLOR`), `always` or `never` |
+| `log_language` | `PROBEGLASS_LOG_LANGUAGE` | `auto` | language of the advice under warnings and errors: `en`, `de`, or `auto` for the dashboard's |
+| `log_hints` | `PROBEGLASS_LOG_HINTS` | `true` | the advice and the documentation link under warnings and errors |
 | `trust_proxy` | `PROBEGLASS_TRUST_PROXY` | `false` | honour `X-Forwarded-For` / `X-Forwarded-Proto` |
 | `syslog_listen` | `PROBEGLASS_SYSLOG_LISTEN` | off | receive syslog on this address, UDP and TCP (e.g. `:5514`; map `514:5514/udp` and `514:5514/tcp` in Docker) for syslog sensors |
 | — | `PROBEGLASS_ADMIN_PASSWORD` | unset | creates an administrator account named `admin` on a database with no accounts; ignored afterwards |

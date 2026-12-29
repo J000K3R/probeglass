@@ -15,7 +15,8 @@ func cleanEnv(t *testing.T) {
 	for _, key := range []string{
 		"PROBEGLASS_CONFIG", "PROBEGLASS_LISTEN", "PROBEGLASS_DATA_DIR",
 		"PROBEGLASS_DB", "PROBEGLASS_BASE_URL", "PROBEGLASS_LOG_LEVEL",
-		"PROBEGLASS_LOG_FORMAT", "PROBEGLASS_ADMIN_PASSWORD",
+		"PROBEGLASS_LOG_FORMAT", "PROBEGLASS_LOG_COLOUR", "PROBEGLASS_LOG_LANGUAGE",
+		"PROBEGLASS_LOG_HINTS", "PROBEGLASS_ADMIN_PASSWORD",
 		"PROBEGLASS_TRUST_PROXY", "PROBEGLASS_RETENTION_RAW",
 		"PROBEGLASS_RETENTION_HOURLY",
 	} {
@@ -357,6 +358,26 @@ func TestAddressHelpers(t *testing.T) {
 		}
 		if got := DisplayAddr(c.listen); got != c.display {
 			t.Errorf("DisplayAddr(%q) = %q, want %q", c.listen, got, c.display)
+		}
+	}
+}
+
+func TestLogSettings(t *testing.T) {
+	cleanEnv(t)
+	t.Setenv("PROBEGLASS_LOG_COLOUR", "Never")
+	t.Setenv("PROBEGLASS_LOG_LANGUAGE", "de")
+	t.Setenv("PROBEGLASS_LOG_HINTS", "false")
+	cfg, err := Load(writeConfig(t, "log_format: logfmt\n"), Overrides{})
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.LogFormat != "logfmt" || cfg.LogColour != "never" || cfg.LogLanguage != "de" || cfg.LogHints {
+		t.Errorf("got %q %q %q %v", cfg.LogFormat, cfg.LogColour, cfg.LogLanguage, cfg.LogHints)
+	}
+	for _, body := range []string{"log_format: pretty\n", "log_colour: pink\n", "log_language: xx\n"} {
+		cleanEnv(t)
+		if _, err := Load(writeConfig(t, body), Overrides{}); err == nil {
+			t.Errorf("%q was accepted", body)
 		}
 	}
 }

@@ -297,7 +297,7 @@ the right one for the one caller there is.
 
 ## Logging and diagnostics
 
-Every request produces exactly one log line: `info` as `msg="http request"` with the
+Every request produces exactly one log line (a health check that passes only at `debug`): `info` as `msg="http request"` with the
 method, path, status and duration — or, when the status is `500` or worse, `error` as
 `msg="http request failed"` with the same fields plus `message` (what the client was
 told) and `error` (what actually went wrong, which the client never sees). The
@@ -309,6 +309,12 @@ into its own `ErrorLog`, and a background error that does not spoil the response
 reconcile failing after an already-successful `201`), which is logged where it happens.
 A request that took longer than ten seconds logs a separate `warn` on top, because
 "slow" and "failed" are different statements.
+
+`internal/logtext` is the default `text` format: it marks warnings and errors and puts
+advice and a documentation link under them. Which advice belongs to a line is decided in
+`topics.go`, first by the error, then by the message. The name of a topic is also the
+anchor on the documentation page, so a new one needs a text in every catalogue of
+`internal/lang` and a section on that page.
 
 `internal/doctor` is the other half of that: what the log says about one request, doctor
 says about the whole installation. Its two rules shape the code — it changes nothing

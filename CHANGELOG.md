@@ -27,6 +27,11 @@ here and what the release says are the same document.
 
 ### Added
 
+- **A container log that can be read.** One short line per event, warnings marked 🟡
+  and errors 🔴, and under each of them what to do about it and a link to the
+  documentation. The advice follows the dashboard's language, and one line after the
+  start says whether anything went wrong. `log_colour`, `log_language` and `log_hints`
+  adjust it.
 - **E-mails that look like ProbeGlass.** The test mail, every alert and the weekly
   report arrive as a laid-out message with the logo, a headline that says what
   happened, the facts in a table and a button to the sensor. Red is an outage and
@@ -63,6 +68,13 @@ here and what the release says are the same document.
   4 GB a month; the window says what your settings cost. Intervals under 15 minutes
   are refused, two tests never run at once, and a restart does not repeat a recent
   one. Its readings are kept for 90 days rather than 7.
+
+### Changed
+
+- **`log_format: text` is the new readable format.** A program that reads the
+  `level=INFO msg=…` lines needs `PROBEGLASS_LOG_FORMAT=logfmt` from now on; `json` is
+  unchanged. In every format a health check that passes is logged only at `debug`, and
+  a panic in the web server is an error instead of an info line.
 
 ### Fixed
 
