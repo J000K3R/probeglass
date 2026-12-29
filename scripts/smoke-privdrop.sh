@@ -216,4 +216,37 @@ for round in first second; do
 done
 pass "hardened (cap-drop ALL, read-only, limits): starts, writes, pings, and starts again"
 
+# --- 8. a mounted Docker socket --------------------------------------------------------------
+# Mounting the socket has to be enough: its group is the host's business, and nobody should
+# have to look the number up. A socket of our own rather than the runner's, so that its group
+# can be chosen; 0 is a host without a docker group. The daemon's groups are read from the
+# host, where /proc shows the real ones.
+groups_of() { sudo awk '/^Groups:/ {$1=""; print}' "/proc/$(docker inspect -f '{{.State.Pid}}' "$1")/status" | xargs; }
+
+[ "$(groups_of pg-smoke-drop)" = "500" ] || fail "without a socket the daemon has the groups $(groups_of pg-smoke-drop), want 500"
+if logs_have pg-smoke-drop "Docker socket"; then fail "the log talks about a Docker socket that is not mounted"; fi
+
+sudo python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$WORK/docker.sock"
+for case in "281 660 281 500" "0 660 0 500" "281 600 281 500"; do
+  read -r gid mode g1 g2 <<<"$case"
+  sudo chown "0:$gid" "$WORK/docker.sock"
+  sudo chmod "$mode" "$WORK/docker.sock"
+  name=pg-smoke-socket-$gid-$mode
+  CONTAINERS="$CONTAINERS $name"
+  dir=$(fresh_root_dir "$WORK/socket-$gid-$mode")
+  # shellcheck disable=SC2086
+  docker run -d --name "$name" $HARDENED -v "$dir:/data" \
+    -v "$WORK/docker.sock:/var/run/docker.sock:ro" "$IMAGE" >/dev/null
+  wait_for "$name" "dashboard listening"
+  logs_have "$name" "uid=500 gid=500" || fail "socket $gid/$mode: the daemon does not run as 500:500"
+  if [ "$mode" = 660 ]; then
+    logs_have "$name" "keeping its group" || fail "socket $gid/$mode: the log does not say that the group was kept"
+  else
+    logs_have "$name" "may not use it" || fail "socket $gid/$mode: no warning about a socket that stays closed"
+  fi
+  # The kernel lists the groups in ascending order.
+  [ "$(groups_of "$name")" = "$g1 $g2" ] || fail "socket $gid/$mode: groups $(groups_of "$name"), want $g1 $g2"
+done
+pass "a mounted Docker socket brings its group along, and nothing else"
+
 echo "smoke: all checks passed"

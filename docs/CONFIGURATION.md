@@ -435,6 +435,12 @@ running state, status and restart count are still checked and reported. In the
 dashboard this is the first chip in the health choice, labelled "only check
 that it runs".
 
+Mounting the socket to `/var/run/docker.sock` is enough: a container started as root, the
+image's default, keeps the socket's group when it becomes `PUID:PGID`, so `PGID` does not
+have to be the host's docker group. With `--user`, or with the socket at another path, it
+does not: pass the group with `--group-add` in the first case, and set `PGID` to it in the
+second.
+
 A socket that is missing or unreadable is a probe failure rather than a
 configuration error, because the socket belongs to the host and may well be absent
 while the sensor is being written. The message says which of the two it is. The

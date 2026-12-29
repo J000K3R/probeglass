@@ -499,7 +499,9 @@ creates the data directory if it is missing, `lchown`s it and its contents to `P
 `setgroups`/`setgid`/`setuid`, verifying with `geteuid` afterwards and refusing to
 continue if it is still root. Everything after the call in `cmd/probeglass` — the store,
 the scheduler, the API — is unprivileged, and a privileged `setuid` sets the saved uid, so
-nothing can go back.
+nothing can go back. The one group kept besides `PGID` is that of a Docker socket mounted at
+`/var/run/docker.sock`; `/proc/self/mountinfo` decides whether it was mounted, so a socket that
+is simply there, as on a host, changes nothing.
 
 The Linux half lives behind a build tag; elsewhere `Apply` is a refusal, not a no-op, when
 it is asked to run as root. Capabilities are per-thread in the kernel, so every

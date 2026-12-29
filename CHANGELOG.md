@@ -28,6 +28,11 @@ here and what the release says are the same document.
 
 ### Added
 
+- **Mounting the Docker socket is enough.** ProbeGlass finds out which group the socket
+  belongs to and keeps that group when it gives up root, so a Docker sensor no longer
+  needs `PGID` set to the number of the host's docker group. It also works where the
+  socket belongs to root. The log names the group, and warns when the socket still cannot
+  be used. Nothing changes for a container without the socket.
 - **An editor for the messages of every channel.** Telegram, Discord, Slack, Matrix,
   ntfy, Gotify, Home Assistant and webhooks now have what e-mail has: the channel's
   form shows an example of its message, and the editor writes right in it. Variables are

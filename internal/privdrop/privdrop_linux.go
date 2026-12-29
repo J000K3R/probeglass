@@ -4,7 +4,9 @@ package privdrop
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -33,6 +35,11 @@ type kernel struct {
 	getCaps   func() (caps, error)
 	keepCaps  func(bool) error
 	setCaps   func(caps) error
+
+	// dockerSocket is the group of the Docker socket, when one was mounted into
+	// this container, and canUse whether this process may open it.
+	dockerSocket func() (int, bool)
+	canUse       func(string) error
 }
 
 func newKernel() kernel {
@@ -47,7 +54,50 @@ func newKernel() kernel {
 		getCaps:   getCaps,
 		keepCaps:  keepCaps,
 		setCaps:   setCaps,
+		dockerSocket: func() (int, bool) {
+			return mountedSocket(dockerSocket, "/proc/self/mountinfo")
+		},
+		canUse: func(path string) error {
+			return syscall.Access(path, 2) // W_OK: what connecting to a socket takes
+		},
 	}
+}
+
+// dockerSocket is where a Docker sensor looks for the socket unless told otherwise.
+const dockerSocket = "/var/run/docker.sock"
+
+// mountedSocket returns the group of the socket at path, if that socket was itself
+// mounted there.
+//
+// The mount is the point. Whoever reaches this socket is root on the host, so the
+// group is only taken when somebody handed this very socket to this container. A
+// Docker host that runs the binary as root has the same file at the same path, and
+// nobody there asked for anything.
+func mountedSocket(path, mountInfo string) (int, bool) {
+	// The kernel lists the real path, and /var/run is a link to /run in many images.
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return 0, false
+	}
+	fi, err := os.Stat(path)
+	if err != nil || fi.Mode().Type() != fs.ModeSocket {
+		return 0, false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	mounts, err := os.ReadFile(mountInfo)
+	if err != nil {
+		return 0, false
+	}
+	for _, line := range strings.Split(string(mounts), "\n") {
+		// The fifth field is the mount point; see proc_pid_mountinfo(5).
+		if fields := strings.Fields(line); len(fields) > 4 && fields[4] == path {
+			return int(st.Gid), true
+		}
+	}
+	return 0, false
 }
 
 // namespaceHint is appended when the user change fails. Inside a user namespace —
@@ -111,9 +161,23 @@ func applyTo(opts Options, s Settings, k kernel) (Report, error) {
 	// Give up root. This order is forced: CAP_SETGID is gone the instant setuid
 	// runs. The supplementary groups go first of all, because root's are exactly
 	// the ones that would otherwise survive as a way back in.
-	if err := k.setgroups([]int{s.GID}); err != nil {
-		warn(opts.Logger, "could not set the supplementary group; continuing with the primary group alone",
-			"error", err, "gid", s.GID)
+	//
+	// One group may come along: that of a Docker socket mounted into this container.
+	// Its number differs from host to host, and without it the socket is there and
+	// closed. On a host without a docker group it is 0. That gives nothing away the
+	// socket has not already given: whoever can open it is root on the host.
+	groups := []int{s.GID}
+	socketGID, socketMounted := k.dockerSocket()
+	if socketMounted && socketGID != s.GID {
+		if err := k.setgroups([]int{s.GID, socketGID}); err == nil {
+			groups = append(groups, socketGID)
+		}
+	}
+	if len(groups) == 1 {
+		if err := k.setgroups(groups); err != nil {
+			warn(opts.Logger, "could not set the supplementary group; continuing with the primary group alone",
+				"error", err, "gid", s.GID)
+		}
 	}
 	if err := k.setgid(s.GID); err != nil {
 		return rep, fmt.Errorf("become gid %d: %w%s", s.GID, err, namespaceHint)
@@ -131,6 +195,16 @@ func applyTo(opts Options, s Settings, k kernel) (Report, error) {
 	// this package exists to prevent.
 	if got := k.euid(); got != s.UID {
 		return rep, fmt.Errorf("still uid %d after asking to become uid %d: refusing to run as root", got, s.UID)
+	}
+
+	// Asked of the kernel rather than worked out from the mode bits, so that the log
+	// says what is true: a socket only its owner may use stays closed whatever the group.
+	if socketMounted {
+		if err := k.canUse(dockerSocket); err != nil {
+			warn(opts.Logger, "the Docker socket is mounted, but this process may not use it", "path", dockerSocket, "group", socketGID, "error", err)
+		} else if len(groups) > 1 {
+			info(opts.Logger, "the Docker socket is mounted: keeping its group, so that Docker sensors can use it", "path", dockerSocket, "group", socketGID)
+		}
 	}
 
 	// The uid is non-zero now and the kernel has cleared the effective set, keeping

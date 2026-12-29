@@ -232,6 +232,12 @@ What ProbeGlass itself does with the socket:
   no code path that chooses the HTTP method.
 - If the socket is missing or unreadable, the probe fails and says so. It does
   not fall back to anything.
+- The daemon keeps the socket's group when it gives up root, because the socket is
+  closed to it otherwise. It does so only when `/var/run/docker.sock` was itself
+  mounted into the container, never because the file happens to exist, and it writes
+  the group's number to the log. On a host without a docker group that is group 0; the
+  daemon still runs as `PUID` and holds none of root's capabilities. Mounting the
+  socket is the decision, and leaving the mount out is how to take it back.
 
 What that does **not** protect you from:
 
@@ -387,7 +393,8 @@ same thing.
 **What root is used for, exactly.** Three things, in this order, before the database is
 opened or a port is bound: `umask` is set to `UMASK`; the data directory is created if it
 is missing; and the directory and everything inside it is handed to `PUID:PGID` with
-`lchown`. Then the process becomes that user — `setgroups`, `setgid`, `setuid` — and
+`lchown`. Then the process becomes that user — `setgroups`, `setgid`, `setuid`, with the
+group of a mounted Docker socket as the only one kept besides `PGID` — and
 checks with `geteuid` that it worked; if it did not, it refuses to continue rather than
 run as root. The chown uses `lchown` and never follows a symlink, so a link planted in a
 folder that other things can write to cannot point it at `/etc/shadow`.

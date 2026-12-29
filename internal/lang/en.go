@@ -90,6 +90,7 @@ var en = map[string]string{
 	"log.configuration":    "Correct the setting named above in the configuration file or the environment variables, then restart the container.",
 	"log.port-in-use":      "Check whether a second ProbeGlass or another program already uses this port, or choose another one with PROBEGLASS_LISTEN.",
 	"log.container-user":   "Start the container without --user or user:, and set PUID, PGID and UMASK to plain numbers.",
+	"log.docker-socket":    "Look at the owner and mode of the socket on the host: its group needs read and write. Remove the mount if no sensor watches containers.",
 	"log.database-access":  "ProbeGlass may not write to its data folder. Check who owns the folder mounted at /data, and PUID and PGID.",
 	"log.database-locked":  "Something else is holding the database. Check that only one container uses this data folder and that it is not on a network share.",
 	"log.database-damaged": "The database file is damaged. Stop the container, keep a copy of the file, and restore the latest backup.",
