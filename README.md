@@ -15,8 +15,9 @@
 
 <p align="center">
   <a href="https://probeglass.dev/"><b>Website</b></a> ·
-  <a href="https://probeglass.dev/demo.html"><b>Live demo</b></a> ·
+  <a href="https://probeglass.dev/demo/"><b>Live demo</b></a> ·
   <a href="https://docs.probeglass.dev/"><b>Documentation</b></a> ·
+  <a href="https://www.youtube.com/@ProbeGlass"><b>YouTube</b></a> ·
   <a href="https://mos-official.net/de/apps.html?search=probeglass"><b>MOS Hub</b></a> ·
   <a href="https://github.com/J000K3R/probeglass-homeassistant"><b>Home Assistant</b></a>
 </p>
@@ -27,9 +28,12 @@ megabytes of memory — and a dashboard that answers what you ask during an
 outage: *what is down, since when, and how often has it happened?*
 
 <p align="center">
-  <a href="https://probeglass.dev/demo.html"><img src="docs/images/headings/live-demo.svg" alt="Open the live demo: the real dashboard in your browser, one sensor of every type" width="49%"></a>
+  <a href="https://probeglass.dev/demo/"><img src="docs/images/headings/live-demo.svg" alt="Open the live demo: the real dashboard in your browser, one sensor of every type" width="49%"></a>
   <a href="https://mos-official.net/de/apps.html?search=probeglass"><img src="docs/images/headings/mos-hub-card.svg" alt="Install it from the MOS Hub: one click on MOS, nothing to prepare by hand" width="49%"></a>
 </p>
+
+**New here?** Watch [What is ProbeGlass?](https://youtu.be/onl3qld-LlU) on YouTube,
+in under two minutes, or click through the [live demo](https://probeglass.dev/demo/).
 
 > **0.7.0: knows your network, guards itself.** A network scan that says what
 > each device is and what is worth watching; encrypted backups; an audit log and
@@ -48,7 +52,7 @@ outage: *what is down, since when, and how often has it happened?*
 
 Five views of the same sensors — **cards, list, tree, wall and map** — and
 **eight themes**. Click through it yourself in the
-[live demo](https://probeglass.dev/demo.html).
+[live demo](https://probeglass.dev/demo/).
 
 <a name="what-it-does"></a>
 <p><img src="docs/images/headings/features.svg" alt="What it does" width="100%"></p>
