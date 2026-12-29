@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +109,75 @@ func TestRestoreBringsBackASensorsIcon(t *testing.T) {
 	}
 	if c.Icon != f.sensor.Icon {
 		t.Errorf("the restored icon is %q, want %q", c.Icon, f.sensor.Icon)
+	}
+}
+
+// TestRestoreTranslatesTheIDsInSettings: the status page and the weekly report number
+// what they show, and the numbers mean something else on another installation.
+func TestRestoreTranslatesTheIDsInSettings(t *testing.T) {
+	ctx := context.Background()
+	f := newBackupFixture(t)
+	set := func(key, value string) {
+		t.Helper()
+		if err := f.store.SetSetting(ctx, key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := func(id int64) string {
+		return fmt.Sprintf(`{"history_days":90,"sections":[{"sensors":[{"id":%d,"label":"Internet"}],"title":"Home"}],"title":"Status"}`, id)
+	}
+	set(model.SettingStatusPage, page(f.sensor.ID))
+	set(settingReportChannels, strconv.FormatInt(f.channel.ID, 10))
+	file := f.export(t, ExportOptions{Scope: BackupScopeConfig})
+
+	// Somewhere else, where the old numbers belong to other rows.
+	fresh := newTestStore(t)
+	mustSensor(t, fresh, model.Sensor{Name: "Printer", Type: model.SensorTCP, Target: "10.0.0.9:9100"})
+	other := model.Channel{Name: "other", Type: "ntfy", Enabled: true, Config: map[string]string{"url": "https://ntfy.example.org/x"}}
+	if err := fresh.CreateChannel(ctx, &other); err != nil {
+		t.Fatal(err)
+	}
+	result, err := fresh.Restore(ctx, bytes.NewReader(file), RestoreOptions{SkipSafetyCopy: true})
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if result.SelectionNotice {
+		t.Error("the file says which sensor is which, and the selection was still reported as cleared")
+	}
+	router, err := fresh.GetSensorByName(ctx, "Router")
+	if err != nil {
+		t.Fatal(err)
+	}
+	telegram, err := fresh.GetChannelByName(ctx, "telegram")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if router.ID == f.sensor.ID || telegram.ID == f.channel.ID {
+		t.Fatal("the ids did not move, so this test shows nothing")
+	}
+	if got, want := fresh.Setting(ctx, model.SettingStatusPage, ""), page(router.ID); got != want {
+		t.Errorf("status page is\n%s\nwant\n%s", got, want)
+	}
+	if got, want := fresh.Setting(ctx, settingReportChannels, ""), strconv.FormatInt(telegram.ID, 10); got != want {
+		t.Errorf("report goes to %q, want %q", got, want)
+	}
+
+	// The same file as an older version wrote it: no ids to go by.
+	old := regexp.MustCompile(`(?m)^\s*"id": \d+,\n`).ReplaceAll(file, nil)
+	if bytes.Equal(old, file) {
+		t.Fatal("the file does not spell ids the way this test removes them")
+	}
+	result, err = fresh.Restore(ctx, bytes.NewReader(old), RestoreOptions{SkipSafetyCopy: true})
+	if err != nil {
+		t.Fatalf("restore an older file: %v", err)
+	}
+	if !result.SelectionNotice {
+		t.Error("the selections were cleared without saying so")
+	}
+	if got := fresh.Setting(ctx, model.SettingStatusPage, ""); strings.Contains(got, `"id"`) || !strings.Contains(got, `"Home"`) {
+		t.Errorf("an older file left the status page as %s", got)
+	}
+	if got := fresh.Setting(ctx, settingReportChannels, "none"); got != "" {
+		t.Errorf("an older file left the report going to %q", got)
 	}
 }

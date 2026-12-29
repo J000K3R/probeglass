@@ -1257,6 +1257,7 @@ const en = {
   'backup.confirmRestoreAgain': 'This cannot be undone in the dashboard. A copy of the database is written to the data directory first, and that copy is the way back. Restore now?',
   'backup.restored': 'Restored: {sensors} sensors, {channels} channels. Reloading…',
   'backup.safetyCopy': 'The state from before is kept as {name}, next to the database.',
+  'backup.selectionNotice': 'This file comes from a version before 0.8.0. Please choose the sensors of the status page and the channels of the weekly report again.',
   'backup.epochNotice': 'This file was written before some sessions were signed out, so those sign-ins are valid again.',
   'backup.secretWarning': 'This file holds the password hashes, the two-factor secrets and the credentials of every alert channel in plain text. It is worth as much as the database itself — keep it somewhere you would keep the database.',
   'backup.epochWarning': 'Sign-ins stay valid across a restore. Restoring an older file brings back sessions that were signed out after it was written.',

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -195,6 +196,9 @@ type BackupReadKey struct {
 
 // BackupChannel is one alert channel, credentials and all.
 type BackupChannel struct {
+	// ID is the row the channel had where the file was written. It is there for the
+	// settings that number their channels, see remapSettings, and is never restored.
+	ID      int64             `json:"id,omitempty"`
 	Name    string            `json:"name"`
 	Type    string            `json:"type"`
 	Config  map[string]string `json:"config"`
@@ -204,6 +208,9 @@ type BackupChannel struct {
 
 // BackupSensor is one sensor, with the names of the channels that alert for it.
 type BackupSensor struct {
+	// ID is the row the sensor had where the file was written, for the same reason
+	// as a channel's.
+	ID       int64  `json:"id,omitempty"`
 	Name     string `json:"name"`
 	Type     string `json:"type"`
 	Target   string `json:"target"`
@@ -641,7 +648,7 @@ func exportSites(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Counts
 
 func exportChannels(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Counts) error {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT name, type, config, enabled, managed FROM channels
+		SELECT id, name, type, config, enabled, managed FROM channels
 		ORDER BY name COLLATE NOCASE ASC`)
 	if err != nil {
 		return err
@@ -658,7 +665,7 @@ func exportChannels(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Cou
 			enabled int
 			managed int
 		)
-		if err := rows.Scan(&channel.Name, &channel.Type, &config, &enabled, &managed); err != nil {
+		if err := rows.Scan(&channel.ID, &channel.Name, &channel.Type, &config, &enabled, &managed); err != nil {
 			return err
 		}
 		// The stored config holds the real token. It travels as it is; see the
@@ -711,6 +718,7 @@ func exportSensors(ctx context.Context, tx *sql.Tx, jw *jsonWriter, counts *Coun
 			&r.sensor.EscalateAfter, &r.sensor.SortOrder, &managed, &r.sensor.Origin); err != nil {
 			return err
 		}
+		r.sensor.ID = r.id
 		r.sensor.Enabled = enabled != 0
 		r.sensor.Managed = managed != 0
 		r.sensor.Site = site
@@ -1030,6 +1038,9 @@ type RestoreResult struct {
 	// sessions back, which is a security decision, so it is returned rather than
 	// only logged.
 	TokenEpochNotice bool `json:"token_epoch_notice,omitempty"`
+	// SelectionNotice is set when the sensors of the status page or the channels of
+	// the weekly report were cleared, because the file does not say which they are.
+	SelectionNotice bool `json:"selection_notice,omitempty"`
 }
 
 // Restore reads a backup and puts it in place of what is here.
@@ -1094,8 +1105,13 @@ func (s *Store) Restore(ctx context.Context, r io.Reader, opts RestoreOptions) (
 		if err != nil {
 			return err
 		}
+		cleared, err := remapSettings(ctx, tx, doc)
+		if err != nil {
+			return err
+		}
 		result.Counts = counts
 		result.TokenEpochNotice = notice
+		result.SelectionNotice = cleared
 		return nil
 	})
 	if err != nil {
@@ -1284,6 +1300,157 @@ func restoreAll(ctx context.Context, tx *sql.Tx, doc BackupDoc) (Counts, bool, e
 	}
 
 	return counts, notice, nil
+}
+
+// settingReportChannels is report.KeyChannels, which this package cannot import.
+const settingReportChannels = "report.channels"
+
+// remapSettings translates the ids inside the restored settings.
+//
+// Two settings number what they refer to: the public status page its sensors, and
+// the weekly report its channels. Everything else in the document goes by name, so a
+// restored sensor may well have another id than it had — and the old one may now be
+// somebody else's, which on a public page shows a sensor nobody chose to publish.
+//
+// A file written before 0.8.0 does not say which sensor an id was. Its selections are
+// cleared, on this installation too: nothing in the file proves that it was written
+// here, and an empty page is the error that can be seen and put right. The first
+// result says whether that happened.
+func remapSettings(ctx context.Context, tx *sql.Tx, doc BackupDoc) (bool, error) {
+	if doc.Settings == nil {
+		return false, nil
+	}
+	sensorNames, channelNames := map[int64]string{}, map[int64]string{}
+	if doc.Sensors != nil {
+		for _, s := range *doc.Sensors {
+			if s.ID != 0 {
+				sensorNames[s.ID] = s.Name
+			}
+		}
+	}
+	if doc.Channels != nil {
+		for _, c := range *doc.Channels {
+			if c.ID != 0 {
+				channelNames[c.ID] = c.Name
+			}
+		}
+	}
+	sensors, err := idsByOldID(ctx, tx, "sensors", sensorNames)
+	if err != nil {
+		return false, err
+	}
+	channels, err := idsByOldID(ctx, tx, "channels", channelNames)
+	if err != nil {
+		return false, err
+	}
+
+	cleared := false
+	save := func(key, value string) error {
+		_, err := tx.ExecContext(ctx, `UPDATE settings SET value = ? WHERE key = ?`, value, key)
+		return err
+	}
+	if raw := (*doc.Settings)[model.SettingStatusPage]; raw != "" {
+		page, had, err := remapStatusPage(raw, sensors)
+		if err != nil {
+			// Unreadable here is unreadable to the page as well, which then starts from
+			// its defaults. Not worth refusing the rest of the file over.
+			page = ""
+		}
+		if err := save(model.SettingStatusPage, page); err != nil {
+			return false, err
+		}
+		cleared = had && len(sensorNames) == 0
+	}
+	if raw := (*doc.Settings)[settingReportChannels]; raw != "" {
+		kept := []string{}
+		for _, part := range strings.Split(raw, ",") {
+			old, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+			if err != nil {
+				continue
+			}
+			if id, ok := channels[old]; ok {
+				kept = append(kept, strconv.FormatInt(id, 10))
+			}
+		}
+		if err := save(settingReportChannels, strings.Join(kept, ",")); err != nil {
+			return false, err
+		}
+		cleared = cleared || len(channelNames) == 0
+	}
+	return cleared, nil
+}
+
+// idsByOldID maps the ids a file used to the ids the same names have here.
+func idsByOldID(ctx context.Context, tx *sql.Tx, table string, names map[int64]string) (map[int64]int64, error) {
+	// The table name is a constant of the two call sites, as in restoreRollups.
+	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM `+table)
+	if err != nil {
+		return nil, err
+	}
+	here := map[string]int64{}
+	if err := eachRow(rows, func(r *sql.Rows) error {
+		var id int64
+		var name string
+		if err := r.Scan(&id, &name); err != nil {
+			return err
+		}
+		here[strings.ToLower(name)] = id
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	out := map[int64]int64{}
+	for old, name := range names {
+		if id, ok := here[strings.ToLower(name)]; ok {
+			out[old] = id
+		}
+	}
+	return out, nil
+}
+
+// remapStatusPage rewrites the sensor ids in a stored status page and drops the
+// entries that have none here. It reads the page as plain JSON, because its type
+// lives in a package that imports this one, and so leaves every other field alone.
+// The bool says whether the page had any entries.
+func remapStatusPage(raw string, ids map[int64]int64) (string, bool, error) {
+	var page map[string]any
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&page); err != nil {
+		return "", false, err
+	}
+	had := false
+	sections, _ := page["sections"].([]any)
+	for _, s := range sections {
+		section, ok := s.(map[string]any)
+		if !ok {
+			continue
+		}
+		entries, _ := section["sensors"].([]any)
+		kept := []any{}
+		for _, e := range entries {
+			had = true
+			entry, ok := e.(map[string]any)
+			if !ok {
+				continue
+			}
+			number, ok := entry["id"].(json.Number)
+			if !ok {
+				continue
+			}
+			old, err := number.Int64()
+			if err != nil {
+				continue
+			}
+			if id, ok := ids[old]; ok {
+				entry["id"] = id
+				kept = append(kept, entry)
+			}
+		}
+		section["sensors"] = kept
+	}
+	out, err := json.Marshal(page)
+	return string(out), had, err
 }
 
 func derefRollups(list *[]BackupRollup) []BackupRollup {

@@ -10515,6 +10515,7 @@ function finishRestore(out) {
   let message = t('backup.restored', { sensors: counts.sensors ?? 0, channels: counts.channels ?? 0 });
   if (out.safety_copy) message += ' ' + t('backup.safetyCopy', { name: out.safety_copy });
   if (out.token_epoch_notice) message += ' ' + t('backup.epochNotice');
+  if (out.selection_notice) message += ' ' + t('backup.selectionNotice');
   toast(message);
   setTimeout(() => location.reload(), 4000);
 }

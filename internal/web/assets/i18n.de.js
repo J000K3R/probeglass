@@ -1254,6 +1254,7 @@ export const de = {
   'backup.confirmRestoreAgain': 'Das lässt sich im Dashboard nicht rückgängig machen. Vorher wird eine Kopie der Datenbank ins Datenverzeichnis geschrieben, und diese Kopie ist der Weg zurück. Jetzt wiederherstellen?',
   'backup.restored': 'Wiederhergestellt: {sensors} Sensoren, {channels} Kanäle. Lädt neu …',
   'backup.safetyCopy': 'Der Zustand von vorher bleibt als {name} neben der Datenbank liegen.',
+  'backup.selectionNotice': 'Diese Datei stammt aus einer Version vor 0.8.0. Wähle die Sensoren der Statusseite und die Kanäle des Wochenberichts bitte neu aus.',
   'backup.epochNotice': 'Diese Datei wurde geschrieben, bevor einige Sitzungen abgemeldet wurden; diese Anmeldungen sind also wieder gültig.',
   'backup.secretWarning': 'In dieser Datei stehen die Passwort-Hashes, die Geheimnisse des zweiten Faktors und die Zugangsdaten jedes Meldekanals im Klartext. Sie ist so viel wert wie die Datenbank selbst — bewahre sie dort auf, wo du auch die Datenbank aufbewahren würdest.',
   'backup.epochWarning': 'Anmeldungen bleiben über eine Wiederherstellung hinweg gültig. Wer eine ältere Datei einspielt, holt Sitzungen zurück, die danach abgemeldet wurden.',

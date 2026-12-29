@@ -72,6 +72,11 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **A restored status page shows the sensors it was given.** The status page and
+  the weekly report refer to sensors and channels by number, and a restore on
+  another installation numbers them anew, so a public page could show a sensor
+  nobody had chosen. Backups now say which is which. One written before 0.8.0 does
+  not: restoring it clears both selections, and the dashboard asks for them again.
 - **Maintenance windows are part of a backup.** They were left out, so an
   installation restored somewhere new had none. Restoring an older backup leaves the
   windows that are there alone.

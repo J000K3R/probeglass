@@ -232,6 +232,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		"counts":             result.Counts,
 		"safety_copy":        baseName(result.SafetyCopy),
 		"token_epoch_notice": result.TokenEpochNotice,
+		"selection_notice":   result.SelectionNotice,
 	})
 }
 
