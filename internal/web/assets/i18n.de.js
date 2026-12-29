@@ -1436,6 +1436,9 @@ export const de = {
   'settings.uptime': 'Läuft seit',
   'settings.built': 'Gebaut',
   'settings.logLevel': 'Log-Stufe',
+  'settings.madeHow': 'Entstehung',
+  'settings.madeHowText': 'ProbeGlass ist ein Hobbyprojekt und vibe-coded: im Dialog mit einem KI-Agenten geschrieben, MIT-Lizenz, ohne Gewähr.',
+  'settings.madeHowLink': 'Wer das macht, und wie (Englisch)',
   'settings.none': 'nicht gesetzt',
 
   // Die Fußzeile unter der Einstellungsseite: der Weg hinaus zu den Seiten, die
