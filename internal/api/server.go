@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +44,8 @@ type Server struct {
 	report     *report.Manager
 	readUPS    func(context.Context, model.Sensor) (string, map[string]string, error)
 	log        *slog.Logger
+	// slowAfter is slowRequestThreshold, except in a test that cannot wait for it.
+	slowAfter  time.Duration
 	assets     fs.FS
 	assetETags map[string]string
 
@@ -126,6 +129,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		dispatcher: opts.Dispatcher,
 		broker:     opts.Broker,
 		log:        log,
+		slowAfter:  slowRequestThreshold,
 		assets:     opts.Assets,
 		assetETags: opts.AssetETags,
 		logins:     newLoginLimiter(5, time.Minute, time.Hour),
@@ -474,6 +478,24 @@ func matchesETag(header, tag string) bool {
 // seconds means something is wrong, and the log line says what to check.
 const slowRequestThreshold = 10 * time.Second
 
+// abandoned reports whether a request failed only because it was called off: the
+// browser was closed, reloaded or moved on, or this process is stopping. The
+// queries a handler still had running then fail with it, and nobody is left to
+// read the answer.
+//
+// The cause is looked at as well as the request. A disk that fills up while a
+// browser happens to leave is still a full disk.
+func abandoned(r *http.Request, cause error) bool {
+	return errors.Is(r.Context().Err(), context.Canceled) &&
+		(errors.Is(cause, context.Canceled) || errors.Is(cause, sql.ErrTxDone))
+}
+
+// isEventStream reports whether the response was a Server-Sent Events stream,
+// which stays open for as long as somebody is looking at the dashboard.
+func isEventStream(h http.Header) bool {
+	return strings.HasPrefix(h.Get("Content-Type"), "text/event-stream")
+}
+
 // hashesPasswords reports whether the request is one of the handlers that spends its
 // time in bcrypt rather than in the database: signing in, the first-time setup, and
 // everything that checks or sets a password.
@@ -524,7 +546,8 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 		elapsed := time.Since(start)
 
 		// Exactly one request line per request, at error for a server-side
-		// failure, at debug for a health check that passed and at info otherwise. The error line carries the same four
+		// failure, at debug for a health check that passed or a request the browser
+		// called off, and at info otherwise. The error line carries the same four
 		// fields plus what went wrong, so it is a strict superset of the info
 		// line and nothing is lost by not also writing that one.
 		//
@@ -539,6 +562,11 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 		// 401 and 429 as ordinary traffic — and the body already carries the
 		// explanation for whoever caused it.
 		switch {
+		case rec.status >= 500 && abandoned(r, rec.cause):
+			s.log.Debug("http request",
+				"method", r.Method, "path", logPath(r.URL.Path),
+				"status", rec.status, "duration_ms", elapsed.Milliseconds(),
+				"error", rec.cause)
 		case rec.status >= 500:
 			attrs := []any{
 				"method", r.Method, "path", logPath(r.URL.Path),
@@ -568,7 +596,10 @@ func (s *Server) withMiddleware(next http.Handler) http.Handler {
 		// first — the database, or a handler that is slow because hashing is
 		// expensive by design. Both are real; guessing the wrong one costs the
 		// reader an evening with a disk that was never at fault.
-		if elapsed >= slowRequestThreshold {
+		//
+		// The event stream is left out: how long it lasted is how long the
+		// dashboard was open.
+		if elapsed >= s.slowAfter && !isEventStream(rec.Header()) {
 			hint := "the database may be locked or on a stalled disk"
 			if hashesPasswords(r) {
 				hint = "this one hashes a password, and bcrypt is slow on purpose; " +

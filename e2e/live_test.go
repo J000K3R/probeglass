@@ -189,6 +189,13 @@ func TestLiveUpdatesPatchTheBoardWithoutAReload(t *testing.T) {
 			head.Down, head.DownRows)
 	}
 
+	// The glow behind the page is coloured by the same event as the headline. Left to
+	// the next redraw it stays green for a while behind a sentence about an outage.
+	if mood := read[string](t, ctx, `document.documentElement.dataset.mood || ''`, "the glow"); mood != "down" {
+		capture(t, ctx, dir, "live-glow-behind")
+		t.Errorf("the row says the sensor is down and the glow behind the page says %q", mood)
+	}
+
 	// The header is patched from the event as well, without asking the server for
 	// anything. It is allowed to move by more than one: the example sensors are
 	// being probed for real while this runs.
@@ -216,6 +223,47 @@ func TestLiveUpdatesPatchTheBoardWithoutAReload(t *testing.T) {
 			"a board that redraws itself on every check is worse than one that stands still",
 			opened)
 	}
+}
+
+// TestASilentUPSDoesNotHoldUpItsWindow opens the window of a UPS that takes the
+// connection and never answers. The live read gives up after ten seconds; what is
+// stored has to be on screen long before that, and the window has to say so when the
+// read has failed.
+func TestASilentUPSDoesNotHoldUpItsWindow(t *testing.T) {
+	browser := findBrowser(t)
+	base := startServer(t, buildBinary(t))
+	ctx, done := openBrowser(t, browser)
+	defer done()
+	dir := artifactsDir(t)
+
+	firstRun(t, ctx, base, dir)
+
+	// Never accepted by this test, only by the kernel: connected, and silent.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("could not open the port of the silent UPS: %v", err)
+	}
+	defer func() { _ = ln.Close() }()
+	name := testSensorPrefix + "ups"
+	createSensorThroughTheAPI(t, ctx, dir, name, "nut", ln.Addr().String())
+	eventually(t, ctx, cardExists(name), "the UPS was never drawn on the board", dir,
+		"ups-missing", 30*time.Second)
+	id := read[int](t, ctx, sensorID(name), "the id of the UPS")
+
+	if err := withTimeout(ctx, func(tctx context.Context) error {
+		return chromedp.Do(tctx, chromedp.Evaluate[chromedp.Void](
+			fmt.Sprintf(`location.hash = '#/sensor/%d'`, id)))
+	}); err != nil {
+		t.Fatalf("could not open the window of the UPS: %v", err)
+	}
+	eventually(t, ctx, `!!document.querySelector('#detail-body .detail-stats') &&
+		!!document.querySelector('#detail-ups [role=status]')`,
+		"the window of a UPS that does not answer shows nothing until the read has given up",
+		dir, "ups-window-waits", 5*time.Second)
+	eventually(t, ctx, `!!document.querySelector('#detail-ups .banner.warn') &&
+		!document.querySelector('#detail-ups [role=status]')`,
+		"the window never says that the UPS could not be read",
+		dir, "ups-window-silent", 20*time.Second)
 }
 
 // TestLiveOffStopsTheStream checks the switch, from both ends.

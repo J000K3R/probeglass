@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // The request log is the only trace a server-side failure leaves. A 5xx that
@@ -216,6 +219,96 @@ func TestClientErrorDoesNotLogAsServerFault(t *testing.T) {
 	}
 	if status, ok := attr(info[0], "status"); !ok || status != "400" {
 		t.Errorf("info line status = %q (present=%v), want 400", status, ok)
+	}
+}
+
+// TestCancelledRequestIsNotAnError covers the browser that is closed or reloaded
+// while an answer is being put together. Nothing is broken and nobody is waiting,
+// so it must not be the red line that sends somebody looking for a fault.
+func TestCancelledRequestIsNotAnError(t *testing.T) {
+	logs := newCapturedLogs()
+	h := newHarnessWith(t, logs.logger())
+	h.setup()
+
+	const key = "pg_test_api_key_1234567890"
+	handler := h.keyedServer(key).Config.Handler
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/api/summary", nil).WithContext(ctx)
+	req.Header.Set("X-API-Key", key)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	if failures := logs.find("http request failed"); len(failures) != 0 {
+		t.Errorf("a request the browser called off was logged as a failure:\n%s", dump(failures))
+	}
+	lines := forPath(logs.find("http request"), "/api/summary")
+	if len(lines) != 1 || lines[0].Level != slog.LevelDebug {
+		t.Errorf("want exactly one line at debug, got:\n%s", dump(lines))
+	}
+}
+
+// TestCancelledRequestKeepsARealFailure is the other half: a fault that happens
+// while the browser leaves is still a fault.
+func TestCancelledRequestKeepsARealFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	gone := httptest.NewRequest(http.MethodGet, "/api/summary", nil).WithContext(ctx)
+	here := httptest.NewRequest(http.MethodGet, "/api/summary", nil)
+
+	if !abandoned(gone, fmt.Errorf("list sensors: %w", context.Canceled)) {
+		t.Error("a query cancelled along with its request counts as a failure")
+	}
+	if abandoned(gone, errors.New("database or disk is full")) {
+		t.Error("a full disk is hidden because the browser left at the same time")
+	}
+	if abandoned(gone, nil) {
+		t.Error("a failure without a known cause is hidden")
+	}
+	if abandoned(here, context.Canceled) {
+		t.Error("a cancellation inside the server is hidden although the browser is waiting")
+	}
+}
+
+// TestSlowRequestLeavesTheEventStreamOut opens the stream the dashboard keeps open
+// and closes it again. With the threshold at zero every request is slow, so the
+// ordinary one is the proof that the warning still works.
+func TestSlowRequestLeavesTheEventStreamOut(t *testing.T) {
+	logs := newCapturedLogs()
+	h := newHarnessWith(t, logs.logger())
+	h.setup()
+
+	// A server of its own: the harness is already answering requests, and the
+	// threshold must not change underneath one.
+	srv, err := New(context.Background(), Options{
+		Config: h.server.cfg, Store: h.store, Scheduler: h.server.sched,
+		Dispatcher: h.server.dispatcher, Broker: h.server.broker, Logger: h.server.log,
+	})
+	if err != nil {
+		t.Fatalf("build server: %v", err)
+	}
+	srv.slowAfter = 0
+	handler := srv.Handler()
+
+	do := func(ctx context.Context, path string) {
+		req := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
+		req.AddCookie(h.cookie)
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	do(context.Background(), "/api/sensors")
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	do(ctx, "/api/events")
+
+	if n := len(forPath(logs.find("http request"), "/api/events")); n != 1 {
+		t.Fatalf("the stream left %d request lines, want 1: it was never opened", n)
+	}
+	slow := logs.find("slow request")
+	if len(forPath(slow, "/api/events")) != 0 {
+		t.Errorf("an open dashboard is reported as a slow request:\n%s", dump(slow))
+	}
+	if len(forPath(slow, "/api/sensors")) != 1 {
+		t.Errorf("an ordinary slow request is no longer reported:\n%s", dump(slow))
 	}
 }
 

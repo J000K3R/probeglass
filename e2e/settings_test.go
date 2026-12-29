@@ -179,6 +179,43 @@ func TestSettingsShowsOneCategoryAtATime(t *testing.T) {
 	}
 }
 
+// TestSettingsOverviewFitsAPhone holds the overview to the width of the screen.
+// Its quick switches once stood on one line whatever the width, and pushed the
+// whole page 73 pixels past the edge of a phone.
+func TestSettingsOverviewFitsAPhone(t *testing.T) {
+	browser := findBrowser(t)
+	base := startServer(t, buildBinary(t))
+	ctx, done := openBrowser(t, browser)
+	defer done()
+	dir := artifactsDir(t)
+
+	firstRun(t, ctx, base, dir)
+
+	for _, width := range []int64{320, 390, 430} {
+		if err := withTimeout(ctx, func(tctx context.Context) error {
+			return chromedp.Do(tctx,
+				chromedp.EmulateViewport(width, 844),
+				chromedp.Evaluate[chromedp.Void](`location.hash = '#/settings'`),
+				chromedp.Poll[chromedp.Void](
+					`!!document.querySelector('.sv-hub .sv-tile') && innerWidth <= 430`,
+					chromedp.WithPollingTimeout(15*time.Second)),
+			)
+		}); err != nil {
+			capture(t, ctx, dir, "settings-phone-missing")
+			t.Fatalf("the settings overview was never drawn at %d px: %v", width, err)
+		}
+		over := read[[]string](t, ctx, `[...document.querySelectorAll('.sv-hub, .sv-hub *')]
+			.filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5)
+			.map((el) => String(el.className.baseVal ?? el.className) || el.tagName)`,
+			"what reaches past the edge")
+		if len(over) > 0 {
+			capture(t, ctx, dir, "settings-phone-overflow")
+			t.Errorf("at %d px these parts of the settings overview reach past the edge of "+
+				"the screen: %v", width, over)
+		}
+	}
+}
+
 // chooseCategory presses a category tab, failing the test rather than an
 // assertion when the tab cannot be reached at all — a category that is not there
 // is a different problem from one that is there and shows the wrong thing. It

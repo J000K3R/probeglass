@@ -53,7 +53,7 @@ Five views of the same sensors — **cards, list, tree, wall and map** — and
 <a name="what-it-does"></a>
 <p><img src="docs/images/headings/features.svg" alt="What it does" width="100%"></p>
 
-- **Eighteen sensor types** with device and app templates, configured in the web UI
+- **Nineteen sensor types** with device and app templates, configured in the web UI
   or declared in YAML.
 - **A network scan** that finds what is on your network, says what each device is
   and suggests the checks worth having.

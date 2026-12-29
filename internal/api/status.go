@@ -35,8 +35,13 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 
 	page, err := status.Build(r.Context(), s.store, s.sched.Snapshots(), time.Now(), "/status/"+given)
 	if err != nil {
-		s.log.Error("build the public status page", "error", err)
-		http.Error(w, "the status page could not be built", http.StatusInternalServerError)
+		const msg = "the status page could not be built"
+		// A page for a person, so the answer is a sentence and not JSON; the
+		// request line still gets the cause.
+		if rec, ok := w.(*statusRecorder); ok {
+			rec.recordFailure(http.StatusInternalServerError, msg, err)
+		}
+		http.Error(w, msg, http.StatusInternalServerError)
 		return
 	}
 	// An administrator who opens the shared link is also the person who may
@@ -61,7 +66,7 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy",
 		"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; base-uri 'none'; form-action 'none'")
 
-	if err := status.Render(w, page, r.Header.Get("Accept-Language")); err != nil {
+	if err := status.Render(w, page, r.Header.Get("Accept-Language")); err != nil && r.Context().Err() == nil {
 		s.log.Error("render the public status page", "error", err)
 	}
 }

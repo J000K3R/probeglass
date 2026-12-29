@@ -2279,6 +2279,8 @@ fieldset.catalog-checks > legend { padding: 0 var(--sp-1); font-weight: 600; }
 
 
 #detail-body { padding: var(--sp-4); display: grid; gap: var(--sp-3); }
+/* Only there so that the live values can be redrawn on their own. */
+#detail-ups { display: contents; }
 .detail-sub { font-family: var(--mono); font-size: var(--text-4); }
 .detail-tags { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0; }
 .tag-chip {
@@ -4052,7 +4054,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .settings-main label.field > span, .settings-main h3 { display: inline-flex; align-items: center; gap: 6px; }
 
 /* ------------------------------------------------------------- overview */
-.sv-hub { display: grid; gap: var(--sp-5); }
+.sv-hub { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
 .sv-hub-lead { margin: calc(-1 * var(--sp-2)) 0 0; color: var(--text-dim); font-size: var(--text-2); }
 .sv-quicks { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .sv-quick {
@@ -4162,8 +4164,16 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 @media (max-width: 680px) {
   .sv-row { grid-template-columns: 1fr; gap: var(--sp-2); }
   .sv-theme { width: calc(33% - 8px); min-width: 96px; }
-  .sv-tiles { grid-template-columns: 1fr 1fr; }
+  .sv-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
   .sv-tile { min-height: 0; padding: var(--sp-4); }
+  .sv-tile-title { max-width: 100%; overflow-wrap: break-word; hyphens: auto; }
+  /* A quick switch takes the whole line, its name above it: four themes and the
+     word beside them are wider than a phone. */
+  .sv-quick { flex: 1 1 100%; min-width: 0; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; border-radius: 18px; }
+  .sv-quick-label { padding-left: 6px; }
+  .sv-quick-seg { flex-wrap: wrap; border-radius: 14px; }
+  .sv-quick-pick { flex: 1 1 auto; }
+  .sv-quick-btn { justify-content: center; }
 }
 
 /* Groups as cards: the table stays a table underneath — dragging a row is how
