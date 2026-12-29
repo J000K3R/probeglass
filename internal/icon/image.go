@@ -35,6 +35,12 @@ const (
 	// background is shown at its own quality.
 	BackgroundMaxBytes = 12 << 20
 	BackgroundMaxSide  = 4096
+
+	// PictureMaxBytes and PictureMaxSide bound a picture for an e-mail. It travels
+	// inside every message, so it is held to what a mail can carry; 1600 pixels are
+	// more than twice the width a mail is read at.
+	PictureMaxBytes = 1 << 20
+	PictureMaxSide  = 1600
 )
 
 // Limits is one size policy for an uploaded image: how many bytes and pixels it
@@ -49,6 +55,8 @@ type Limits struct {
 var (
 	// IconLimits is the policy for the symbols a sensor, site, group or tag wears.
 	IconLimits = Limits{MaxBytes: MaxBytes, MaxSide: MaxSide, Noun: "an icon"}
+	// PictureLimits is the policy for a logo or a picture in an e-mail.
+	PictureLimits = Limits{MaxBytes: PictureMaxBytes, MaxSide: PictureMaxSide, Noun: "a picture"}
 	// BackgroundLimits is the policy for the status page's background photograph.
 	BackgroundLimits = Limits{
 		MaxBytes: BackgroundMaxBytes, MaxSide: BackgroundMaxSide, Noun: "a background image",

@@ -2435,6 +2435,51 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 /* The recipe under a channel type's fields. It is not a fold and not a hint: it is
    the part of the dialog that tells somebody who has never made a Telegram bot
    where the token and the chat id come from, and they cannot know to open it. */
+/* The mail editor: controls on the left, the mail as it arrives on the right. */
+.sheet-mail { width: min(1360px, calc(100vw - 32px)); }
+.mail-open { display: flex; align-items: center; justify-content: space-between; gap: var(--pad); margin: var(--pad) 0; padding: var(--pad-sm) var(--pad); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.mail-open p { margin: 0; }
+.mail-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 24px; align-items: start; }
+.mail-controls { display: grid; gap: var(--pad-sm); min-width: 0; }
+.mail-controls h3 { margin: var(--pad-sm) 0 0; font-size: var(--text-2); }
+.mail-controls h3:first-child { margin-top: 0; }
+.mail-controls textarea { width: 100%; }
+.mail-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+.mail-card { display: grid; align-content: start; gap: 2px; padding: 0 0 var(--sp-2); text-align: left; border: 2px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); cursor: pointer; overflow: hidden; font: inherit; }
+.mail-card strong, .mail-card small { padding: 0 var(--sp-2); font-size: var(--text-4); }
+.mail-card strong { padding-top: var(--sp-1); font-size: var(--text-3); }
+.mail-card small { color: var(--text-dim); }
+.mail-card:hover { border-color: var(--border-strong); }
+.mail-card[aria-checked='true'] { border-color: var(--accent); }
+.mail-thumb { display: block; height: 124px; overflow: hidden; background: var(--surface-3); container-type: inline-size; }
+.mail-thumb iframe { display: block; width: 620px; height: 520px; border: 0; pointer-events: none; transform: scale(calc(100cqw / 620px)); transform-origin: 0 0; }
+.mail-tools, .mail-emoji { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.mail-tools { margin-bottom: var(--sp-1); }
+.mail-file { position: relative; overflow: hidden; cursor: pointer; }
+.mail-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.mail-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mail-emoji button { width: 34px; height: 34px; border: 0; border-radius: 6px; background: none; font-size: 20px; line-height: 1; cursor: pointer; }
+.mail-emoji button:hover { background: var(--surface-3); }
+.mail-controls [data-logo].is-on, .mail-width [aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.mail-checks, .mail-colours { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--pad); }
+.mail-colours input { width: 56px; height: 34px; padding: 2px; }
+.mail-preview { position: sticky; top: 76px; min-width: 0; display: grid; gap: var(--sp-2); }
+.mail-preview-head { display: flex; justify-content: space-between; align-items: end; gap: var(--pad); }
+.mail-preview-head p { margin: 0; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.mail-width { display: flex; gap: var(--sp-1); }
+.mail-frame { height: min(68vh, 760px); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-3); }
+.mail-frame iframe { display: block; width: 100%; height: 100%; margin: 0 auto; border: 0; }
+.mail-frame.is-phone iframe { width: 375px; max-width: 100%; }
+@media (max-width: 860px) {
+  .mail-edit { grid-template-columns: minmax(0, 1fr); }
+  /* Above the controls and staying there, so that typing still shows its effect. */
+  .mail-preview { order: -1; z-index: 1; padding-bottom: var(--sp-2); background: var(--surface); }
+  .mail-frame { height: 34vh; }
+  .mail-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mail-width { display: none; }
+  .mail-open { flex-wrap: wrap; }
+}
+
 /* The words of a channel's messages: one message at a time, its variables below. */
 .message-text h4 { margin: var(--pad) 0 0; font-size: var(--text-3); font-weight: 500; }
 .message-text textarea { width: 100%; }

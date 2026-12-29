@@ -48,6 +48,8 @@ type Message struct {
 	Report *Report
 	// Lang is the language of the message's own words; empty is English.
 	Lang string
+	// Images reads an uploaded picture, for a channel that can show one.
+	Images func(id int64) (mediaType string, data []byte, err error)
 }
 
 // Notifier sends one message to one destination.
@@ -224,6 +226,54 @@ type templateData struct {
 
 // render fills in a title and body, honouring a channel's custom templates.
 func render(msg Message, cfg map[string]string, now time.Time) (string, string) {
+	data := msg.data(now)
+	text := func(key, part string) string {
+		return executeTemplate(customText(cfg, key, msg.Event), lang.T(msg.Lang, "msg."+string(msg.Event)+"."+part), data)
+	}
+	return text(TemplateTitleKey, "title"), text(TemplateBodyKey, "body")
+}
+
+// own renders a single text for this message, or nothing when it is broken.
+func (msg Message) own(text string) string {
+	data := msg.data(msg.Time)
+	out, _ := renderTemplate(templateSource(text, data.Vars), data)
+	return out
+}
+
+// reportMark stands for the weekly report in a text that is about to be formatted.
+const reportMark = "\x1e"
+
+// rich is own for a text that will be formatted: the values in it are protected, so
+// only what the person wrote can be a link or a picture.
+func (msg Message) rich(text string) string {
+	data := msg.data(msg.Time)
+	for _, field := range []*string{&data.Name, &data.Type, &data.Target, &data.Group, &data.Error, &data.Message,
+		&data.DownFor, &data.DownSince, &data.Time, &data.URL,
+		&data.Sensor.Name, &data.Sensor.Target, &data.Sensor.Group, &data.Result.Message} {
+		*field = protect(*field)
+	}
+	tags := make([]string, len(data.Tags))
+	for i, tag := range data.Tags {
+		tags[i] = protect(tag)
+	}
+	data.Tags, data.Sensor.Tags = tags, tags
+	if data.Incident != nil {
+		inc := *data.Incident
+		inc.Cause, inc.AckNote, inc.AckedBy = protect(inc.Cause), protect(inc.AckNote), protect(inc.AckedBy)
+		data.Incident = &inc
+	}
+	for name, value := range data.Vars {
+		data.Vars[name] = protect(value)
+	}
+	if msg.Report != nil {
+		data.Vars["REPORT"] = reportMark
+	}
+	out, _ := renderTemplate(templateSource(text, data.Vars), data)
+	return out
+}
+
+// data is what the message's texts are rendered against.
+func (msg Message) data(now time.Time) templateData {
 	data := templateData{
 		Event:      string(msg.Event),
 		Sensor:     msg.Sensor,
@@ -258,11 +308,7 @@ func render(msg Message, cfg map[string]string, now time.Time) (string, string) 
 	}
 
 	data.Vars = variables(msg, data)
-
-	text := func(key, part string) string {
-		return executeTemplate(customText(cfg, key, msg.Event), lang.T(msg.Lang, "msg."+string(msg.Event)+"."+part), data)
-	}
-	return text(TemplateTitleKey, "title"), text(TemplateBodyKey, "body")
+	return data
 }
 
 // variables fills in what stands between percent signs in a text. A value that says
@@ -430,7 +476,7 @@ func (d *Dispatcher) deliver(ctx context.Context, ch model.Channel, msg Message)
 		d.log.Error("build notifier", "channel", ch.Name, "type", ch.Type, "error", err)
 		return
 	}
-	msg.Lang = d.Language(ctx, ch)
+	msg.Lang, msg.Images = d.Language(ctx, ch), d.Images(ctx)
 	msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -477,7 +523,7 @@ func (d *Dispatcher) SendTest(ctx context.Context, ch model.Channel, sensor mode
 		URL:    url,
 		Time:   time.Now().UTC(),
 	}
-	msg.Lang = d.Language(ctx, ch)
+	msg.Lang, msg.Images = d.Language(ctx, ch), d.Images(ctx)
 	msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -509,7 +555,7 @@ func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, b
 			defer wg.Done()
 			n, err := newFromConfig(ch.Type, ch.Config)
 			if err == nil {
-				msg := Message{Event: EventReport, URL: d.baseURL, Time: time.Now().UTC(), Lang: d.Language(ctx, ch)}
+				msg := Message{Event: EventReport, URL: d.baseURL, Time: time.Now().UTC(), Lang: d.Language(ctx, ch), Images: d.Images(ctx)}
 				report := build(msg.Lang)
 				msg.Report = &report
 				msg.Title, msg.Body = render(msg, ch.Config, msg.Time)
@@ -527,6 +573,14 @@ func (d *Dispatcher) SendReport(ctx context.Context, channels []model.Channel, b
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// Images reads uploaded pictures out of the database.
+func (d *Dispatcher) Images(ctx context.Context) func(id int64) (string, []byte, error) {
+	return func(id int64) (string, []byte, error) {
+		ic, data, err := d.store.GetIcon(ctx, id)
+		return ic.MediaType, data, err
+	}
 }
 
 // LastError reports the most recent delivery error for a channel, if any.

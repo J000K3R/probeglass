@@ -75,13 +75,16 @@ func TestPreviewOfEveryBuiltInText(t *testing.T) {
 	rep := &Report{Body: "the week", Uptime: "100%"}
 	for _, code := range lang.Codes {
 		for _, ev := range Events {
-			title, body, err := Preview(nil, ev, code, "", rep, time.Now())
-			if err != nil || title == "" || body == "" || variablePattern.MatchString(title+body) {
-				t.Errorf("%s %s: %q %q %v", code, ev, title, body, err)
+			out, err := Preview(Example{Type: "email", Event: ev, Lang: code, Report: rep, Now: time.Now()})
+			if err != nil || out.Title == "" || out.Body == "" || variablePattern.MatchString(out.Title+out.Body) {
+				t.Errorf("%s %s: %q %q %v", code, ev, out.Title, out.Body, err)
+			}
+			if !strings.Contains(out.HTML, "data:image/png") || strings.Contains(out.HTML, "cid:") {
+				t.Errorf("%s %s: the page cannot show its logo", code, ev)
 			}
 		}
 	}
-	if _, _, err := Preview(nil, "nope", "en", "", nil, time.Now()); err == nil {
+	if _, err := Preview(Example{Event: "nope"}); err == nil {
 		t.Error("an unknown event was accepted")
 	}
 }

@@ -5,6 +5,7 @@
 // in one object, views are pure functions of it, and everything the user can
 // type is escaped on the way into the DOM.
 
+import { isMailSetting, mountMailEditor } from './mailedit.js';
 import { t, applyTranslations, setLanguage, available, nameOf, locale } from './i18n.js';
 import * as C from './charts.js';
 import { helpButton, helpButtonText, init as initHelp, overlayHost } from './tooltip.js';
@@ -384,6 +385,18 @@ const groupModal = sheet({
   save: '#group-save',
   cancel: '#group-cancel',
   x: '#group-x',
+});
+
+/** mailModal is the mail editor, over the channel form it writes back into. */
+const mailModal = sheet({
+  dialog: '#modal-mail',
+  form: '#mail-form',
+  title: '#mail-heading',
+  body: '#mail-editor',
+  error: '#mail-error',
+  save: '#mail-save',
+  cancel: '#mail-cancel',
+  x: '#mail-x',
 });
 
 // A locked dialog has no way out but its own button: Escape would close it and
@@ -7060,8 +7073,51 @@ function channelField(spec, def, config) {
 function channelFields(def, config = {}) {
   const isTemplate = (spec) => spec.key === 'title_template' || spec.key === 'body_template';
   const plain = def.fields.filter((s) => !isTemplate(s)).map((s) => channelField(s, def, config)).join('');
-  return plain + languageField(def, config) + messageTexts(config) + channelSetup(def);
+  return plain + languageField(def, config)
+    + (def.type === 'email' ? mailDesign(config) : messageTexts(config)) + channelSetup(def);
 }
+
+/**
+ * mailDesign stands where the other types have their message texts: a mail has a look
+ * as well, so both are edited in a window of their own. What that window decided is
+ * kept here in hidden fields, which makes it part of the form like everything else.
+ */
+function mailDesign(config) {
+  return `<div class="mail-open"><div><strong>${esc(t('mail.title'))}</strong>
+      <p class="muted small">${esc(t('mail.hint'))}</p></div>
+      <button type="button" class="btn" id="mail-open">${esc(t('mail.open'))}</button>
+      <div id="mail-config" hidden>${mailInputs(config)}</div></div>`;
+}
+
+const mailInputs = (config) => Object.entries(config).filter(([key]) => isMailSetting(key))
+  .map(([key, value]) => `<input type="hidden" name="cfg_${esc(key)}" value="${esc(value)}">`).join('');
+
+let mailEditor = null;
+
+function openMailEditor() {
+  const form = $('#modal-form');
+  mailModal.open({ title: t('mail.title'), body: '', mode: 'mail', saveLabel: t('mail.apply') });
+  mailEditor = mountMailEditor($('#mail-editor'), {
+    api, toast, texts: state.messageTexts, config: readChannelConfig(form),
+    // Without the mail's own settings: those are the editor's draft.
+    channel: () => {
+      const channel = readChannelForm(form);
+      channel.config = Object.fromEntries(Object.entries(channel.config).filter(([key]) => !isMailSetting(key)));
+      return channel;
+    },
+  });
+}
+
+$('#mail-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const config = { ...mailEditor.draft };
+  $('#mail-config').innerHTML = mailInputs(config);
+  mailModal.close();
+  toast(t('mail.applied'));
+});
+$('#modal').addEventListener('click', (event) => {
+  if (event.target.closest('#mail-open')) openMailEditor();
+});
 
 /** loadMessageTexts reads the built-in messages and the variables they may use. */
 async function loadMessageTexts() {
@@ -7230,9 +7286,9 @@ function readChannelForm(form) {
   const type = form.elements.type.value;
   const def = state.channelTypes.find((x) => x.type === type);
   const config = readChannelConfig(form);
-  const texts = /^(language$|(title|body)_template)/;
+  const common = type === 'email' ? /^(language$|mail_|(title|body|headline)_template)/ : /^(language$|(title|body)_template)/;
   for (const key of Object.keys(config)) {
-    if (!texts.test(key) && !def.fields.some((spec) => spec.key === key)) delete config[key];
+    if (!common.test(key) && !def.fields.some((spec) => spec.key === key)) delete config[key];
   }
   return { name: form.elements.name.value.trim(), type, enabled: form.elements.enabled.checked, config };
 }

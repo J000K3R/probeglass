@@ -3,8 +3,10 @@ package notify
 import (
 	"bytes"
 	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"html/template"
+	"strconv"
 	"strings"
 
 	"github.com/j000k3r/probeglass/internal/lang"
@@ -24,6 +26,9 @@ var mailHTML string
 
 //go:embed mail/logo.png
 var mailLogo []byte
+
+//go:embed mail/logo-light.png
+var mailLogoLight []byte
 
 // mailLogoID is the Content-ID the template refers to the logo by.
 const mailLogoID = "logo@probeglass"
@@ -46,21 +51,6 @@ func (t Tone) Class() string {
 		return "text"
 	}
 	return string(t)
-}
-
-// Ink is the tone as text on white: the dashboard's light theme, darkened where
-// it needs to be to stay readable at body size.
-func (t Tone) Ink() string {
-	switch t {
-	case ToneOK:
-		return "#0b7a4c"
-	case ToneWarn:
-		return "#9a5b00"
-	case ToneCrit:
-		return "#c81e32"
-	default:
-		return "#101a30"
-	}
 }
 
 // lamp is the tone as a lamp in the rack, on the dark head of the mail.
@@ -121,19 +111,75 @@ type mailView struct {
 	Lang     string
 	Subject  string
 	Preview  string
-	LogoID   string
-	Look     mailLook
+	Style    mailStyle
+	Logo     template.URL // cid:… in a mail, data:… in a preview
+	Brand    string
 	Headline string
 	Lead     string
 	Lamps    []string
 	LampText string
-	Text     [][]string // paragraphs of lines, for a text of one's own
-	After    [][]string // the same, below the sections of a report
+	Text     template.HTML // a text of one's own
+	After    template.HTML // the same, below the sections of a report
 	Facts    []mailFact
 	Sections []ReportSection
 	URL      string
 	Action   string
-	Footer   string
+	Footer   template.HTML
+}
+
+// The measures that follow from the template's own.
+
+func (v mailView) roomy() bool { return v.Style.Size >= 30 }
+
+func (v mailView) pick(roomy, tight int) int {
+	if v.roomy() {
+		return roomy
+	}
+	return tight
+}
+
+func (v mailView) Font() template.CSS { return template.CSS(v.Style.Font) } //nolint:gosec // one of mailFonts
+func (v mailView) SmallHeadline() int { return min(v.Style.Size, 28) }
+func (v mailView) BarRadius() int     { return min(v.Style.Radius, v.Style.Bar) }
+func (v mailView) HeadTop() int       { return v.pick(22, 14) }
+func (v mailView) HeadGap() int       { return v.pick(28, 10) }
+func (v mailView) LogoSize() int      { return v.pick(28, 18) }
+func (v mailView) BrandSize() int     { return v.pick(16, 13) }
+func (v mailView) LeadSize() int      { return v.pick(16, 14) }
+func (v mailView) BodyBottom() int    { return v.pick(32, 18) }
+func (v mailView) SectionGap() int    { return v.pick(30, 18) }
+func (v mailView) ButtonGap() int     { return v.pick(24, 12) }
+func (v mailView) ButtonRadius() int  { return min(v.Style.Radius, 9) }
+func (v mailView) ButtonPad() template.CSS {
+	if v.roomy() {
+		return "12px 20px"
+	}
+	return "7px 13px"
+}
+
+// A head that is part of the sheet needs no gap twice, and turns dark with it.
+
+func (v mailView) HeadBottom() int {
+	if v.Style.HeadIsSheet {
+		return 0
+	}
+	return 30
+}
+
+func (v mailView) BodyTop() int { return v.pick(26, 12) }
+
+func (v mailView) HeadText() string {
+	if v.Style.HeadIsSheet {
+		return "text"
+	}
+	return ""
+}
+
+func (v mailView) HeadDim() string {
+	if v.Style.HeadIsSheet {
+		return "dim"
+	}
+	return ""
 }
 
 var (
@@ -142,26 +188,158 @@ var (
 	lookNeutral = mailLook{Hero: "#0d1220", Lamp: "#8fb4ff"}
 )
 
+// mailImage is a picture that travels inside the message.
+type mailImage struct {
+	ID        string
+	MediaType string
+	Data      []byte
+}
+
+// images collects the pictures of one message while it is drawn. address decides
+// what a picture's src says.
+type images struct {
+	load    func(id int64) (mediaType string, data []byte, err error)
+	address func(img mailImage) string
+	list    []mailImage
+}
+
+func (i *images) add(id, mediaType string, data []byte) string {
+	img := mailImage{ID: id, MediaType: mediaType, Data: data}
+	for _, have := range i.list {
+		if have.ID == id {
+			return i.address(have)
+		}
+	}
+	i.list = append(i.list, img)
+	return i.address(img)
+}
+
+// ref resolves the address written in a text or a setting: an uploaded picture, or
+// one on the web, which the mail app loads by itself. "" is one that is not there.
+func (i *images) ref(raw string) string {
+	if strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://") {
+		return raw
+	}
+	p := uploadPattern.FindStringSubmatch(raw)
+	if p == nil || i.load == nil {
+		return ""
+	}
+	id, err := strconv.ParseInt(p[1], 10, 64)
+	if err != nil {
+		return ""
+	}
+	mediaType, data, err := i.load(id)
+	if err != nil {
+		return ""
+	}
+	return i.add("image-"+p[1]+"@probeglass", mediaType, data)
+}
+
+// inMail and inPage are the two addresses a picture can have.
+func inMail(img mailImage) string { return "cid:" + img.ID }
+
+func inPage(img mailImage) string {
+	return "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)
+}
+
 // html draws the message. An error means the mail goes out as plain text only.
-func (e *emailNotifier) html(msg Message, subject string) ([]byte, error) {
+func (e *emailNotifier) html(msg Message, subject string, pics *images) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := mailTemplate.Execute(&buf, e.view(msg, subject)); err != nil {
+	if err := mailTemplate.Execute(&buf, e.view(msg, subject, pics)); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
-func (e *emailNotifier) view(msg Message, subject string) mailView {
+func (e *emailNotifier) view(msg Message, subject string, pics *images) mailView {
 	tr := func(key string, args ...any) string { return lang.T(msg.Lang, "mail."+key, args...) }
 	v := mailView{
-		Lang: firstNonEmpty(msg.Lang, lang.Default), Subject: subject, LogoID: mailLogoID, Look: lookNeutral,
-		URL: msg.URL, Action: tr("open.dashboard"), Footer: tr("footer"),
+		Lang: firstNonEmpty(msg.Lang, lang.Default), Subject: subject, Style: styleFor(e.cfg, msg.Event),
+		URL: msg.URL, Brand: "ProbeGlass",
+	}
+	if msg.Event == EventTest || msg.Event == EventReport {
+		v.Action = tr("open.dashboard")
+	} else {
+		v.Action = tr("open.sensor")
 	}
 	if msg.Event == EventReport {
-		e.viewReport(&v, msg)
-		return v
+		viewReport(&v, msg)
+	} else {
+		e.viewAlert(&v, msg, tr)
+	}
+	v.Preview = firstNonEmpty(v.Lead, strings.Join(strings.Fields(msg.Body), " "))
+
+	// A text somebody wrote is what they want to read, so it replaces what this file
+	// would have said and keeps the frame around it.
+	if own := customText(e.cfg, HeadlineKey, msg.Event); own != "" {
+		v.Headline = firstNonEmpty(msg.own(own), v.Headline)
+	} else if customText(e.cfg, TemplateTitleKey, msg.Event) != "" {
+		v.Headline = subject
+	}
+	custom := customText(e.cfg, TemplateBodyKey, msg.Event)
+	if custom != "" {
+		rich := msg.rich(custom)
+		if rich == "" { // broken, so the built-in text went out instead
+			rich = protectLines(msg.Body)
+		}
+		// In a report %REPORT% is the report itself: what stands before it goes above
+		// the sections and the rest below them, and a text without it is a mail
+		// without them.
+		before, after, whole := strings.Cut(rich, reportMark)
+		v.Text, v.After = markdown(before, v.Style, pics.ref), markdown(after, v.Style, pics.ref)
+		if !whole {
+			v.Sections = nil
+		}
+		v.Lead = ""
+	}
+	switch FieldValue(e.cfg, mailFactsKey) {
+	case "always":
+	case "never":
+		v.Facts = nil
+	default:
+		if custom != "" {
+			v.Facts = nil
+		}
 	}
 
+	switch logo := FieldValue(e.cfg, mailLogoKey); logo {
+	case "none":
+	case "":
+		// The logo is drawn for a dark head. One on the sheet may see both light and
+		// dark, and has its needle in a blue that shows on either.
+		data := mailLogo
+		if v.Style.HeadIsSheet && luminance(v.Style.Hero) > 0.4 {
+			data = mailLogoLight
+		}
+		v.Logo = template.URL(pics.add(mailLogoID, "image/png", data)) //nolint:gosec // our own
+	default:
+		v.Logo = template.URL(pics.ref(logo)) //nolint:gosec // validated as upload:n
+	}
+	if own := FieldValue(e.cfg, mailBrandKey); own != "" {
+		v.Brand = own
+	}
+	if FieldValue(e.cfg, mailBrandHideKey) != "" {
+		v.Brand = ""
+	}
+	if own := FieldValue(e.cfg, mailButtonKey); own != "" {
+		v.Action = firstNonEmpty(msg.own(own), v.Action)
+	}
+	if FieldValue(e.cfg, mailButtonHideKey) != "" {
+		v.Action = ""
+	}
+	if FieldValue(e.cfg, mailFooterHideKey) == "" {
+		if own := FieldValue(e.cfg, mailFooterKey); own != "" {
+			small := v.Style
+			small.TextSize, small.Main.Text = 12, small.Main.Dim
+			v.Footer = markdown(msg.rich(own), small, pics.ref)
+		} else {
+			v.Footer = template.HTML(template.HTMLEscapeString(tr("footer"))) //nolint:gosec // escaped
+		}
+	}
+	return v
+}
+
+func (e *emailNotifier) viewAlert(v *mailView, msg Message, tr func(string, ...any) string) {
 	name, reason := msg.Sensor.Name, firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed"))
 	at := lang.Time(msg.Lang, msg.Time)
 	downFor, since := "", ""
@@ -187,7 +365,6 @@ func (e *emailNotifier) view(msg Message, subject string) mailView {
 		fact("server", tr("fact.server.value", e.host, e.port))
 		fact("encryption", map[string]string{"starttls": "STARTTLS", "tls": "TLS", "none": tr("fact.encryption.off")}[e.security])
 	case EventUp:
-		v.Look, v.Action = lookUp, tr("open.sensor")
 		v.Headline = tr("up.headline", name)
 		if downFor != "" {
 			v.Lead = tr("up.lead", downFor)
@@ -200,7 +377,6 @@ func (e *emailNotifier) view(msg Message, subject string) mailView {
 		fact("down_since", since)
 		fact("back_up", at)
 	default:
-		v.Look, v.Action = lookDown, tr("open.sensor")
 		v.Headline, v.Lead = tr("down.headline", name), reason
 		if msg.Event != EventDown {
 			v.Headline = tr("still.headline", name)
@@ -215,60 +391,25 @@ func (e *emailNotifier) view(msg Message, subject string) mailView {
 		}
 		fact("down_since", firstNonEmpty(since, at))
 	}
-
-	// A text somebody wrote is what they want to read, so it replaces what this file
-	// would have said and keeps the frame around it.
-	if customText(e.cfg, TemplateTitleKey, msg.Event) != "" {
-		v.Headline = subject
-	}
-	if customText(e.cfg, TemplateBodyKey, msg.Event) != "" {
-		v.Lead, v.Facts, v.Text = "", nil, paragraphs(msg.Body)
-	}
-	v.Preview = firstNonEmpty(v.Lead, strings.Join(strings.Fields(msg.Body), " "))
-	return v
 }
 
-// viewReport lays the weekly report out. In a text of one's own the report itself is
-// %REPORT%: what stands before it goes above the sections and the rest below them,
-// and a text without it is a mail without them.
-func (e *emailNotifier) viewReport(v *mailView, msg Message) {
+func viewReport(v *mailView, msg Message) {
 	r := msg.Report
 	if r == nil { // a report without its parts still has its text
-		v.Headline, v.Text = v.Subject, paragraphs(msg.Body)
+		v.Headline, v.Text = v.Subject, markdown(protectLines(msg.Body), v.Style, func(string) string { return "" })
 		return
 	}
 	v.Headline, v.Lead, v.LampText, v.Sections = r.Headline, r.Summary, r.LampText, r.Sections
 	for _, t := range r.Lamps {
 		v.Lamps = append(v.Lamps, t.lamp())
 	}
-	if customText(e.cfg, TemplateTitleKey, msg.Event) != "" {
-		v.Headline = v.Subject
-	}
-	if customText(e.cfg, TemplateBodyKey, msg.Event) != "" {
-		before, after, whole := strings.Cut(msg.Body, r.Body)
-		v.Text, v.After = paragraphs(before), paragraphs(after)
-		if !whole {
-			v.Sections = nil
-		}
-	}
-	v.Preview = v.Lead
 }
 
-// paragraphs splits text at blank lines, and each paragraph into its lines.
-func paragraphs(text string) [][]string {
-	var out [][]string
-	var cur []string
-	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if strings.TrimSpace(line) == "" {
-			if cur != nil {
-				out, cur = append(out, cur), nil
-			}
-			continue
-		}
-		cur = append(cur, line)
+// protectLines is protect for a text of several lines.
+func protectLines(text string) string {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for i := range lines {
+		lines[i] = protect(lines[i])
 	}
-	if cur != nil {
-		out = append(out, cur)
-	}
-	return out
+	return strings.Join(lines, "\n")
 }

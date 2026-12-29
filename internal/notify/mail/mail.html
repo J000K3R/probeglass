@@ -3,89 +3,100 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="supported-color-schemes" content="light dark">
+<meta name="color-scheme" content="{{.Style.Scheme}}">
+<meta name="supported-color-schemes" content="{{.Style.Scheme}}">
 <title>{{.Subject}}</title>
 <style>
 @media (max-width: 480px) {
-  .pad { padding-left: 22px !important; padding-right: 22px !important; }
-  .headline { font-size: 27px !important; }
+  .pad { padding-left: 20px !important; padding-right: 20px !important; }
+  .headline { font-size: {{.SmallHeadline}}px !important; }
 }
+{{- if .Style.Auto}}
 @media (prefers-color-scheme: dark) {
-  .page { background: #070b15 !important; }
-  .sheet { background: #141c2d !important; }
-  .text { color: #eaf0f8 !important; }
-  .dim { color: #9eabc0 !important; }
-  .rule { border-color: #2a3550 !important; }
-  .ok { color: #3ddc97 !important; }
-  .warn { color: #ffb547 !important; }
-  .crit { color: #ff7a87 !important; }
-  .button { background: #8fb4ff !important; }
-  .button a { color: #0b1430 !important; }
+  .page { background: {{.Style.Night.Page}} !important; }
+  .sheet { background: {{.Style.Night.Sheet}} !important; }
+  .text { color: {{.Style.Night.Text}} !important; }
+  .dim { color: {{.Style.Night.Dim}} !important; }
+  .rule { border-color: {{.Style.Night.Rule}} !important; }
+  .ok { color: {{.Style.Night.OK}} !important; }
+  .warn { color: {{.Style.Night.Warn}} !important; }
+  .crit { color: {{.Style.Night.Crit}} !important; }
+  .link { color: inherit !important; }
+  .button { background: {{.Style.Night.Button}} !important; }
+  .button a { color: {{.Style.NightInk}} !important; }
 }
+{{- end}}
 </style>
 </head>
-<body class="page" bgcolor="#e9eef6" style="margin:0;padding:0;background:#e9eef6;-webkit-text-size-adjust:100%;">
+{{- $s := .Style}}{{$m := .Style.Main}}
+<body class="page" bgcolor="{{$m.Page}}" style="margin:0;padding:0;background:{{$m.Page}};-webkit-text-size-adjust:100%;">
 <div style="display:none;max-height:0;overflow:hidden;">{{.Preview}}</div>
-<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#e9eef6" style="background:#e9eef6;">
-<tr><td align="center" style="padding:24px 10px;">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;font-family:{{template "font"}};">
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{$m.Page}}" style="background:{{$m.Page}};">
+<tr><td align="center" style="padding:{{$s.Outer}}px 10px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;font-family:{{.Font}};">
+{{- if $s.Bar}}
+<tr><td height="{{$s.Bar}}" bgcolor="{{$s.Lamp}}" style="height:{{$s.Bar}}px;font-size:0;line-height:0;background:{{$s.Lamp}};border-radius:{{.BarRadius}}px {{.BarRadius}}px 0 0;">&nbsp;</td></tr>
+{{- end}}
 
-<tr><td height="6" bgcolor="{{.Look.Lamp}}" style="height:6px;font-size:0;line-height:0;background:{{.Look.Lamp}};border-radius:6px 6px 0 0;">&nbsp;</td></tr>
-<tr><td class="pad" bgcolor="{{.Look.Hero}}" style="background:{{.Look.Hero}};padding:22px 32px 30px;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-    <td style="padding-right:9px;"><img src="cid:{{.LogoID}}" width="28" height="28" alt="" style="display:block;border:0;"></td>
-    <td style="font-family:{{template "font"}};font-size:16px;font-weight:700;letter-spacing:-0.2px;color:#eaf0f8;">ProbeGlass</td>
+<tr><td class="{{if $s.HeadIsSheet}}sheet {{end}}pad" align="{{if $s.Centre}}center{{else}}left{{end}}" bgcolor="{{$s.Hero}}" style="background:{{$s.Hero}};{{if not $s.Bar}}border-radius:{{$s.Radius}}px {{$s.Radius}}px 0 0;{{end}}padding:{{.HeadTop}}px {{$s.Pad}}px {{.HeadBottom}}px;">
+  {{- if or .Logo .Brand}}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0"{{if $s.Centre}} align="center"{{end}}><tr>
+    {{- if .Logo}}
+    <td style="padding-right:9px;"><img src="{{.Logo}}" height="{{.LogoSize}}" alt="" style="display:block;border:0;height:{{.LogoSize}}px;width:auto;max-width:240px;"></td>
+    {{- end}}
+    {{- if .Brand}}
+    <td class="{{.HeadText}}" style="font-family:{{.Font}};font-size:{{.BrandSize}}px;font-weight:700;color:{{$s.Head}};">{{.Brand}}</td>
+    {{- end}}
   </tr></table>
-  <h1 class="headline" style="margin:30px 0 0;font-family:{{template "font"}};font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-1px;color:#ffffff;word-break:break-word;">{{.Headline}}</h1>
+  {{- if $s.Centre}}<div style="clear:both;font-size:0;line-height:0;">&nbsp;</div>{{end}}
+  {{- end}}
+  <h1 class="headline {{.HeadText}}" style="margin:{{.HeadGap}}px 0 0;font-family:{{.Font}};font-size:{{$s.Size}}px;line-height:1.15;font-weight:800;letter-spacing:{{if ge $s.Size 30}}-1px{{else}}-0.3px{{end}};color:{{$s.Head}};word-break:break-word;">{{.Headline}}</h1>
   {{- if .Lead}}
-  <p style="margin:12px 0 0;font-family:{{template "font"}};font-size:16px;line-height:1.5;color:#c6d0e0;word-break:break-word;">{{.Lead}}</p>
+  <p class="{{.HeadDim}}" style="margin:{{if ge $s.Size 30}}12{{else}}5{{end}}px 0 0;font-family:{{.Font}};font-size:{{.LeadSize}}px;line-height:1.5;color:{{$s.Lead}};word-break:break-word;">{{.Lead}}</p>
   {{- end}}
   {{- if .Lamps}}
-  <div aria-hidden="true" style="margin:22px 0 0;font-size:18px;line-height:26px;">{{range .Lamps}}<span style="display:inline-block;width:12px;height:20px;margin:0 5px 0 0;border-radius:3px;background:{{.}};">&nbsp;</span> {{end}}</div>
-  <p style="margin:6px 0 0;font-family:{{template "font"}};font-size:13px;line-height:1.5;color:#9eabc0;">{{.LampText}}</p>
+  <div aria-hidden="true" style="margin:18px 0 0;font-size:18px;line-height:26px;">{{range .Lamps}}<span style="display:inline-block;width:12px;height:20px;margin:0 5px 0 0;border-radius:3px;background:{{.}};">&nbsp;</span> {{end}}</div>
+  <p class="{{.HeadDim}}" style="margin:6px 0 0;font-family:{{.Font}};font-size:13px;line-height:1.5;color:{{$s.Lead}};">{{.LampText}}</p>
   {{- end}}
 </td></tr>
 
-<tr><td class="sheet pad" bgcolor="#ffffff" style="background:#ffffff;border-radius:0 0 14px 14px;padding:26px 32px 32px;">
-  {{- template "text" .Text}}
+<tr><td class="sheet pad" bgcolor="{{$m.Sheet}}" style="background:{{$m.Sheet}};border-radius:0 0 {{$s.Radius}}px {{$s.Radius}}px;padding:{{.BodyTop}}px {{$s.Pad}}px {{.BodyBottom}}px;">
+  {{.Text}}
   {{- if .Facts}}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
   {{- range $i, $f := .Facts}}
     <tr>
-      <td class="dim rule" width="110" valign="top" style="{{if $i}}border-top:1px solid #dfe5ee;{{end}}padding:11px 14px 11px 0;font-family:{{template "font"}};font-size:14px;line-height:1.5;color:#4d5b73;">{{$f.Label}}</td>
-      <td class="text rule" valign="top" style="{{if $i}}border-top:1px solid #dfe5ee;{{end}}padding:11px 0;font-family:{{template "font"}};font-size:15px;line-height:1.45;color:#101a30;word-break:break-word;">{{$f.Value}}</td>
+      <td class="dim rule" width="110" valign="top" style="{{if $i}}border-top:1px solid {{$m.Rule}};{{end}}padding:{{$s.Row}}px 14px {{$s.Row}}px 0;font-family:{{$.Font}};font-size:14px;line-height:1.5;color:{{$m.Dim}};">{{$f.Label}}</td>
+      <td class="text rule" valign="top" style="{{if $i}}border-top:1px solid {{$m.Rule}};{{end}}padding:{{$s.Row}}px 0;font-family:{{$.Font}};font-size:{{$s.TextSize}}px;line-height:1.45;color:{{$m.Text}};word-break:break-word;">{{$f.Value}}</td>
     </tr>
   {{- end}}
   </table>
   {{- end}}
-  {{- range $n, $s := .Sections}}
-  <h2 class="text" style="margin:{{if $n}}30px{{else}}0{{end}} 0 4px;font-family:{{template "font"}};font-size:18px;line-height:1.3;font-weight:700;letter-spacing:-0.3px;color:#101a30;">{{$s.Title}}</h2>
+  {{- range $n, $sec := .Sections}}
+  <h2 class="text" style="margin:{{if $n}}{{$.SectionGap}}{{else}}0{{end}}px 0 4px;font-family:{{$.Font}};font-size:18px;line-height:1.3;font-weight:700;color:{{$m.Text}};">{{$sec.Title}}</h2>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-  {{- range $i, $r := $s.Rows}}
+  {{- range $i, $r := $sec.Rows}}
     <tr>
-      <td class="text rule" valign="top" style="{{if $i}}border-top:1px solid #dfe5ee;{{end}}padding:10px 14px 10px 0;font-family:{{template "font"}};font-size:15px;line-height:1.45;color:#101a30;word-break:break-word;">{{$r.Name}}
-      {{- if $r.Note}}<br><span class="dim" style="font-size:13px;color:#4d5b73;">{{$r.Note}}</span>{{end}}</td>
-      <td class="{{$r.Tone.Class}} rule" align="right" valign="top" style="{{if $i}}border-top:1px solid #dfe5ee;{{end}}padding:10px 0;font-family:{{template "font"}};font-size:15px;line-height:1.45;font-weight:700;white-space:nowrap;color:{{$r.Tone.Ink}};">{{$r.Value}}</td>
+      <td class="text rule" valign="top" style="{{if $i}}border-top:1px solid {{$m.Rule}};{{end}}padding:{{$s.Row}}px 14px {{$s.Row}}px 0;font-family:{{$.Font}};font-size:{{$s.TextSize}}px;line-height:1.45;color:{{$m.Text}};word-break:break-word;">{{$r.Name}}
+      {{- if $r.Note}}<br><span class="dim" style="font-size:13px;color:{{$m.Dim}};">{{$r.Note}}</span>{{end}}</td>
+      <td class="{{$r.Tone.Class}} rule" align="right" valign="top" style="{{if $i}}border-top:1px solid {{$m.Rule}};{{end}}padding:{{$s.Row}}px 0;font-family:{{$.Font}};font-size:{{$s.TextSize}}px;line-height:1.45;font-weight:700;white-space:nowrap;color:{{$s.Ink $r.Tone}};">{{$r.Value}}</td>
     </tr>
   {{- end}}
   </table>
   {{- end}}
-  {{- if .After}}<div style="height:22px;line-height:22px;">&nbsp;</div>{{template "text" .After}}{{end}}
-  {{- if .URL}}
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr>
-    <td class="button" bgcolor="#2f5fe0" style="background:#2f5fe0;border-radius:9px;"><a href="{{.URL}}" style="display:inline-block;padding:12px 20px;font-family:{{template "font"}};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">{{.Action}}</a></td>
+  {{- if .After}}<div style="height:{{.SectionGap}}px;font-size:0;line-height:0;">&nbsp;</div>{{.After}}{{end}}
+  {{- if and .URL .Action}}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0"{{if $s.Centre}} align="center"{{end}} style="margin-top:{{.ButtonGap}}px;"><tr>
+    <td class="button" bgcolor="{{$m.Button}}" style="background:{{$m.Button}};border-radius:{{.ButtonRadius}}px;"><a href="{{.URL}}" style="display:inline-block;padding:{{.ButtonPad}};font-family:{{.Font}};font-size:{{$s.TextSize}}px;font-weight:700;color:{{$s.ButtonInk}};text-decoration:none;">{{.Action}}</a></td>
   </tr></table>
   {{- end}}
 </td></tr>
+{{- if .Footer}}
 
-<tr><td class="dim pad" style="padding:16px 32px 4px;font-family:{{template "font"}};font-size:12px;line-height:1.5;color:#4d5b73;">{{.Footer}}</td></tr>
+<tr><td class="dim pad" align="{{if $s.Centre}}center{{else}}left{{end}}" style="padding:14px {{$s.Pad}}px 4px;font-family:{{.Font}};font-size:12px;line-height:1.5;color:{{$m.Dim}};">{{.Footer}}</td></tr>
+{{- end}}
 </table>
 </td></tr>
 </table>
 </body>
 </html>
-{{define "font"}}'Bricolage Grotesque','Segoe UI',-apple-system,Roboto,Helvetica,Arial,sans-serif{{end}}
-{{define "text"}}{{range .}}
-  <p class="text" style="margin:0 0 14px;font-family:{{template "font"}};font-size:15px;line-height:1.55;color:#101a30;word-break:break-word;">{{range $i, $line := .}}{{if $i}}<br>{{end}}{{$line}}{{end}}</p>
-{{- end}}{{end}}

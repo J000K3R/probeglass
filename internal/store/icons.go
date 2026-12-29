@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -106,7 +108,14 @@ func (s *Store) GetIcon(ctx context.Context, id int64) (model.Icon, []byte, erro
 // from the decode, never from the request, because a filename and a Content-Type
 // header are both chosen by whoever is uploading.
 func (s *Store) CreateIcon(ctx context.Context, i *model.Icon, data []byte) error {
-	info, err := icon.Decode(data)
+	return s.CreatePicture(ctx, i, data, icon.IconLimits)
+}
+
+// CreatePicture is CreateIcon under a caller's limits. A picture for an e-mail is
+// larger than a symbol and otherwise the same thing: it is listed, backed up and
+// deleted with the icons, and may be worn by a sensor as well.
+func (s *Store) CreatePicture(ctx context.Context, i *model.Icon, data []byte, lim icon.Limits) error {
+	info, err := icon.DecodeWithin(data, lim)
 	if err != nil {
 		return err
 	}
@@ -139,15 +148,16 @@ func (s *Store) CreateIcon(ctx context.Context, i *model.Icon, data []byte) erro
 type IconInUseError struct {
 	ID                     int64
 	Sensors, Sites, Groups int
+	Channels               int // alert channels whose mails show it
 }
 
 func (e *IconInUseError) Error() string {
-	return fmt.Sprintf("icon %d is still used by %d sensor(s), %d site(s) and %d group(s)",
-		e.ID, e.Sensors, e.Sites, e.Groups)
+	return fmt.Sprintf("icon %d is still used by %d sensor(s), %d site(s), %d group(s) and %d alert channel(s)",
+		e.ID, e.Sensors, e.Sites, e.Groups, e.Channels)
 }
 
 // Total is how many things point at the icon altogether.
-func (e IconInUseError) Total() int { return e.Sensors + e.Sites + e.Groups }
+func (e IconInUseError) Total() int { return e.Sensors + e.Sites + e.Groups + e.Channels }
 
 // DeleteIcon removes an uploaded image.
 //
@@ -225,8 +235,32 @@ func (s *Store) iconUses(ctx context.Context) (map[int64]IconInUseError, error) 
 			out[id] = u
 		}
 	}
+	// A mail names its pictures inside its texts, so those are read rather than
+	// compared. There are a handful of channels.
+	chans, err := s.ListChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, ch := range chans {
+		seen := map[int64]bool{}
+		for _, value := range ch.Config {
+			for _, m := range uploadInText.FindAllStringSubmatch(value, -1) {
+				id, err := strconv.ParseInt(m[1], 10, 64)
+				if err != nil || seen[id] {
+					continue
+				}
+				seen[id] = true
+				u := out[id]
+				u.ID = id
+				u.Channels++
+				out[id] = u
+			}
+		}
+	}
 	return out, nil
 }
+
+var uploadInText = regexp.MustCompile(`\b` + icon.PrefixUpload + `([0-9]+)\b`)
 
 // iconUsesIn is the one-table half of the count. The table name is a constant of
 // the caller's list and never anything a request can reach.

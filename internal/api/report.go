@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/j000k3r/probeglass/internal/icon"
 	"github.com/j000k3r/probeglass/internal/lang"
 	"github.com/j000k3r/probeglass/internal/model"
 	"github.com/j000k3r/probeglass/internal/notify"
@@ -80,7 +81,7 @@ func (s *Server) handleReportPreview(w http.ResponseWriter, r *http.Request) {
 	if p, ok := principalOf(r); ok && p.User != nil {
 		code = p.User.Pref(model.PrefLanguage)
 	}
-	s.writePreview(w, r, nil, notify.EventReport, code)
+	s.writePreview(w, r, model.Channel{}, notify.EventReport, code)
 }
 
 // messageText is one built-in message: a title and a body with their variables.
@@ -112,6 +113,12 @@ func (s *Server) handleMessageTexts(w http.ResponseWriter, r *http.Request) {
 		"languages": lang.Codes,
 		"language":  s.dispatcher.DashboardLanguage(r.Context()),
 		"messages":  out,
+		"mail": map[string]any{
+			"templates": notify.MailTemplates(),
+			"fonts":     notify.MailFonts,
+			"max_bytes": icon.PictureMaxBytes,
+			"max_side":  icon.PictureMaxSide,
+		},
 	})
 }
 
@@ -127,10 +134,10 @@ func (s *Server) handlePreviewChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := in.toChannel(model.Channel{})
 	store.NormaliseChannel(&ch)
-	s.writePreview(w, r, ch.Config, in.Event, s.dispatcher.Language(r.Context(), ch))
+	s.writePreview(w, r, ch, in.Event, s.dispatcher.Language(r.Context(), ch))
 }
 
-func (s *Server) writePreview(w http.ResponseWriter, r *http.Request, cfg map[string]string, ev notify.Event, code string) {
+func (s *Server) writePreview(w http.ResponseWriter, r *http.Request, ch model.Channel, ev notify.Event, code string) {
 	var rep *notify.Report
 	if ev == notify.EventReport && s.report != nil {
 		build, err := s.report.Build(r.Context(), time.Now())
@@ -141,10 +148,13 @@ func (s *Server) writePreview(w http.ResponseWriter, r *http.Request, cfg map[st
 		built := build(code)
 		rep = &built
 	}
-	title, body, err := notify.Preview(cfg, ev, code, s.cfg.BaseURL, rep, time.Now().UTC())
+	out, err := notify.Preview(notify.Example{
+		Type: ch.Type, Config: ch.Config, Event: ev, Lang: code, BaseURL: s.cfg.BaseURL,
+		Report: rep, Images: s.dispatcher.Images(r.Context()), Now: time.Now().UTC(),
+	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "%s", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, messageText{Title: title, Body: body})
+	writeJSON(w, http.StatusOK, out)
 }
