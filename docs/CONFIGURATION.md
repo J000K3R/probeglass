@@ -135,7 +135,7 @@ channels:
   - name: telegram
     type: telegram
     config:
-      token: "123456:ABC-DEF..."
+      bot_token: "123456:ABC-DEF..."
       chat_id: "-1001234567890"
 
 sensors:
