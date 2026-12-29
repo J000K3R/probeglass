@@ -305,7 +305,7 @@ func shots(base, password string) []shot {
 				return err
 			}
 			for i := 0; i < 3; i++ {
-				if err := chromedp.Do(ctx, js(`(() => { const c = document.querySelector('#map-host .map-canvas'); const r = c.getBoundingClientRect(); c.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, clientX: 800, clientY: 520, bubbles: true, cancelable: true })); })()`)); err != nil {
+				if err := chromedp.Do(ctx, js(`(() => { const c = document.querySelector('#map-host .map-canvas'); const r = c.querySelector('.site-marker[data-site="Homelab"]').getBoundingClientRect(); c.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); })()`)); err != nil {
 					return err
 				}
 				time.Sleep(400 * time.Millisecond)
@@ -354,6 +354,19 @@ func shots(base, password string) []shot {
 		{"settings-look", 1000, do(panel("look", "appearance"))},
 		{"settings-monitor", 1000, do(panel("monitor", "dashboard"))},
 		{"settings-sites", 700, do(panel("monitor", "sites"))},
+		{"site-editor", 1000, do(
+			js(`document.querySelector('[data-action="site-new"]').click()`),
+			chromedp.WaitVisible(`#modal-site [data-place-map] .map-canvas`),
+			js(`(() => {
+				document.querySelector('#modal-site [name="site_name"]').value = 'Weekend house';
+				const q = document.querySelector('#modal-site [data-place-query]');
+				q.value = 'Innsbruck';
+				q.dispatchEvent(new Event('input', { bubbles: true }));
+			})()`),
+			until(`!!document.querySelector('#modal-site [data-place-hit]')`),
+			js(`document.querySelector('#modal-site [data-place-hit]').click()`),
+			chromedp.Sleep(500*time.Millisecond),
+		)},
 		{"settings-groups", 800, do(panel("monitor", "groups"))},
 		{"maintenance-panel", 560, do(panel("monitor", "maintenance"))},
 		{"example-data", 700, do(panel("monitor", "examples"))},
