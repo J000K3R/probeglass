@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"github.com/j000k3r/probeglass/internal/lang"
 )
 
 // Alert colours, kept in sync with the dashboard palette so an alert in a chat
@@ -61,16 +63,25 @@ func (d *discordNotifier) Send(ctx context.Context, msg Message) error {
 	if username == "" {
 		username = "ProbeGlass"
 	}
+	body := truncateRunes(msg.Body, 3800)
+	if msg.chat != nil {
+		body = truncateRunes(msg.chat.limit(3000).write("\n", discordMarkdown), 4000)
+	}
 	payload := map[string]any{
 		"username": username,
 		"embeds": []map[string]any{{
 			"title":       truncateRunes(msg.Title, 240),
-			"description": truncateRunes(msg.Body, 3800),
+			"description": body,
 			"color":       colourFor(msg.Event), //nolint:misspell // Discord's field name, not prose
 			"timestamp":   msg.Time.Format(time.RFC3339),
-			"footer":      map[string]any{"text": "ProbeGlass · " + string(msg.Event)},
+			"footer":      map[string]any{"text": msg.footer()},
 		}},
 	}
 	_, err := d.client.doJSON(ctx, http.MethodPost, d.webhookURL, nil, payload)
 	return err
+}
+
+// footer is the small line under the message.
+func (msg Message) footer() string {
+	return "ProbeGlass · " + lang.T(msg.Lang, "event."+string(msg.Event))
 }

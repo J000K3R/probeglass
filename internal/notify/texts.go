@@ -104,6 +104,9 @@ func validateTexts(cfg map[string]string) error {
 	if code := FieldValue(cfg, LanguageKey); code != "" && !lang.Known(code) {
 		return fmt.Errorf("language must be one of %s", strings.Join(lang.Codes, ", "))
 	}
+	if format := FieldValue(cfg, TextFormatKey); format != "" && format != RichText {
+		return fmt.Errorf("%s must be empty or %q", TextFormatKey, RichText)
+	}
 	if err := validateMailDesign(cfg); err != nil {
 		return err
 	}
@@ -160,7 +163,8 @@ type Example struct {
 	Edit    bool // draws a mail for the editor, with its variables as blocks
 }
 
-// Previewed is a message as its reader would get it. HTML is set for a mail.
+// Previewed is a message as its reader would get it. HTML is a whole page for a mail
+// and the formatted text for any other channel, which then has a Frame as well.
 type Previewed struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
@@ -168,6 +172,10 @@ type Previewed struct {
 	// Subject is the title as HTML with its variables as blocks, for the editor.
 	Subject string            `json:"subject,omitempty"`
 	Values  map[string]string `json:"values,omitempty"` // of the variables, likewise
+	Frame   *Frame            `json:"frame,omitempty"`
+	// Config is what the editor has to take over before it changes anything: texts in
+	// an older notation, rewritten in the one it keeps.
+	Config map[string]string `json:"config,omitempty"`
 }
 
 // Preview renders one message of a configuration against an example, so that
@@ -220,6 +228,7 @@ func Preview(ex Example) (Previewed, error) {
 			return out, err
 		}
 		out.HTML = string(page)
+		return out, nil
 	}
-	return out, nil
+	return out, previewChat(ex, msg, &out)
 }

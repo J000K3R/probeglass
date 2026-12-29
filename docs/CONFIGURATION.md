@@ -583,6 +583,7 @@ Every channel additionally takes these, all optional:
 | `language` | `en` or `de`. Empty follows the dashboard language of the first administrator; a webhook stays English |
 | `title_template_<event>`, `body_template_<event>` | The text of one message. The events are `down`, `up`, `reminder`, `escalation`, `test` and `report` |
 | `title_template`, `body_template` | The text of every alert without one of its own; not used for the weekly report |
+| `text_format` | `rich` reads the formatting described below in `body_template…`. Empty sends the text as it is typed. The message editor sets it; an e-mail does not need it |
 
 The look of an `email` channel, all optional and normally set in its editor:
 
@@ -606,6 +607,11 @@ stands in braces: `[text]{bold italic underline strike colour=#c81e32
 background=#ffe58a size=20}` for words, with any of these, and `{centre}` or `{right}`
 in front of a paragraph. A backslash in front of a sign keeps it as it is. What a
 variable contains is always shown as plain text.
+
+With `text_format: rich` the text of any other channel may use `**bold**`, `*italic*`,
+`[text](https://…)` and `[text]{bold italic underline strike code}`. ProbeGlass writes it
+the way Telegram, Discord, Slack or Matrix wants it. Slack has no underline, and ntfy,
+Gotify, Home Assistant and a webhook get the words without formatting.
 
 An empty text is the built-in one. A text may contain these variables:
 

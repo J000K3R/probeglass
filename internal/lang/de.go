@@ -20,6 +20,13 @@ var de = map[string]string{
 	"status.report":   "Bericht",
 	"fallback.failed": "Sensor fehlgeschlagen",
 
+	"event.down":       "Ausfall",
+	"event.up":         "Entwarnung",
+	"event.reminder":   "Erinnerung",
+	"event.escalation": "Eskalation",
+	"event.test":       "Test",
+	"event.report":     "Wochenbericht",
+
 	"mail.down.headline":       "%s ist ausgefallen.",
 	"mail.still.headline":      "%s ist weiterhin ausgefallen.",
 	"mail.up.headline":         "%s ist wieder erreichbar.",

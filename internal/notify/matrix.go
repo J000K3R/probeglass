@@ -63,8 +63,8 @@ func (m *matrixNotifier) Send(ctx context.Context, msg Message) error {
 		"msgtype": "m.text",
 		"body":    plain,
 		"format":  "org.matrix.custom.html",
-		"formatted_body": fmt.Sprintf("<strong>%s</strong><br><pre>%s</pre>",
-			htmlEscape(msg.Title), htmlEscape(msg.Body)),
+		"formatted_body": fmt.Sprintf("<strong>%s</strong><br>%s",
+			htmlEscape(msg.Title), msg.lines().write("<br>", chatHTML)),
 	}
 	headers := map[string]string{"Authorization": "Bearer " + m.token}
 	_, err = m.client.doJSON(ctx, http.MethodPut, endpoint, headers, payload)
