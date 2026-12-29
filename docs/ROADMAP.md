@@ -270,11 +270,23 @@ which reads the issues of this repository. A 👍 on an issue is a vote.
 - [x] **A hardened container**: root dropped after the start, capabilities
   masked, pinned supply chain, more scanners and fuzzing in CI.
 
-## Next — 0.8.0
+## Done — 0.8.0, mail worth reading, disks and bandwidth watched
 
-- [ ] **A MOS sensor.** Array, disks, temperatures and SMART from the MOS API,
+- [x] **A MOS sensor.** Disks, pools, temperatures and SMART from the MOS API,
   with charts like the UPS.
-- [ ] **A speed test sensor.** Download, upload and ping over time.
+- [x] **A speed test sensor.** Download, upload and ping over time.
+- [x] **E-mails in the ProbeGlass look**, with a visual editor and templates, and
+  alerts and the weekly report in English or German.
+- [x] **A container log that can be read**, with advice under each warning and a
+  link to the documentation.
+- [x] **Long-term uptime that counts every probe**, and backups that keep the
+  maintenance windows, the excused probes and the status page's sensors.
+
+## Next
+
+What 0.9.0 will hold is not decided yet. The
+[live roadmap](https://probeglass.dev/roadmap.html#vote) shows the requests and
+their votes.
 
 ## Later
 

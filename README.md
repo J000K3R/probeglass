@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://probeglass.dev/"><b>Website</b></a> ·
-  <a href="https://probeglass.dev/demo/"><b>Live demo</b></a> ·
+  <a href="https://demo.probeglass.dev"><b>Live demo</b></a> ·
   <a href="https://docs.probeglass.dev/"><b>Documentation</b></a> ·
   <a href="https://www.youtube.com/@ProbeGlass"><b>YouTube</b></a> ·
   <a href="https://mos-official.net/de/apps.html?search=probeglass"><b>MOS Hub</b></a> ·
@@ -28,17 +28,17 @@ megabytes of memory — and a dashboard that answers what you ask during an
 outage: *what is down, since when, and how often has it happened?*
 
 <p align="center">
-  <a href="https://probeglass.dev/demo/"><img src="docs/images/headings/live-demo.svg" alt="Open the live demo: the real dashboard in your browser, one sensor of every type" width="49%"></a>
+  <a href="https://demo.probeglass.dev"><img src="docs/images/headings/live-demo.svg" alt="Open the live demo: the real dashboard in your browser, one sensor of every type" width="49%"></a>
   <a href="https://mos-official.net/de/apps.html?search=probeglass"><img src="docs/images/headings/mos-hub-card.svg" alt="Install it from the MOS Hub: one click on MOS, nothing to prepare by hand" width="49%"></a>
 </p>
 
 **New here?** Watch [What is ProbeGlass?](https://youtu.be/onl3qld-LlU) on YouTube,
-in under two minutes, or click through the [live demo](https://probeglass.dev/demo/).
+in under two minutes, or click through the [live demo](https://demo.probeglass.dev).
 
-> **0.7.0: knows your network, guards itself.** A network scan that says what
-> each device is and what is worth watching; encrypted backups; an audit log and
-> a security check under Settings; and a container that drops root and every
-> capability it does not need.
+> **0.8.0: mail worth reading, disks and bandwidth watched.** A sensor for NASes
+> running MOS and a speed test over time; alerts and reports as laid-out e-mails you
+> can edit, in English or German; a container log that says what to do; and
+> long-term uptime that counts every probe.
 
 <a name="what-it-looks-like"></a>
 <p><img src="docs/images/headings/looks.svg" alt="What it looks like" width="100%"></p>
@@ -52,7 +52,7 @@ in under two minutes, or click through the [live demo](https://probeglass.dev/de
 
 Five views of the same sensors — **cards, list, tree, wall and map** — and
 **eight themes**. Click through it yourself in the
-[live demo](https://probeglass.dev/demo/).
+[live demo](https://demo.probeglass.dev).
 
 <a name="what-it-does"></a>
 <p><img src="docs/images/headings/features.svg" alt="What it does" width="100%"></p>
@@ -133,11 +133,11 @@ docker run -d --name probeglass --restart unless-stopped \
   --cap-add SETUID --cap-add SETGID --cap-add NET_RAW \
   --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m \
   --security-opt no-new-privileges:true \
-  ghcr.io/j000k3r/probeglass:0.7.0
+  ghcr.io/j000k3r/probeglass:0.8.0
 ```
 
-Then open <http://localhost:8080> and create the first account. Tags: `0.7.0`
-is exact, `0.7` follows patch releases, `latest` the newest release. More in
+Then open <http://localhost:8080> and create the first account. Tags: `0.8.0`
+is exact, `0.8` follows patch releases, `latest` the newest release. More in
 [Installation](https://docs.probeglass.dev/getting-started/install).
 
 <a name="why-another-monitor"></a>
@@ -173,9 +173,9 @@ vulnerability and what is checked: [SECURITY.md](SECURITY.md).
 <a name="status"></a>
 <p><img src="docs/images/headings/status.svg" alt="Status" width="100%"></p>
 
-Version 0.7.0 — the foundation works and is in daily use; the feature set is
-still growing. Next up in 0.8.0: the MOS sensor, already
-in the `dev` image, and a speed test, see the
+Version 0.8.0 — the foundation works and is in daily use; the feature set is
+still growing. What comes next is decided with your votes on the
+[live roadmap](https://probeglass.dev/roadmap.html#vote); what is done is in the
 [roadmap](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 > **A hobby project, written with an AI coding agent, without warranty.** There is
