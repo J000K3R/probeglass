@@ -1774,7 +1774,7 @@ button.widget-pick-label {
 .pill.st-maint { color: var(--maint); background: color-mix(in srgb, var(--maint) 15%, transparent); border-color: color-mix(in srgb, var(--maint) 40%, transparent); }
 .pill.st-dep { color: var(--dep); background: color-mix(in srgb, var(--dep) 15%, transparent); border-color: color-mix(in srgb, var(--dep) 40%, transparent); }
 .tree-row.in-excused { background: color-mix(in srgb, var(--excuse) 7%, transparent); }
-.site-marker.in-excused { outline: 2px solid var(--excuse); outline-offset: 1px; }
+.site-marker.in-excused { outline: 2px solid var(--excuse); outline-offset: 2px; border-radius: 50%; }
 .pill.st-unknown { color: var(--unknown); }
 
 /* ------------------------------------------------------------------ charts */
@@ -3472,6 +3472,8 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
   touch-action: none;
 }
 .map-canvas.is-dragging { cursor: grabbing; }
+/* A pinch scales every layer about the canvas's own corner; see map.js. */
+.map-canvas > * { transform-origin: 0 0; }
 
 /* The coastlines. The SVG is stretched over the canvas in CSS pixels and knows
    nothing about zoom: map.js writes the path once, in the map's world coordinates,
@@ -3549,50 +3551,101 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .map-tile { position: absolute; width: 256px; height: 256px; user-select: none;
   pointer-events: none; }
 
+/* A pin: the site's symbol on a plate, in a ring that carries the status. */
 .site-marker {
+  --pin: var(--text-dim);
   position: absolute;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
   padding: 0;
   border: 0;
   background: transparent;
+  color: var(--text);
+  font: inherit;
   cursor: pointer;
 }
-
 /* Local and external differ in shape as well as in colour. Colour is taken —
    it belongs to the status ring — so the shape is what carries "in the house"
    against "somewhere else", and it survives being printed in grey. */
-.site-marker::after {
+.site-marker::before {
   content: '';
-  width: 13px;
-  height: 13px;
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  background: var(--text-dim);
-  border: 2px solid var(--surface);
+  background: var(--surface);
+  border: 3px solid var(--pin);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
 }
-.site-marker.k-external::after { border-radius: 3px; transform: rotate(45deg); }
-.site-marker.st-up::after { background: var(--ok); }
-.site-marker.st-down::after { background: var(--crit); }
-.site-marker.st-warn::after { background: var(--warn); }
-.site-marker.st-unknown::after { background: var(--unknown); }
-.site-marker.st-paused::after { background: var(--paused); }
+.site-marker.k-external::before { inset: 2px; border-radius: 6px; transform: rotate(45deg); }
+.site-marker:hover::before { background: var(--surface-3); }
+.site-marker:hover, .site-marker:focus-visible { z-index: 2; }
+.site-marker.st-up { --pin: var(--ok); }
+.site-marker.st-down { --pin: var(--crit); }
+.site-marker.st-warn { --pin: var(--warn); }
+.site-marker.st-unknown { --pin: var(--unknown); }
+.site-marker.st-paused { --pin: var(--paused); }
+/* A red pin is why somebody opens the map, so it lies over its neighbours. */
+.site-marker.st-down { z-index: 1; }
+
+.site-marker-face { position: relative; display: grid; place-items: center; font-size: var(--text-4); line-height: 1; }
+.site-marker-badge {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--crit);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
 
 .site-marker-label {
   position: absolute;
-  top: 20px;
+  top: 35px;
   left: 50%;
   transform: translateX(-50%);
   padding: var(--sp-0) var(--sp-2);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
   color: var(--text);
-  font-size: var(--text-5);
+  font-size: var(--text-4);
+  font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
   pointer-events: none;
 }
+.site-marker-label small { display: block; color: var(--text-dim); font-size: var(--text-5); font-weight: 400; }
+.site-marker-label small.is-down, .map-pop-sum.is-down, .map-unplaced .is-down { color: var(--crit); }
+
+/* The header's tile has room for a dot and for nothing written on it. */
+.is-compact .site-marker { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
+.is-compact .site-marker::before { inset: 4px; border-width: 2px; border-color: var(--surface); background: var(--pin); }
+.is-compact .site-marker-face, .is-compact .site-marker-badge, .is-compact .site-marker-label small { display: none; }
+.is-compact .site-marker-label { top: 18px; font-size: var(--text-5); font-weight: 400; }
+
+/* Choosing a place, in the site editor. The pin is what the press leaves behind and
+   not a thing to press, or the spot under it could never be chosen. */
+.map-canvas.is-picking { cursor: crosshair; }
+.map-canvas.is-picking .site-marker { pointer-events: none; --pin: var(--accent); }
+.place-pick { display: grid; gap: var(--sp-2); }
+.place-pick p { margin: 0; }
+.map-host.place-map { height: 260px; }
+.place-hits { display: grid; max-height: 220px; overflow-y: auto; padding: var(--sp-1);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.place-hits[hidden] { display: none; }
+.place-hit { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit;
+  font-size: var(--text-3); text-align: left; cursor: pointer; }
+.place-hit:hover, .place-hit:focus-visible { background: var(--surface-3); }
+.place-hit .coord { color: var(--text-dim); font-size: var(--text-4); }
 
 .map-controls { position: absolute; top: 10px; right: 10px; display: flex;
   flex-direction: column; gap: var(--sp-1); }
@@ -3614,7 +3667,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 }
 .map-attribution a { color: inherit; }
 
-.map-legend { position: absolute; left: 10px; bottom: 10px; display: flex;
+.map-legend { position: absolute; left: 10px; bottom: 10px; display: flex; pointer-events: none;
   flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text-dim);
   font-size: var(--text-5); }
@@ -3651,16 +3704,27 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .map-pop {
   position: fixed;
   z-index: 60;
-  min-width: 190px;
-  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  min-width: 230px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: 420px;
   padding: var(--sp-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface-2);
   box-shadow: var(--shadow);
 }
-.map-pop-head { padding: var(--sp-1) var(--sp-3) var(--sp-2); font-weight: 650; border-bottom: 1px solid var(--border);
-  margin-bottom: var(--sp-1); }
+.map-pop-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* Stays put while its sensors scroll under it, and gives way to the next site's. */
+.map-pop-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3) var(--sp-2); font-weight: 650; background: var(--surface-2);
+  border-bottom: 1px solid var(--border); margin-bottom: var(--sp-1); }
+.map-pop-item + .map-pop-head, .map-pop-head + .map-pop-head { margin-top: var(--sp-2); }
+.map-pop-sum { margin-left: auto; color: var(--text-dim); font-size: var(--text-4); font-weight: 400; white-space: nowrap; }
+.map-pop-value { margin-left: auto; padding-left: var(--sp-2); color: var(--text-dim); font-size: var(--text-4);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.map-pop-zoom { flex: 0 0 auto; justify-content: center; margin-top: var(--sp-1); color: var(--accent); }
 .map-pop-item {
   display: flex;
   align-items: center;
