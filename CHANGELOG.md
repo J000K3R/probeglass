@@ -97,6 +97,9 @@ here and what the release says are the same document.
   `level=INFO msg=…` lines needs `PROBEGLASS_LOG_FORMAT=logfmt` from now on; `json` is
   unchanged. In every format a health check that passes is logged only at `debug`, and
   a panic in the web server is an error instead of an info line.
+- **Settings is in one place.** The account menu had a second entry for the page that
+  already has a tab in the same bar; only the tab is left. The menu keeps theme,
+  density, language and Sign out.
 
 ### Fixed
 

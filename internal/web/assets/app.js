@@ -1081,7 +1081,6 @@ function mountUserArea() {
     onChange: persistUI,
     onChangeLayout: () => renderDashboard(),
     roleLabel,
-    onSettings: () => setRoute('settings'),
     onSignOut: signOut,
   });
 }

@@ -361,7 +361,9 @@ func shots(base, password string) []shot {
 			until(`!!document.querySelector('#doctor-result .findings')`),
 		)},
 		{"settings-about", 700, do(panel("help", "about"))},
-		{"user-menu", 900, do(
+		// Not "user-menu": that picture still belongs to the 0.7.0 pages, where the
+		// menu also held Settings.
+		{"account-menu", 900, do(
 			route("#/dashboard", `#summary .verdict-card`),
 			chromedp.Click(`#user-menu-toggle`),
 			until(`!!document.querySelector('.user-menu:not([hidden])')`),
