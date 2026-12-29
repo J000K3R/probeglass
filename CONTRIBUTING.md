@@ -11,7 +11,7 @@ contribution — a bug report, a docs fix, a new probe engine — helps.
 > and patches are read and appreciated, but there is no support contract, no response
 > time, and no promise that anything gets fixed. If that is the trade you want, you
 > are very welcome — [Who makes this, and
-> how](https://j000k3r.github.io/probeglass-docs/about) says the rest.
+> how](https://docs.probeglass.dev/about) says the rest.
 
 ## Welcome / Ways to contribute
 
@@ -39,7 +39,7 @@ Search existing issues first — the problem may already be reported.
 ## Suggesting features
 
 Look through the
-[roadmap](https://j000k3r.github.io/probeglass-website/roadmap.html#vote) first:
+[roadmap](https://probeglass.dev/roadmap.html#vote) first:
 it lists every request with its votes. If yours is there, open it and leave a 👍
 on the first post; the number of 👍 is what counts when the next release is
 planned.

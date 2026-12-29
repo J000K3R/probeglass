@@ -736,7 +736,7 @@ var pageTemplate = template.Must(template.New("status").Parse(`<!doctype html>
 {{end}}
 
 <footer class="site-foot">
-  <a class="site-brand" href="https://j000k3r.github.io/probeglass-website/" target="_blank" rel="noopener noreferrer">
+  <a class="site-brand" href="https://probeglass.dev/" target="_blank" rel="noopener noreferrer">
     <img src="/assets/favicon.svg" alt="" width="26" height="26">
     <span>{{.Labels.Footer}}</span>
   </a>

@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://j000k3r.github.io/probeglass-website/">
+  <a href="https://probeglass.dev/">
     <img src="docs/images/banner.svg" alt="ProbeGlass: Probe everything. Miss nothing. Know when something in your homelab breaks. Self-hosted, one container, open source." width="100%">
   </a>
 </p>
@@ -10,13 +10,13 @@
   <a href="https://github.com/j000k3r/probeglass/releases"><img src="https://img.shields.io/github/v/release/j000k3r/probeglass?sort=semver" alt="Release" height="20"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" height="20"></a>
   <a href="Dockerfile"><img src="https://img.shields.io/badge/image-~27%20MB%20(~6%20MB%20compressed)-informational" alt="Image size" height="20"></a>
-  <a href="https://j000k3r.github.io/probeglass-docs/about"><img src="https://img.shields.io/badge/hobby%20project-no%20support%2C%20no%20warranty-orange" alt="Hobby project" height="20"></a>
+  <a href="https://docs.probeglass.dev/about"><img src="https://img.shields.io/badge/hobby%20project-no%20support%2C%20no%20warranty-orange" alt="Hobby project" height="20"></a>
 </p>
 
 <p align="center">
-  <a href="https://j000k3r.github.io/probeglass-website/"><b>Website</b></a> ·
-  <a href="https://j000k3r.github.io/probeglass-website/demo.html"><b>Live demo</b></a> ·
-  <a href="https://j000k3r.github.io/probeglass-docs/"><b>Documentation</b></a> ·
+  <a href="https://probeglass.dev/"><b>Website</b></a> ·
+  <a href="https://probeglass.dev/demo.html"><b>Live demo</b></a> ·
+  <a href="https://docs.probeglass.dev/"><b>Documentation</b></a> ·
   <a href="https://mos-official.net/de/apps.html?search=probeglass"><b>MOS Hub</b></a> ·
   <a href="https://github.com/J000K3R/probeglass-homeassistant"><b>Home Assistant</b></a>
 </p>
@@ -27,7 +27,7 @@ megabytes of memory — and a dashboard that answers what you ask during an
 outage: *what is down, since when, and how often has it happened?*
 
 <p align="center">
-  <a href="https://j000k3r.github.io/probeglass-website/demo.html"><img src="docs/images/headings/live-demo.svg" alt="Open the live demo: the real dashboard in your browser, one sensor of every type" width="49%"></a>
+  <a href="https://probeglass.dev/demo.html"><img src="docs/images/headings/live-demo.svg" alt="Open the live demo: the real dashboard in your browser, one sensor of every type" width="49%"></a>
   <a href="https://mos-official.net/de/apps.html?search=probeglass"><img src="docs/images/headings/mos-hub-card.svg" alt="Install it from the MOS Hub: one click on MOS, nothing to prepare by hand" width="49%"></a>
 </p>
 
@@ -48,7 +48,7 @@ outage: *what is down, since when, and how often has it happened?*
 
 Five views of the same sensors — **cards, list, tree, wall and map** — and
 **eight themes**. Click through it yourself in the
-[live demo](https://j000k3r.github.io/probeglass-website/demo.html).
+[live demo](https://probeglass.dev/demo.html).
 
 <a name="what-it-does"></a>
 <p><img src="docs/images/headings/features.svg" alt="What it does" width="100%"></p>
@@ -95,7 +95,7 @@ Five views of the same sensors — **cards, list, tree, wall and map** — and
 
 Templates add the right set of checks for QNAP, Synology, UniFi, APC, MOS and
 common homelab apps in one step. Every option is in the
-[sensor reference](https://j000k3r.github.io/probeglass-docs/concepts/sensors).
+[sensor reference](https://docs.probeglass.dev/concepts/sensors).
 
 <a name="alerts"></a>
 <p><img src="docs/images/headings/alerts.svg" alt="Alerts" width="100%"></p>
@@ -103,7 +103,7 @@ common homelab apps in one step. Every option is in the
 **E-mail, Home Assistant, Telegram, Discord, Matrix, ntfy, Gotify, Slack** and
 **webhooks** with an HMAC signature — picked per sensor, with your own message
 templates and a weekly report. Credentials are never sent back by the API.
-Details in [Alerts](https://j000k3r.github.io/probeglass-docs/concepts/alerts).
+Details in [Alerts](https://docs.probeglass.dev/concepts/alerts).
 
 <a name="install"></a>
 <p><img src="docs/images/headings/install.svg" alt="Install" width="100%"></p>
@@ -134,7 +134,7 @@ docker run -d --name probeglass --restart unless-stopped \
 
 Then open <http://localhost:8080> and create the first account. Tags: `0.7.0`
 is exact, `0.7` follows patch releases, `latest` the newest release. More in
-[Installation](https://j000k3r.github.io/probeglass-docs/getting-started/install).
+[Installation](https://docs.probeglass.dev/getting-started/install).
 
 <a name="why-another-monitor"></a>
 <p><img src="docs/images/headings/why.svg" alt="Why another monitor?" width="100%"></p>
@@ -151,11 +151,11 @@ is exact, `0.7` follows patch releases, `latest` the newest release. More in
 
 | | |
 |---|---|
-| **Getting started** | [Install](https://j000k3r.github.io/probeglass-docs/getting-started/install) · [First sensor](https://j000k3r.github.io/probeglass-docs/getting-started/first-sensor) · [Demo data](https://j000k3r.github.io/probeglass-docs/getting-started/demo-data) |
-| **Concepts** | [Sensors](https://j000k3r.github.io/probeglass-docs/concepts/sensors) · [Alerts](https://j000k3r.github.io/probeglass-docs/concepts/alerts) · [History](https://j000k3r.github.io/probeglass-docs/concepts/history) · [Security](https://j000k3r.github.io/probeglass-docs/concepts/security) |
-| **Configuration** | [Overview](https://j000k3r.github.io/probeglass-docs/configuration/) · [YAML file](https://j000k3r.github.io/probeglass-docs/configuration/file) · [Environment](https://j000k3r.github.io/probeglass-docs/configuration/environment) |
-| **Operations** | [Backup](https://j000k3r.github.io/probeglass-docs/operations/backup) · [Upgrading](https://j000k3r.github.io/probeglass-docs/operations/upgrading) · [Reverse proxy](https://j000k3r.github.io/probeglass-docs/operations/reverse-proxy) · [Network scan](https://j000k3r.github.io/probeglass-docs/operations/network-scan) · [Home Assistant](https://j000k3r.github.io/probeglass-docs/operations/home-assistant) · [Troubleshooting](https://j000k3r.github.io/probeglass-docs/operations/troubleshooting) |
-| **Reference** | [HTTP API](https://j000k3r.github.io/probeglass-docs/reference/api) · [CLI](https://j000k3r.github.io/probeglass-docs/reference/cli) · [FAQ](https://j000k3r.github.io/probeglass-docs/reference/faq) |
+| **Getting started** | [Install](https://docs.probeglass.dev/getting-started/install) · [First sensor](https://docs.probeglass.dev/getting-started/first-sensor) · [Demo data](https://docs.probeglass.dev/getting-started/demo-data) |
+| **Concepts** | [Sensors](https://docs.probeglass.dev/concepts/sensors) · [Alerts](https://docs.probeglass.dev/concepts/alerts) · [History](https://docs.probeglass.dev/concepts/history) · [Security](https://docs.probeglass.dev/concepts/security) |
+| **Configuration** | [Overview](https://docs.probeglass.dev/configuration/) · [YAML file](https://docs.probeglass.dev/configuration/file) · [Environment](https://docs.probeglass.dev/configuration/environment) |
+| **Operations** | [Backup](https://docs.probeglass.dev/operations/backup) · [Upgrading](https://docs.probeglass.dev/operations/upgrading) · [Reverse proxy](https://docs.probeglass.dev/operations/reverse-proxy) · [Network scan](https://docs.probeglass.dev/operations/network-scan) · [Home Assistant](https://docs.probeglass.dev/operations/home-assistant) · [Troubleshooting](https://docs.probeglass.dev/operations/troubleshooting) |
+| **Reference** | [HTTP API](https://docs.probeglass.dev/reference/api) · [CLI](https://docs.probeglass.dev/reference/cli) · [FAQ](https://docs.probeglass.dev/reference/faq) |
 
 <a name="security"></a>
 <p><img src="docs/images/headings/security.svg" alt="Security" width="100%"></p>
@@ -177,7 +177,7 @@ in the `dev` image, and a speed test, see the
 > **A hobby project, written with an AI coding agent, without warranty.** There is
 > no company, no support contract and no security audit behind it. Do not make it
 > your only line of defence: if a missed alert would cost you money, keep a second,
-> independent check. [Who makes this, and how](https://j000k3r.github.io/probeglass-docs/about).
+> independent check. [Who makes this, and how](https://docs.probeglass.dev/about).
 
 <a name="development"></a>
 <p><img src="docs/images/headings/development.svg" alt="Development" width="100%"></p>

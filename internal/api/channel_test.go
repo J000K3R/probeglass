@@ -86,8 +86,8 @@ func TestTheDashboardLinksToItsOwnDocumentation(t *testing.T) {
 	h := newHarness(t)
 
 	for channel, want := range map[string]string{
-		"release": "https://j000k3r.github.io/probeglass-docs/",
-		"dev":     "https://j000k3r.github.io/probeglass-docs/dev/",
+		"release": "https://docs.probeglass.dev/",
+		"dev":     "https://docs.probeglass.dev/dev/",
 	} {
 		model.BuildChannel = channel
 		resp := h.do(http.MethodGet, "/api/session", nil, nil)

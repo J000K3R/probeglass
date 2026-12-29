@@ -18,7 +18,7 @@ var demoCSS string
 
 // docsURL and repoURL are what the demo bar links back to.
 const (
-	docsURL = "https://j000k3r.github.io/probeglass-docs/"
+	docsURL = "https://docs.probeglass.dev/"
 	repoURL = "https://github.com/j000k3r/probeglass"
 )
 

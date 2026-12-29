@@ -116,7 +116,7 @@ func TestThePublicStatusPageShowsOnlyWhatWasPublished(t *testing.T) {
 	for _, want := range []string{"Homelab", "Web", "Maintenance tonight", `class="notice c-amber"`,
 		"/assets/icons/clock.svg", "/assets/icons/server.svg", "/assets/icons/globe.svg",
 		"https://example.org/bg.jpg", "--bg-dim:40",
-		"https://j000k3r.github.io/probeglass-website/"} {
+		"https://probeglass.dev/"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not carry %q", want)
 		}
