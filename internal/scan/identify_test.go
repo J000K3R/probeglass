@@ -46,6 +46,18 @@ func TestCleanTitleDropsEmptyWords(t *testing.T) {
 	}
 }
 
+func TestCleanTitleCutsBetweenCharacters(t *testing.T) {
+	// The ä takes bytes 80 and 81, so a cut at 80 bytes would split it.
+	ascii := strings.Repeat("a", 79)
+	if got := cleanTitle(ascii + "ä"); got != ascii {
+		t.Errorf("cleanTitle = %q, want the 79 characters before the ä", got)
+	}
+	// One that ends exactly at the limit stays.
+	if got := cleanTitle(ascii[:78] + "äb"); got != ascii[:78]+"ä" {
+		t.Errorf("cleanTitle = %q, want the ä kept", got)
+	}
+}
+
 func TestClassify(t *testing.T) {
 	cases := []struct {
 		name    string

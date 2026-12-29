@@ -45,6 +45,8 @@ here and what the release says are the same document.
   report a hop as reachable that had not answered. Every probe now recognises its own
   answer.
 
+- A long device title in the network scan could end in a broken character.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
