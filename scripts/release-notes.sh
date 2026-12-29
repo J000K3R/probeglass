@@ -7,10 +7,10 @@
 # answer usefully. The changelog is written for a reader: what changed, in an order
 # somebody chose, grouped by what kind of change it is.
 #
-# The release page gets the changelog's headlines, not the whole section: the lead
-# sentence of every bullet, under the section it belongs to. The full text stays in
-# CHANGELOG.md, which the release page links to, and the older releases keep their
-# own pages. A release note that is a screen of prose is one nobody reads.
+# The release page opens with the changelog's headlines: the lead sentence of every
+# bullet, under the section it belongs to. A release note that starts with a screen of
+# prose is one nobody reads. The whole section follows below them, folded, so that the
+# page is complete without sending anybody to CHANGELOG.md.
 #
 # The version still has to have a section of its own, and the script fails if it
 # does not. That check is the point of running this before `gh release create`: a
@@ -97,3 +97,19 @@ if [ -z "$(printf '%s' "$summary" | tr -d '[:space:]')" ]; then
 fi
 
 printf '%s\n' "$summary"
+
+# The whole section, folded. GitHub shows every line break of a release body, unlike
+# one in a file, so the wrapped lines of a paragraph or a bullet are joined first. A
+# fenced block, a table and an indented list keep their lines.
+printf '\n<details>\n<summary><b>All changes in detail</b></summary>\n\n'
+printf '%s\n' "$section" | awk '
+  function flush() { if (held != "") print held; held = "" }
+  /^[[:space:]]*```/                       { flush(); fenced = !fenced; print; next }
+  fenced                                   { print; next }
+  /^[[:space:]]*$/                         { flush(); print ""; next }
+  /^#/ || /^[[:space:]]*\|/                { flush(); print; next }
+  /^[[:space:]]*([-*]|[0-9]+\.) /          { flush(); held = $0; next }
+  { line = $0; if (held != "") { sub(/^[[:space:]]+/, "", line); held = held " " line } else held = line }
+  END { flush() }
+'
+printf '\n</details>\n'
