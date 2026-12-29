@@ -77,6 +77,8 @@ here and what the release says are the same document.
 - In the simple view the site editor did not show the field for the name, so a new site
   could not be saved from there.
 
+- A long device title in the network scan could end in a broken character.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added

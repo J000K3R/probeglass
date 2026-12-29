@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/net/dns/dnsmessage"
 
@@ -324,7 +325,12 @@ func cleanTitle(raw string) string {
 		return ""
 	}
 	if len(t) > 80 {
-		t = t[:80]
+		// Cut before a character, never inside one.
+		cut := 80
+		for cut > 0 && !utf8.RuneStart(t[cut]) {
+			cut--
+		}
+		t = t[:cut]
 	}
 	return t
 }
