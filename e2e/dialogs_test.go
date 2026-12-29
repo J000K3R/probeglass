@@ -1,4 +1,4 @@
-// Package e2e — closed dialogs stay out of the document.
+// Package e2e — a closed dialog stays out of the document.
 //
 // Bitwarden's extension looks at every <dialog> in the document each time a form
 // changes, and past six looks in five seconds it tells the reader that the page is
@@ -26,7 +26,7 @@ func TestOnlyOpenDialogsAreInTheDocument(t *testing.T) {
 	firstRun(t, ctx, base, dir)
 
 	const strays = `document.querySelectorAll('dialog:not([open])').length === 0`
-	eventually(t, ctx, strays, "closed dialogs are in the document", dir, "dialogs-start", 5*time.Second)
+	eventually(t, ctx, strays, "a closed dialog is in the document", dir, "dialog-start", 5*time.Second)
 
 	// Twice, because the second time is what a dialog that did not come back breaks.
 	for range 2 {
@@ -39,11 +39,11 @@ func TestOnlyOpenDialogsAreInTheDocument(t *testing.T) {
 				chromedp.Evaluate[chromedp.Void](`document.querySelector('#modal-cancel').click()`),
 			)
 		}); err != nil {
-			capture(t, ctx, dir, "dialogs-reopen")
+			capture(t, ctx, dir, "dialog-reopen")
 			t.Fatalf("could not open and close the channel form: %v", err)
 		}
 		eventually(t, ctx, `!document.querySelector('dialog')`,
-			"a closed dialog stayed in the document", dir, "dialogs-closed", 5*time.Second)
+			"a closed dialog stayed in the document", dir, "dialog-closed", 5*time.Second)
 	}
 }
 
