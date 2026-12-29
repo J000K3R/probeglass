@@ -5,6 +5,7 @@
 // in one object, views are pure functions of it, and everything the user can
 // type is escaped on the way into the DOM.
 
+import * as dialogs from './dialogs.js';
 import { isMailSetting, mountMailEditor } from './mailedit.js';
 import { t, applyTranslations, setLanguage, available, nameOf, locale } from './i18n.js';
 import * as C from './charts.js';
@@ -167,8 +168,10 @@ const ui = {
 // small helpers
 // ---------------------------------------------------------------------------
 
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+// Without a root they reach the closed dialogs too, which are not in the document.
+const $ = (sel, root) => (root ? root.querySelector(sel) : dialogs.find(sel));
+const $$ = (sel, root) => (root ? Array.from(root.querySelectorAll(sel)) : dialogs.findAll(sel));
+dialogs.parkDialogs();
 
 /**
  * when renders a timestamp from the server in the reader's own clock and
@@ -675,7 +678,7 @@ async function persistUI(key, value, control) {
  * renderAll takes them with it.
  */
 async function repaintForLanguage() {
-  applyTranslations();
+  dialogs.everywhere().forEach((root) => applyTranslations(root));
   await renderAll();
   repaintBuiltControls();
   widgetsUI.repaint();
@@ -773,7 +776,7 @@ function showBootError(message, detail) {
 }
 
 async function boot() {
-  applyTranslations();
+  dialogs.everywhere().forEach((root) => applyTranslations(root));
   // Before anything can draw it: the first applyUIPreferences below already hands
   // the stored widget list to the strip, and a strip that is not wired yet would
   // take the list, remember it as drawn, and never draw it.
@@ -7105,7 +7108,7 @@ function openMailEditor() {
   const form = $('#modal-form');
   mailModal.open({ title: t('mail.title'), body: '', mode: 'mail', saveLabel: t('mail.apply') });
   mailEditor = mountMailEditor($('#mail-editor'), {
-    api, toast, docsURL, texts: state.messageTexts, config: readChannelConfig(form),
+    api, toast, docsURL, linked: !!state.session.base_url, texts: state.messageTexts, config: readChannelConfig(form),
     // Without the mail's own settings: those are the editor's draft.
     channel: () => {
       const channel = readChannelForm(form);
@@ -7327,7 +7330,7 @@ function renderChannels() {
       ${c.last_error ? `<p class="form-error">${esc(t('channels.error'))}: ${esc(c.last_error)}</p>` : ''}
       <div class="card-actions">
         <button class="btn" data-action="test" data-id="${c.id}">${esc(t('channels.test'))}</button>
-        <button class="btn" data-action="edit" data-id="${c.id}"${c.managed ? ' disabled' : ''}>${esc(t('sensor.edit'))}</button>
+        <button class="btn" data-action="edit" data-id="${c.id}"${c.managed ? ' disabled' : ''}>${esc(t('channels.edit'))}</button>
       </div>
     </article>`).join('');
   renderReport();

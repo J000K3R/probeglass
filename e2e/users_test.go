@@ -167,7 +167,7 @@ func TestUserListRefreshesWithoutAReload(t *testing.T) {
 			// than left to a default that could change.
 			chromedp.Click(`#modal input[name="role"][value="viewer"]`),
 			chromedp.Click(`#modal-save`),
-			chromedp.WaitNotVisible(`#modal`),
+			dialogClosed(`#modal`),
 
 			// The two facts this test is for, in one predicate so that neither
 			// can pass on its own: the row is there, and the page was never
@@ -213,7 +213,7 @@ func TestUserListRefreshesWithoutAReload(t *testing.T) {
 			chromedp.WaitVisible(`#modal input[name="role"][value="operator"]`),
 			chromedp.Click(`#modal input[name="role"][value="operator"]`),
 			chromedp.Click(`#modal-save`),
-			chromedp.WaitNotVisible(`#modal`),
+			dialogClosed(`#modal`),
 
 			chromedp.Poll[chromedp.Void](liveTable(changedRole), chromedp.WithPollingTimeout(10*time.Second)),
 		)

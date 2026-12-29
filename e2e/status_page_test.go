@@ -151,7 +151,7 @@ func TestTheStatusPagePanelAndThePageItShares(t *testing.T) {
 				chromedp.WithPollingTimeout(5*time.Second)),
 			chromedp.Evaluate[chromedp.Void](`document.querySelector('#status-sensors-pick input[data-assign-sensor]').click()`),
 			chromedp.Evaluate[chromedp.Void](`document.querySelector('#status-sensors-apply').click()`),
-			chromedp.WaitNotPresent(`#modal-status-sensors[open]`),
+			dialogClosed(`#modal-status-sensors`),
 			chromedp.Evaluate[chromedp.Void](`document.querySelector('#status-panel [data-action="status-save"]').click()`),
 			// Asked of the server rather than of the panel: the panel is rebuilt
 			// after a save, and a poll on the old element cannot see that.

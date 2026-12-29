@@ -17,6 +17,7 @@
 // travel together — there is no way to have one without the other, which is
 // exactly right, because they are the same decision.
 
+import { find } from './dialogs.js';
 import { t, locale } from './i18n.js';
 import * as C from './charts.js';
 import * as mapUI from './map.js';
@@ -682,7 +683,7 @@ function pickRow(widget) {
  * the middle of the header was an offer drawn as a broken widget.
  */
 function buildPicker() {
-  dialog = document.getElementById('widget-picker');
+  dialog = find('#widget-picker');
   if (!dialog) return;
   // The dialog's own click handler, so that a row in it behaves like a row
   // anywhere else in this file — the picker is not part of the dashboard and would
@@ -693,7 +694,7 @@ function buildPicker() {
 
 /** Fill the picker's rows with what could still be added. */
 function drawPicker() {
-  const list = document.getElementById('widget-picker-list');
+  const list = find('#widget-picker-list');
   if (!list) return;
   const rest = WIDGETS.filter((w) => !ids.includes(w.id));
   list.innerHTML = rest.length

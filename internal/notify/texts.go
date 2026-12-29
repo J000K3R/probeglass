@@ -178,15 +178,15 @@ func Preview(ex Example) (Previewed, error) {
 	if ex.Event == EventReport && ex.Report == nil {
 		return out, errors.New("there is no report to show")
 	}
-	url := strings.TrimRight(ex.BaseURL, "/")
-	if url == "" {
-		url = "http://probeglass.local:8080"
-	}
-	msg := Message{Event: ex.Event, Lang: ex.Lang, URL: url, Time: ex.Now, Images: ex.Images}
+	// Without an address of its own ProbeGlass sends no links, so none is shown.
+	base := strings.TrimRight(ex.BaseURL, "/")
+	msg := Message{Event: ex.Event, Lang: ex.Lang, URL: base, Time: ex.Now, Images: ex.Images}
 	if ex.Event == EventReport {
 		msg.Report = ex.Report
 	} else {
-		msg.URL += "/#/sensor/1"
+		if base != "" {
+			msg.URL = base + "/#/sensor/1"
+		}
 		msg.Sensor = model.Sensor{Name: "NAS", Type: model.SensorHTTP, Target: "http://192.168.1.10",
 			Group: "Homelab", Tags: []string{"storage"}}
 		msg.Result = model.Result{Message: "connection refused"}

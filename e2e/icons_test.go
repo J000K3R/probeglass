@@ -76,7 +76,7 @@ func newSensor(name, target string) chromedp.Action[chromedp.Void] {
 		chromedp.SetValue(`#modal-form [name="name"]`, name),
 		chromedp.SetValue(`#modal-form [name="target"]`, target),
 		chromedp.Click(`#modal-save`),
-		chromedp.WaitNotPresent(`#modal[open]`),
+		dialogClosed(`#modal`),
 	)
 }
 
@@ -284,7 +284,7 @@ func TestTheGroupsPanelDressesAHeading(t *testing.T) {
 			chooseBuiltin("builtin:bell"),
 			chromedp.Click(`#group-form label.chip-choice:has(input[value="amber"])`),
 			chromedp.Click(`#group-save`),
-			chromedp.WaitNotPresent(`#modal-group[open]`),
+			dialogClosed(`#modal-group`),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "group-editor")
@@ -402,7 +402,7 @@ func TestTheSiteEditorCarriesASymbol(t *testing.T) {
 			chromedp.WaitVisible(`#site-form [data-icon-open]`),
 			chooseBuiltin("builtin:server"),
 			chromedp.Click(`#site-save`),
-			chromedp.WaitNotPresent(`#modal-site[open]`),
+			dialogClosed(`#modal-site`),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "site-icon-editor")

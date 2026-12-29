@@ -29,7 +29,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
  * channel() is the channel as the form behind has it (its type, language and server);
  * texts is the answer of /api/message-texts.
  */
-export function mountMailEditor(host, { api, toast, docsURL, texts, channel, config }) {
+export function mountMailEditor(host, { api, toast, docsURL, linked, texts, channel, config }) {
   const draft = Object.fromEntries(Object.entries(config).filter(([key]) => isMailSetting(key)));
   let event = texts.messages[0].event;
   let timer = 0;
@@ -125,6 +125,7 @@ export function mountMailEditor(host, { api, toast, docsURL, texts, channel, con
         <div class="mail-width"><button type="button" class="btn btn-small" data-width="desktop" aria-pressed="true">${esc(t('mail.width.desktop'))}</button>
           <button type="button" class="btn btn-small" data-width="phone" aria-pressed="false">${esc(t('mail.width.phone'))}</button></div></div>
       <p class="form-error" id="mail-problem" role="alert"></p>
+      ${linked ? '' : `<p class="muted small">${esc(t('mail.noAddress'))} <a href="${esc(docsURL('configuration/environment'))}" target="_blank" rel="noopener noreferrer">${esc(t('settings.link.docs'))}</a></p>`}
       <div class="mail-frame"><iframe id="mail-page" sandbox="" title="${esc(t('channels.message.preview'))}"></iframe></div>
     </div>
   </div>`;
