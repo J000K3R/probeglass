@@ -4,7 +4,7 @@ What exists, what is next, and what is deliberately out of scope. Dates are not
 promises; the ordering is what the design already supports cheaply.
 
 What people ask for, how many want it and what is being worked on is on the
-[live roadmap](https://j000k3r.github.io/probeglass-website/roadmap.html#vote),
+[live roadmap](https://probeglass.dev/roadmap.html#vote),
 which reads the issues of this repository. A 👍 on an issue is a vote.
 
 ## Done — through 0.2.x

@@ -10135,7 +10135,7 @@ async function renderSettings() {
         <dt>${esc(t('settings.logLevel'))}</dt><dd>${esc(runtime.log_level || '—')}</dd>
         <dt>${esc(t('settings.madeHow'))}</dt>
         <dd>${esc(t('settings.madeHowText'))}
-          <a href="https://j000k3r.github.io/probeglass-docs/about" target="_blank" rel="noopener noreferrer">${esc(t('settings.madeHowLink'))}</a></dd>
+          <a href="https://docs.probeglass.dev/about" target="_blank" rel="noopener noreferrer">${esc(t('settings.madeHowLink'))}</a></dd>
       </dl>
     </section>
     </div>`;

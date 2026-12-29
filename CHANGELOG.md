@@ -88,6 +88,11 @@ here and what the release says are the same document.
 
 ### Changed
 
+- **The project has its own domain.** The website is at
+  [probeglass.dev](https://probeglass.dev/), the documentation at
+  [docs.probeglass.dev](https://docs.probeglass.dev/), and every link in the
+  dashboard, the log and the public status page leads there. The old addresses
+  forward to the new ones.
 - **`log_format: text` is the new readable format.** A program that reads the
   `level=INFO msg=…` lines needs `PROBEGLASS_LOG_FORMAT=logfmt` from now on; `json` is
   unchanged. In every format a health check that passes is logged only at `debug`, and

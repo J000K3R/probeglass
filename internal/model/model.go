@@ -57,7 +57,7 @@ func BuildChannelNote() string {
 // every other build links to the one for the version being worked on, because a page
 // about something new exists only there.
 func DocsURL(page string) string {
-	const base = "https://j000k3r.github.io/probeglass-docs/"
+	const base = "https://docs.probeglass.dev/"
 	if BuildChannel == "release" {
 		return base + page
 	}

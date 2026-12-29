@@ -47,7 +47,7 @@ type exampleCardView struct {
 
 // demoURL is where the empty dashboard sends somebody who wants to see a
 // filled one first.
-const demoURL = "https://j000k3r.github.io/probeglass-website/demo.html"
+const demoURL = "https://probeglass.dev/demo.html"
 
 func TestAFreshInstallationStartsEmpty(t *testing.T) {
 	browser := findBrowser(t)
