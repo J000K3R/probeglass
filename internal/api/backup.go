@@ -232,6 +232,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		"counts":             result.Counts,
 		"safety_copy":        baseName(result.SafetyCopy),
 		"token_epoch_notice": result.TokenEpochNotice,
+		"selection_notice":   result.SelectionNotice,
 	})
 }
 
@@ -300,6 +301,7 @@ func countAttrs(c store.Counts) []any {
 		"backgrounds", c.Backgrounds,
 		"channels", c.Channels,
 		"sensors", c.Sensors,
+		"maintenance_windows", c.Windows,
 		"users", c.Users,
 		"incidents", c.Incidents,
 		"results_hourly", c.Hourly,
