@@ -77,3 +77,27 @@ func TestEveryChannelHasASentence(t *testing.T) {
 		t.Errorf("an unknown channel says nothing at all")
 	}
 }
+
+// TestTheDashboardLinksToItsOwnDocumentation guards the links in the dashboard: a
+// build of main has features the released pages do not mention yet.
+func TestTheDashboardLinksToItsOwnDocumentation(t *testing.T) {
+	was := model.BuildChannel
+	t.Cleanup(func() { model.BuildChannel = was })
+	h := newHarness(t)
+
+	for channel, want := range map[string]string{
+		"release": "https://j000k3r.github.io/probeglass-docs/",
+		"dev":     "https://j000k3r.github.io/probeglass-docs/dev/",
+	} {
+		model.BuildChannel = channel
+		resp := h.do(http.MethodGet, "/api/session", nil, nil)
+		var session struct {
+			DocsURL string `json:"docs_url"`
+		}
+		decode(t, resp, &session)
+		resp.Body.Close() //nolint:errcheck,gosec // a test response body
+		if session.DocsURL != want {
+			t.Errorf("a %s build sends the dashboard to %q, want %q", channel, session.DocsURL, want)
+		}
+	}
+}
