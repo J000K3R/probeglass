@@ -37,8 +37,8 @@ func TestLines(t *testing.T) {
 			log.Info("http request", "method", "GET", "path", "/api/sensors", "status", 200, "duration_ms", int64(3))
 		}, "     INFO   GET /api/sensors → 200 (3 ms)\n"},
 		{func() {
-			log.Error("alert delivery failed", "channel", "Mail an Nico", "error", errors.New("535 no"))
-		}, "  🔴 ERROR  alert delivery failed: 535 no  channel=\"Mail an Nico\"\n" +
+			log.Error("alert delivery failed", "channel", "Mail to admin", "error", errors.New("535 no"))
+		}, "  🔴 ERROR  alert delivery failed: 535 no  channel=\"Mail to admin\"\n" +
 			indent + "↳ Was tun: " + lang.T("de", "log.alert-delivery") + "\n" +
 			indent + "↳ Doku: https://docs/log#alert-delivery\n"},
 		{func() {

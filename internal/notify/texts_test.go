@@ -102,7 +102,7 @@ func TestLanguageFollowsTheAdministrator(t *testing.T) {
 	if got := d.Language(ctx, mail); got != "en" {
 		t.Errorf("without accounts: %q", got)
 	}
-	u := &model.User{Username: "nico", PasswordHash: "x", Role: model.RoleAdmin, Prefs: map[string]string{model.PrefLanguage: "de"}}
+	u := &model.User{Username: "admin", PasswordHash: "x", Role: model.RoleAdmin, Prefs: map[string]string{model.PrefLanguage: "de"}}
 	if err := st.CreateFirstUser(ctx, u); err != nil {
 		t.Fatal(err)
 	}
