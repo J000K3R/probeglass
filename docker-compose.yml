@@ -40,6 +40,9 @@ services:
       # stop anyone from writing to the socket itself. The prober only ever issues
       # GET requests, and that is a promise about this program, not a wall around
       # what the socket can do.
+      #
+      # Nothing else is needed: the daemon keeps the socket's group by itself, and
+      # PGID below stays as it is.
     environment:
       # The user the daemon ends up as. It starts as root, gives /data to
       # PUID:PGID and becomes that user before it opens anything. 500:500 is the

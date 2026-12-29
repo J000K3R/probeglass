@@ -28,6 +28,11 @@ here and what the release says are the same document.
 
 ### Added
 
+- **Mounting the Docker socket is enough.** ProbeGlass finds out which group the socket
+  belongs to and keeps that group when it gives up root, so a Docker sensor no longer
+  needs `PGID` set to the number of the host's docker group. It also works where the
+  socket belongs to root. The log names the group, and warns when the socket still cannot
+  be used. Nothing changes for a container without the socket.
 - **Telegram without looking for a chat ID.** Paste the bot token, press **Connect to
   Telegram**, open the bot with the button or the QR code and tap **Start**. The chat
   shows up in the dialog; confirming it fills in the chat ID, and the topic of a forum

@@ -4,7 +4,12 @@ package privdrop
 
 import (
 	"fmt"
+	"log/slog"
+	"net"
 	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -33,6 +38,12 @@ type fake struct {
 	errSetgroups error
 	errSetCaps   error
 	errSetuid    error
+
+	groups      [][]int // what each setgroups was handed
+	refuseGroup int     // a group setgroups fails on, when not 0
+	socket      bool    // a Docker socket is mounted, and belongs to socketGID
+	socketGID   int
+	errCanUse   error
 }
 
 func (f *fake) kernel() kernel {
@@ -54,8 +65,18 @@ func (f *fake) kernel() kernel {
 			f.umask = m
 			return 0
 		},
-		setgroups: func([]int) error {
+		dockerSocket: func() (int, bool) {
+			return f.socketGID, f.socket
+		},
+		canUse: func(string) error {
+			return f.errCanUse
+		},
+		setgroups: func(groups []int) error {
 			f.calls = append(f.calls, "setgroups")
+			f.groups = append(f.groups, groups)
+			if f.refuseGroup != 0 && slices.Contains(groups, f.refuseGroup) {
+				return syscall.EINVAL
+			}
 			return f.errSetgroups
 		},
 		setgid: func(int) error {
@@ -244,5 +265,152 @@ func TestKeepGivesUpEverythingButTheNetworkCapabilities(t *testing.T) {
 	}
 	if got.data[1].permitted != 0 || got.data[1].effective != 0 {
 		t.Errorf("kept capabilities above 31: %#x", got.data[1].permitted)
+	}
+}
+
+// The Docker socket.
+//
+// A mounted socket belongs to root and to a group whose number is the host's
+// business. The daemon keeps that one group, and nothing else, across the drop.
+
+const (
+	dockerGroupKept    = "the Docker socket is mounted: keeping its group"
+	dockerSocketClosed = "the Docker socket is mounted, but this process may not use it"
+)
+
+func applyWithSocket(t *testing.T, f *fake, gid int) (Report, string) {
+	t.Helper()
+	var log strings.Builder
+	rep, err := applyTo(Options{DataDir: t.TempDir(), Logger: slog.New(slog.NewTextHandler(&log, nil))},
+		Settings{UID: 500, GID: gid, Umask: 0o022}, f.kernel())
+	if err != nil {
+		t.Fatalf("applyTo: %v", err)
+	}
+	if !rep.Applied {
+		t.Fatalf("Report.Applied = false, want the drop to have happened: %+v", rep)
+	}
+	return rep, log.String()
+}
+
+func TestApplyToKeepsTheGroupOfAMountedDockerSocket(t *testing.T) {
+	// 0 is a host without a docker group, where the socket belongs to root:root.
+	for _, socketGID := range []int{281, 0} {
+		f := &fake{want: capsWithRaw(), socket: true, socketGID: socketGID}
+		_, log := applyWithSocket(t, f, 500)
+		if want := [][]int{{500, socketGID}}; !reflect.DeepEqual(f.groups, want) {
+			t.Errorf("setgroups %v, want %v", f.groups, want)
+		}
+		if want := fmt.Sprintf("group=%d", socketGID); !strings.Contains(log, dockerGroupKept) || !strings.Contains(log, want) {
+			t.Errorf("the log does not say that group %d was kept:\n%s", socketGID, log)
+		}
+		if strings.Contains(log, "level=WARN") {
+			t.Errorf("a warning although the socket can be used:\n%s", log)
+		}
+	}
+}
+
+func TestApplyToAddsNoGroupWithoutAReason(t *testing.T) {
+	for name, tc := range map[string]struct {
+		f   *fake
+		gid int
+	}{
+		"no socket mounted":         {&fake{}, 500},
+		"PGID is the group already": {&fake{socket: true, socketGID: 281}, 281},
+	} {
+		tc.f.want = capsWithRaw()
+		_, log := applyWithSocket(t, tc.f, tc.gid)
+		if want := [][]int{{tc.gid}}; !reflect.DeepEqual(tc.f.groups, want) {
+			t.Errorf("%s: setgroups %v, want %v", name, tc.f.groups, want)
+		}
+		if strings.Contains(log, "Docker") {
+			t.Errorf("%s: the log talks about Docker:\n%s", name, log)
+		}
+	}
+}
+
+// TestApplyToSaysWhenTheDockerSocketStaysClosed: a socket only its owner may use,
+// or one from outside this user namespace. The group does not help, and the log
+// must not claim that it did.
+func TestApplyToSaysWhenTheDockerSocketStaysClosed(t *testing.T) {
+	f := &fake{want: capsWithRaw(), socket: true, socketGID: 281, errCanUse: syscall.EACCES}
+	_, log := applyWithSocket(t, f, 500)
+	if !strings.Contains(log, "level=WARN") || !strings.Contains(log, dockerSocketClosed) {
+		t.Errorf("no warning about a socket that cannot be used:\n%s", log)
+	}
+	if strings.Contains(log, dockerGroupKept) {
+		t.Errorf("the log claims that the socket can be used:\n%s", log)
+	}
+}
+
+// TestApplyToDropsRootsGroupsWhenTheSocketGroupIsRefused: a group the kernel will
+// not take must not leave root's own groups in place.
+func TestApplyToDropsRootsGroupsWhenTheSocketGroupIsRefused(t *testing.T) {
+	f := &fake{want: capsWithRaw(), socket: true, socketGID: 281, refuseGroup: 281, errCanUse: syscall.EACCES}
+	_, log := applyWithSocket(t, f, 500)
+	if want := [][]int{{500, 281}, {500}}; !reflect.DeepEqual(f.groups, want) {
+		t.Errorf("setgroups %v, want %v", f.groups, want)
+	}
+	if !strings.Contains(log, dockerSocketClosed) {
+		t.Errorf("no warning about a socket that cannot be used:\n%s", log)
+	}
+}
+
+func TestMountedSocket(t *testing.T) {
+	// Short: a unix socket's path has to fit into about a hundred bytes.
+	dir, err := os.MkdirTemp("", "pg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "docker.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// /var/run is a link to /run in many images; the kernel lists the real path.
+	link := filepath.Join(dir, "run")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+
+	info := func(points ...string) string {
+		p := filepath.Join(t.TempDir(), "mountinfo")
+		text := "21 1 0:20 / / rw - overlay overlay rw\n"
+		for _, point := range points {
+			text += "36 21 0:25 /docker.sock " + point + " ro,nosuid - tmpfs tmpfs rw\n"
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	for name, tc := range map[string]struct {
+		path, mountInfo string
+		want            bool
+	}{
+		"mounted":                    {sock, info(sock), true},
+		"mounted, through a link":    {filepath.Join(link, "docker.sock"), info(sock), true},
+		"on a host, nothing mounted": {sock, info(), false},
+		"only its directory mounted": {sock, info(dir), false},
+		"a file instead of a socket": {file, info(file), false},
+		"no such path":               {filepath.Join(dir, "none"), info(sock), false},
+		"mounts cannot be read":      {sock, filepath.Join(dir, "none"), false},
+	} {
+		gid, ok := mountedSocket(tc.path, tc.mountInfo)
+		if ok != tc.want {
+			t.Errorf("%s: %v, want %v", name, ok, tc.want)
+		}
+		if ok && gid != os.Getegid() {
+			t.Errorf("%s: group %d, want %d", name, gid, os.Getegid())
+		}
 	}
 }

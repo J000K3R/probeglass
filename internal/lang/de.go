@@ -80,6 +80,7 @@ var de = map[string]string{
 	"log.configuration":    "Korrigiere die oben genannte Einstellung in der Konfigurationsdatei oder den Umgebungsvariablen und starte den Container neu.",
 	"log.port-in-use":      "Prüfe, ob ein zweites ProbeGlass oder ein anderes Programm diesen Port schon nutzt, oder wähle mit PROBEGLASS_LISTEN einen anderen.",
 	"log.container-user":   "Starte den Container ohne --user oder user: und trage bei PUID, PGID und UMASK einfache Zahlen ein.",
+	"log.docker-socket":    "Prüfe Besitzer und Rechte des Sockets auf dem Host: Seine Gruppe muss lesen und schreiben dürfen. Entferne die Einbindung, wenn kein Sensor Container überwacht.",
 	"log.database-access":  "ProbeGlass darf nicht in seinen Datenordner schreiben. Prüfe, wem der unter /data eingebundene Ordner gehört, sowie PUID und PGID.",
 	"log.database-locked":  "Etwas anderes hält die Datenbank fest. Prüfe, dass nur ein Container diesen Datenordner nutzt und er nicht auf einer Netzwerkfreigabe liegt.",
 	"log.database-damaged": "Die Datenbankdatei ist beschädigt. Stoppe den Container, hebe eine Kopie der Datei auf und stelle das letzte Backup wieder her.",

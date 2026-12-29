@@ -8,7 +8,7 @@ import "strings"
 
 // Topics lists every topic there is, for the tests and the documentation.
 var Topics = []string{
-	"startup", "configuration", "port-in-use", "container-user",
+	"startup", "configuration", "port-in-use", "container-user", "docker-socket",
 	"database-access", "database-locked", "database-damaged", "disk-full",
 	"scratch-folder", "database",
 	"alert-delivery", "weekly-report", "syslog-port",
@@ -64,6 +64,7 @@ var messages = []rule{
 	{"could not create a scratch folder", "scratch-folder"},
 	{"could not point SQLite", "scratch-folder"},
 	{"PUID, PGID", "container-user"},
+	{"the Docker socket is mounted, but", "docker-socket"},
 	{"login locked out", "sign-in-locked"},
 	{"sign-ins to one account locked out", "sign-in-locked"},
 	{"second factor locked out", "sign-in-locked"},
