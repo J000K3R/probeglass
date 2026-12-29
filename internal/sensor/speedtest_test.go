@@ -218,12 +218,14 @@ func TestSpeedtestSplitsLargeTransfers(t *testing.T) {
 		w.Header().Set("Content-Length", strconv.FormatInt(n, 10))
 		chunk := make([]byte, 1<<20)
 		for n > 0 {
-			k, err := w.Write(chunk[:min(n, int64(len(chunk)))])
-			if err != nil {
+			k := min(n, int64(len(chunk)))
+			// Counted first: the client can have the last bytes, and be done, before
+			// Write returns here.
+			served.Add(k)
+			if _, err := w.Write(chunk[:k]); err != nil {
 				return
 			}
-			n -= int64(k)
-			served.Add(int64(k))
+			n -= k
 		}
 	})
 	mux.HandleFunc("POST /__up", func(w http.ResponseWriter, r *http.Request) {
