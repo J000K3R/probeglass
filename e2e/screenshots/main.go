@@ -314,10 +314,16 @@ func shots(base, password string) []shot {
 		}},
 		{"incidents", 1000, do(route("#/incidents", `#view-incidents`))},
 		{"alerts", 1000, do(route("#/channels", `#view-channels`))},
-		{"channel-setup", 1000, do(
+		{"channel-telegram", 1000, do(
 			route("#/channels", `#new-channel`),
 			chromedp.Click(`#new-channel`),
 			until(`!!document.querySelector('dialog[open]')`),
+			js(`(() => {
+			  const select = document.querySelector('#channel-type');
+			  select.value = 'telegram';
+			  select.dispatchEvent(new Event('change'));
+			})()`),
+			until(`!!document.querySelector('#telegram-connect')`),
 		)},
 		{"sensor-form", 1000, do(
 			layout("grid", `#groups .card`),
