@@ -59,7 +59,7 @@ func TestASensorTemplateCreatesItsTickedChecks(t *testing.T) {
 			chromedp.Click(`#catalog-body [data-catalog-check="disk3_temp"]`),
 			chromedp.Click(`#catalog-body [data-catalog-check="disk4_temp"]`),
 			chromedp.Click(`#catalog-add`),
-			chromedp.WaitNotPresent(`#modal-catalog[open]`),
+			dialogClosed(`#modal-catalog`),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "template-not-applied")
@@ -477,7 +477,7 @@ func TestNetworkScanDialogRefusesPublicRanges(t *testing.T) {
 				`document.querySelector('#modal-catalog').classList.contains('is-start') && !document.querySelector('[data-scan-open]')`,
 				chromedp.WithPollingTimeout(5*time.Second)),
 			chromedp.Click(`#modal-catalog [data-catalog-tab="scan"]`),
-			chromedp.WaitNotPresent(`#modal-catalog[open]`),
+			dialogClosed(`#modal-catalog`),
 			chromedp.WaitVisible(`#modal-scan[open]`),
 			chromedp.SetValue(`#scan-cidr`, "8.8.8.0/24"),
 			chromedp.Click(`#scan-start`),

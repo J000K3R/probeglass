@@ -568,6 +568,7 @@ secret.
 | `ntfy` | **`topic`**, `server_url`, `token`, `priority` (`min`, `low`, `default`, `high`, `urgent`) |
 | `slack` | **`webhook_url`**, `channel` |
 | `webhook` | **`url`**, `method`, `hmac_secret` |
+| `email` | **`host`**, **`from`**, **`to`**, `from_name` (`ProbeGlass` when empty), `port`, `security` (`starttls`, `tls`, `none`), `username`, `password` |
 
 Every channel additionally takes these, all optional:
 

@@ -121,7 +121,7 @@ func TestTheMaintenancePanelCreatesAWindow(t *testing.T) {
 			// and the reason is nowhere on screen. Every other dialog test in this
 			// suite clicks the button for the same reason.
 			chromedp.Click(`#window-save`),
-			chromedp.WaitNotPresent(`#modal-window[open]`),
+			dialogClosed(`#modal-window`),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "windows-submit")

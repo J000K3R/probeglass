@@ -45,7 +45,7 @@ func TestAGroupCanBeDeletedWithItsSensors(t *testing.T) {
 				radio.closest('label').click();
 			})()`),
 			chromedp.Click(`#group-delete-confirm`),
-			chromedp.WaitNotPresent(`#modal-group-delete[open]`),
+			dialogClosed(`#modal-group-delete`),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "group-delete")

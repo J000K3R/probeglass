@@ -123,3 +123,17 @@ func TestLanguageFollowsTheAdministrator(t *testing.T) {
 		}
 	}
 }
+
+// TestPreviewHasTheLinksOfTheRealMail holds the preview to what is sent: without an
+// address of its own ProbeGlass cannot link anywhere.
+func TestPreviewHasTheLinksOfTheRealMail(t *testing.T) {
+	for base, want := range map[string]bool{"": false, "http://pg.lan": true} {
+		out, err := Preview(Example{Type: "email", Event: EventDown, Lang: "en", BaseURL: base, Now: time.Now()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out.HTML, "Open sensor"); got != want {
+			t.Errorf("base address %q: button shown = %v, want %v", base, got, want)
+		}
+	}
+}

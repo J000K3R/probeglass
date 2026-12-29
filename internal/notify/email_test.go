@@ -342,6 +342,25 @@ func TestEmailInGerman(t *testing.T) {
 	}
 }
 
+func TestEmailSenderName(t *testing.T) {
+	for _, tc := range []struct{ from, name, want string }{
+		{"a@example.org", "", `"ProbeGlass" <a@example.org>`},
+		{"Homelab <a@example.org>", "", `"Homelab" <a@example.org>`},
+		{"Homelab <a@example.org>", "Keller", `"Keller" <a@example.org>`},
+		{"a@example.org", "Wächter, Büro", "=?utf-8?b?V8OkY2h0ZXIsIELDvHJv?= <a@example.org>"},
+		{"a@example.org", "x\r\nBcc: b@example.org", "=?utf-8?b?eA0KQmNjOiBiQGV4YW1wbGUub3Jn?= <a@example.org>"},
+	} {
+		n, err := newEmail(map[string]string{"host": "smtp.example.org", "to": "b@example.org",
+			"from": tc.from, "from_name": tc.name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := n.(*emailNotifier).from.String(); got != tc.want {
+			t.Errorf("from %q, name %q: got %s, want %s", tc.from, tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestEmailRefusesPasswordWithoutTLS(t *testing.T) {
 	srv := startFakeSMTP(t, true, "")
 	n, err := newEmail(map[string]string{

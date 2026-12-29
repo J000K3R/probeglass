@@ -54,6 +54,8 @@ here and what the release says are the same document.
   details and the last line. Subject, headline and text are written per message, with
   bold, lists, links, emojis and pictures uploaded from the computer or phone. The
   preview is drawn by the code that sends the mail.
+- **A name for the sender of e-mails.** Inboxes show it instead of the bare address;
+  it is ProbeGlass unless you choose another.
 - **A sensor for NASes running MOS.** It reads the MOS admin API on `/api/v1` —
   the disks with their live temperatures and SMART status, the temperature and
   power sensors mapped in MOS, and the storage pools — and says what it found in
@@ -89,6 +91,9 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **Bitwarden no longer warns about the page.** Its extension took the dashboard's
+  many closed windows for a page fighting its menu, and said so when the mail editor
+  was opened. Closed windows are now kept out of the page.
 - **A restored status page shows the sensors it was given.** The status page and
   the weekly report refer to sensors and channels by number, and a restore on
   another installation numbers them anew, so a public page could show a sensor

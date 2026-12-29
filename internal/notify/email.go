@@ -77,6 +77,8 @@ func newEmail(cfg map[string]string) (Notifier, error) {
 	if err != nil {
 		return nil, permanentError("sender address is not a valid mail address")
 	}
+	// The name may also be part of the address, as in "Homelab <a@example.org>".
+	from.Name = firstNonEmpty(FieldValue(cfg, "from_name"), from.Name, "ProbeGlass")
 	var to []*mail.Address
 	for _, part := range strings.FieldsFunc(FieldValue(cfg, "to"), func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
 		part = strings.TrimSpace(part)

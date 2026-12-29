@@ -1139,7 +1139,7 @@ func createSite(t *testing.T, ctx context.Context, dir, name, kind string, lat, 
 			chromedp.SetValue(`#modal-site input[name="lat"]`, fmt.Sprintf("%g", lat)),
 			chromedp.SetValue(`#modal-site input[name="lon"]`, fmt.Sprintf("%g", lon)),
 			chromedp.Click(`#site-save`),
-			chromedp.WaitNotVisible(`#modal-site`),
+			dialogClosed(`#modal-site`),
 			chromedp.Poll[chromedp.Void](
 				fmt.Sprintf(`!!document.querySelector('#sites-panel tr[data-name=%q]')`, name),
 				chromedp.WithPollingTimeout(15*time.Second)),
@@ -1261,7 +1261,7 @@ func assignSite(t *testing.T, ctx context.Context, dir, site string) {
 			chromedp.WaitVisible(`#modal .pick-panel:not([hidden])`),
 			chromedp.Click(fmt.Sprintf(`#modal [data-pick-field="site"] [data-pick-value="%s"]`, site)),
 			chromedp.Click(`#modal-save`),
-			chromedp.WaitNotVisible(`#modal`),
+			dialogClosed(`#modal`),
 			// The write has to have landed before the views are asked about it:
 			// the tree is drawn from the summary, and a summary fetched a moment
 			// too early would show the old grouping and be reported as a broken
@@ -2426,7 +2426,9 @@ var pickTheNewSiteEntry = chromedp.Steps(
 // `open` and not a computed style: a dialog that is not open is not on screen and
 // not in the accessibility tree, which is exactly what is being asked — the site
 // editor must not be up before its entry is chosen, and must be up after.
-const siteDialogOpen = `document.querySelector('#modal-site').open`
+//
+// A closed dialog is not in the document at all.
+const siteDialogOpen = `document.querySelector('#modal-site')?.open === true`
 
 // thePlacePicker is the sensor form's place picker, read as what it would send.
 const thePlacePicker = `document.querySelector('#modal input[name="site"]').value`
@@ -2584,7 +2586,7 @@ func TestASiteCanBeMadeWhileTheSensorIsMade(t *testing.T) {
 		return chromedp.Do(tctx,
 			chromedp.SetValue(`#modal-site input[name="site_name"]`, abandoned),
 			chromedp.Click(`#site-cancel`),
-			chromedp.WaitNotVisible(`#modal-site`),
+			dialogClosed(`#modal-site`),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "site-editor-would-not-close")
@@ -2621,7 +2623,7 @@ func TestASiteCanBeMadeWhileTheSensorIsMade(t *testing.T) {
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Click(`#modal-cancel`),
-			chromedp.WaitNotVisible(`#modal`),
+			dialogClosed(`#modal`),
 		)
 	}); err != nil {
 		capture(t, ctx, dir, "sensor-form-would-not-close")
@@ -2666,7 +2668,7 @@ func TestASiteCanBeMadeWhileTheSensorIsMade(t *testing.T) {
 			chromedp.SetValue(`#modal-site input[name="lat"]`, "48.1372"),
 			chromedp.SetValue(`#modal-site input[name="lon"]`, "11.5756"),
 			chromedp.Click(`#site-save`),
-			chromedp.WaitNotVisible(`#modal-site`),
+			dialogClosed(`#modal-site`),
 			// The picker is filled from the server's own list, so the wait is for the
 			// list and not for the option: a select holding a name the server does not
 			// know is exactly what must not happen.
@@ -2708,7 +2710,7 @@ func TestASiteCanBeMadeWhileTheSensorIsMade(t *testing.T) {
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.Click(`#modal-save`),
-			chromedp.WaitNotVisible(`#modal`),
+			dialogClosed(`#modal`),
 			// Both writes have to have landed before they are asked about: the
 			// sensor is saved after the place it names, and a summary fetched a
 			// moment too early would show the sensor still without one.

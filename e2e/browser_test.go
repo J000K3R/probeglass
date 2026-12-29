@@ -338,7 +338,7 @@ func TestDashboardIsActuallyUsable(t *testing.T) {
 				`!!document.querySelector('#modal-catalog [data-sensor-type="docker"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
 			chromedp.Click(`#modal-catalog [data-sensor-type="docker"]`),
-			chromedp.WaitNotPresent(`#modal-catalog[open]`),
+			dialogClosed(`#modal-catalog`),
 			chromedp.WaitVisible(`#modal [name="opt_expect_health"]`),
 		)
 	}); err != nil {
@@ -378,7 +378,7 @@ func TestDashboardIsActuallyUsable(t *testing.T) {
 				`!!document.querySelector('#modal-catalog [data-sensor-type="http"]')`,
 				chromedp.WithPollingTimeout(15*time.Second)),
 			chromedp.Click(`#modal-catalog [data-sensor-type="http"]`),
-			chromedp.WaitNotPresent(`#modal-catalog[open]`),
+			dialogClosed(`#modal-catalog`),
 			chromedp.WaitVisible(`#modal [name="name"]`),
 		)
 	}); err != nil {
@@ -996,7 +996,7 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 					fmt.Sprintf(`!!document.querySelector('#modal-catalog [data-sensor-type="%s"]')`, value),
 					chromedp.WithPollingTimeout(15*time.Second)),
 				chromedp.Click(fmt.Sprintf(`#modal-catalog [data-sensor-type="%s"]`, value)),
-				chromedp.WaitNotPresent(`#modal-catalog[open]`),
+				dialogClosed(`#modal-catalog`),
 			)
 		}); err != nil {
 			capture(t, ctx, dir, "sensor-type-switch-"+value)
@@ -1200,7 +1200,7 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 			chromedp.WaitVisible(`#modal-group input[name="label_name"]`),
 			chromedp.SetValue(`#modal-group input[name="label_name"]`, madeGroup),
 			chromedp.Click(`#group-save`),
-			chromedp.WaitNotPresent(`#modal-group[open]`),
+			dialogClosed(`#modal-group`),
 			chromedp.Poll[chromedp.Void](
 				fmt.Sprintf(`document.querySelector('#modal input[name="group"]').value === %s`, jsQuote(madeGroup)),
 				chromedp.WithPollingTimeout(15*time.Second)),
@@ -1234,7 +1234,7 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 			chromedp.WaitVisible(`#modal-group input[name="label_name"]`),
 			chromedp.SetValue(`#modal-group input[name="label_name"]`, madeTag),
 			chromedp.Click(`#group-save`),
-			chromedp.WaitNotPresent(`#modal-group[open]`),
+			dialogClosed(`#modal-group`),
 			chromedp.Poll[chromedp.Void](
 				fmt.Sprintf(`document.querySelector('#modal input[name="tags"]').value === %s`, jsQuote(madeTag)),
 				chromedp.WithPollingTimeout(15*time.Second)),

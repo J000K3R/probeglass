@@ -258,7 +258,7 @@ func TestGroupsCanBeReorderedByDragging(t *testing.T) {
 				chromedp.WaitVisible(`#modal-group input[name="label_name"]`),
 				chromedp.SetValue(`#modal-group input[name="label_name"]`, name),
 				chromedp.Click(`#group-save`),
-				chromedp.WaitNotPresent(`#modal-group[open]`),
+				dialogClosed(`#modal-group`),
 				chromedp.Poll[chromedp.Void](
 					fmt.Sprintf(`!!document.querySelector('#groups-panel tbody tr[data-name=%q]')`, name),
 					chromedp.WithPollingTimeout(15*time.Second)),
