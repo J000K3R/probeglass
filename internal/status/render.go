@@ -570,10 +570,10 @@ var pageTemplate = template.Must(template.New("status").Parse(`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="{{if .Logo.IconURL}}{{.Logo.IconURL}}{{else}}/assets/favicon.svg{{end}}">
-{{if eq .Config.Theme "dark"}}<meta name="theme-color" content="#14171a">
-{{else if eq .Config.Theme "light"}}<meta name="theme-color" content="#f6f7f9">
-{{else}}<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">{{end}}
+{{if eq .Config.Theme "dark"}}<meta name="theme-color" content="#0d1220">
+{{else if eq .Config.Theme "light"}}<meta name="theme-color" content="#e9eef6">
+{{else}}<meta name="theme-color" content="#e9eef6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1220" media="(prefers-color-scheme: dark)">{{end}}
 <meta http-equiv="refresh" content="60">
 <title>{{.Title}}</title>
 <style>{{.CSS}}</style>

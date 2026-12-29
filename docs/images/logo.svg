@@ -3,28 +3,25 @@
   <title>ProbeGlass</title>
   <!--
     The mark is the dashboard's own favicon (internal/web/assets/favicon.svg), drawn
-    at 2.4× from the same geometry — one drawing, two sizes, no second original. The
-    name is text, as it is in the social cards of the website and the documentation.
-
-    The width is the drawn word, not a round number: the mark ends at x=82 and the
-    text at x=385, so 400 leaves the same ~15px breathing room on both sides. Rename
-    the product and the number has to be measured again — the mark and the text are
-    positioned absolutely, they do not flow.
-
-    One colour for both, deliberately: #2f6fe4 is 4.7:1 on white and 4.1:1 on the
-    dark background GitHub uses, so this single file is legible in either theme. A
-    pair of files switched by prefers-color-scheme would follow the *operating
-    system*, not GitHub's own theme switch, and could come up in the wrong one.
+    at 2.4x from the same geometry, and the name is text, as in the banner. Like the
+    favicon it follows the reader's light or dark colour scheme.
   -->
-  <g transform="translate(10 10) scale(2.4)" fill="none" stroke="#2f6fe4">
-    <circle cx="16" cy="16" r="14" stroke-width="2.5"/>
-    <path d="M16 5.5a10.5 10.5 0 0 1 0 21z" fill="#2f6fe4" opacity=".18" stroke="none"/>
-    <path d="M16 18.5 22.5 10" stroke-width="2.2" stroke-linecap="round"/>
-    <circle cx="16" cy="18.5" r="2.2" fill="#2f6fe4" stroke="none"/>
-    <path d="M16 9.5v1.6M22.4 16h-1.6M16 24.5v-1.6" stroke-width="1.6"
-          stroke-linecap="round" opacity=".55"/>
+  <style>
+    .scale { stroke: #2f5fe0; }
+    .ink { stroke: #101a30; }
+    text { fill: #101a30; }
+    @media (prefers-color-scheme: dark) {
+      .scale { stroke: #8fb4ff; }
+      .ink { stroke: #eaf0f8; }
+      text { fill: #eaf0f8; }
+    }
+  </style>
+  <g transform="translate(10 10) scale(2.4)" fill="none" stroke-width="3.6" stroke-linecap="round">
+    <path class="scale" d="M6.3 22.5A11.5 11.5 0 0 1 7.6 8.6" opacity=".35"/>
+    <path class="scale" d="M11.3 5.6A11.5 11.5 0 0 1 20.7 5.6" opacity=".65"/>
+    <path class="scale" d="M24.4 8.6A11.5 11.5 0 0 1 25.7 22.5"/>
+    <path class="ink" d="M16 19.5 21.2 12.4" stroke-width="3"/>
+    <circle cx="16" cy="19.5" r="3.1" fill="#3ddc97" stroke="none"/>
   </g>
-  <text x="104" y="64" fill="#2f6fe4" font-size="56" font-weight="700"
-        letter-spacing="-1.5"
-        font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">ProbeGlass</text>
+  <text x="100" y="66" font-family="'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="56" font-weight="750" letter-spacing="-1.5">ProbeGlass</text>
 </svg>

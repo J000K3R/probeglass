@@ -81,6 +81,7 @@ func TestThePublicStatusPageShowsOnlyWhatWasPublished(t *testing.T) {
 	}
 
 	// Asked without the harness cookie: this is the whole point of the page.
+	var csp string
 	public := func(path string, headers map[string]string) (int, string) {
 		t.Helper()
 		req, err := http.NewRequest(http.MethodGet, h.http.URL+path, nil)
@@ -95,6 +96,7 @@ func TestThePublicStatusPageShowsOnlyWhatWasPublished(t *testing.T) {
 			t.Fatalf("GET %s: %v", path, err)
 		}
 		defer resp.Body.Close()
+		csp = resp.Header.Get("Content-Security-Policy")
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
@@ -102,6 +104,12 @@ func TestThePublicStatusPageShowsOnlyWhatWasPublished(t *testing.T) {
 	status, body := public("/status/"+state.Token, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the page answered %d, want 200", status)
+	}
+	// The page wears the dashboard's fonts, which the policy has to let through.
+	for _, want := range []string{"default-src 'none'", "font-src 'self'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("Content-Security-Policy %q lacks %s", csp, want)
+		}
 	}
 	for _, want := range []string{"Website", "Operational"} {
 		if !strings.Contains(body, want) {
