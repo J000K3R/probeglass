@@ -31,6 +31,13 @@ here and what the release says are the same document.
 - **The public status page looks like the dashboard.** It uses the same two fonts and
   the same colours, including the accents, in the light and the dark theme.
 
+### Fixed
+
+- **Hop sensors no longer mix up their answers.** Hop sensors that ran at the same
+  moment could each take the answer meant for another one, name the wrong address and
+  report a hop as reachable that had not answered. Every probe now recognises its own
+  answer.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added

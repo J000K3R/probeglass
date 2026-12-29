@@ -5,9 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net"
-	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/icmp"
@@ -107,8 +108,7 @@ func (HopProber) Run(ctx context.Context, c model.Sensor) Outcome {
 		return Errf(time.Since(start), "set ttl %d: %v", ttl, err)
 	}
 
-	id := os.Getpid() & 0xffff
-	const seq = 1
+	id, seq := nextHopEcho()
 	msg := icmp.Message{
 		Type: echoType,
 		Code: 0,
@@ -151,14 +151,16 @@ func (HopProber) Run(ctx context.Context, c model.Sensor) Outcome {
 			continue
 		}
 		from := ""
+		fromTarget := false
 		if addr, ok := peer.(*net.IPAddr); ok {
 			from = addr.IP.String()
+			fromTarget = addr.IP.Equal(ipaddr.IP)
 		}
 
 		switch body := parsed.Body.(type) {
 		case *icmp.Echo:
 			if parsed.Type == ipv4.ICMPTypeEchoReply || parsed.Type == ipv6.ICMPTypeEchoReply {
-				if body.ID != id || body.Seq != seq {
+				if body.ID != id || body.Seq != seq || !fromTarget {
 					continue
 				}
 				return Outcome{
@@ -178,6 +180,25 @@ func (HopProber) Run(ctx context.Context, c model.Sensor) Outcome {
 			}
 		}
 	}
+}
+
+// hopEchoes numbers the echo requests of this process. It starts at a random
+// point, so that a restarted process, or a second one on the same host, does not
+// repeat the numbers of the first.
+var hopEchoes = func() *atomic.Uint32 {
+	n := new(atomic.Uint32)
+	n.Store(rand.Uint32())
+	return n
+}()
+
+// nextHopEcho returns an echo id and sequence number that no other hop probe of
+// this process is using. A raw ICMP socket receives every ICMP message that
+// reaches the host, the answers to other probes included, and these two numbers
+// are all that tells them apart: a router's Time Exceeded quotes them back, and
+// its own address says nothing about which probe it is answering.
+func nextHopEcho() (id, seq int) {
+	n := hopEchoes.Add(1)
+	return int(n >> 16), int(n & 0xffff)
 }
 
 // embeddedEchoMatches reads the echo id and sequence out of the original
