@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/j000k3r/probeglass/internal/model"
 )
 
 // Search is the one query behind the box in the top bar.
@@ -192,6 +194,7 @@ func searchSensors(ctx context.Context, tx *sql.Tx, query string, limit int) ([]
 		if err := rows.Scan(&id, &name, &typ, &target, &site, &enabled, &managed); err != nil {
 			return nil, false, err
 		}
+		target = model.RedactTarget(target)
 		sub := target
 		if site != "" {
 			sub = target + " · " + site
@@ -312,7 +315,7 @@ func searchIncidents(ctx context.Context, tx *sql.Tx, query string, limit int) (
 			Kind:  "incident",
 			Ref:   itoa(sensorID),
 			Title: title,
-			Sub:   name + " · " + target,
+			Sub:   name + " · " + model.RedactTarget(target),
 			At:    formatSearchTime(startedAt),
 		}
 		if resolvedAt.Valid && resolvedAt.String != "" {

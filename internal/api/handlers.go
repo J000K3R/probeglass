@@ -147,6 +147,11 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	p, _ := principalOf(r)
+	for i := range views {
+		views[i].Sensor = sensorFor(p.Role(), views[i].Sensor)
+	}
+
 	sum := model.Summary{Total: len(views)}
 	for _, v := range views {
 		switch v.Status {
@@ -566,7 +571,8 @@ func (s *Server) handleListSensors(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, http.StatusInternalServerError, "could not load sensors")
 		return
 	}
-	writeJSON(w, http.StatusOK, maskSensors(sensors))
+	p, _ := principalOf(r)
+	writeJSON(w, http.StatusOK, sensorsFor(p.Role(), sensors))
 }
 
 func (s *Server) handleGetSensor(w http.ResponseWriter, r *http.Request) {
@@ -584,7 +590,8 @@ func (s *Server) handleGetSensor(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, http.StatusInternalServerError, "could not load the sensor")
 		return
 	}
-	writeJSON(w, http.StatusOK, maskSensor(c))
+	p, _ := principalOf(r)
+	writeJSON(w, http.StatusOK, sensorFor(p.Role(), c))
 }
 
 func (s *Server) handleCreateSensor(w http.ResponseWriter, r *http.Request) {
@@ -621,7 +628,7 @@ func (s *Server) handleCreateSensor(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("reconcile after create", "error", err)
 	}
 	s.broker.Publish(event.Event{Kind: event.KindSensor, SensorID: c.ID, TS: time.Now().UTC()})
-	writeJSON(w, http.StatusCreated, c)
+	writeJSON(w, http.StatusCreated, maskSensor(c))
 }
 
 func (s *Server) handleUpdateSensor(w http.ResponseWriter, r *http.Request) {
@@ -673,7 +680,7 @@ func (s *Server) handleUpdateSensor(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("reconcile after update", "error", err)
 	}
 	s.broker.Publish(event.Event{Kind: event.KindSensor, SensorID: updated.ID, TS: time.Now().UTC()})
-	writeJSON(w, http.StatusOK, updated)
+	writeJSON(w, http.StatusOK, maskSensor(updated))
 }
 
 // handleSetSensorEnabled answers PATCH /api/sensors/{id}, the one sensor write an
@@ -735,7 +742,10 @@ func (s *Server) handleSetSensorEnabled(w http.ResponseWriter, r *http.Request) 
 		s.log.Error("reconcile after pause", "error", err)
 	}
 	s.broker.Publish(event.Event{Kind: event.KindSensor, SensorID: c.ID, TS: time.Now().UTC()})
-	writeJSON(w, http.StatusOK, c)
+	// The row that was written carries every credential of the sensor; the answer
+	// to an operator must not.
+	p, _ := principalOf(r)
+	writeJSON(w, http.StatusOK, sensorFor(p.Role(), c))
 }
 
 func (s *Server) handleDeleteSensor(w http.ResponseWriter, r *http.Request) {
@@ -770,7 +780,16 @@ func (s *Server) handleValidateSensor(w http.ResponseWriter, r *http.Request) {
 	// ?id= names the sensor being edited. Its form holds a marker where a stored
 	// credential is, and without the sensor behind it the test would send that
 	// marker to the device as the password.
+	//
+	// That puts a stored credential into a request whose address the caller chose,
+	// so it is for administrators only: anybody else could name a machine of their
+	// own and have the credential sent there.
 	if raw := r.URL.Query().Get("id"); raw != "" {
+		if p, _ := principalOf(r); p.Role().Rank() < model.RoleAdmin.Rank() {
+			writeError(w, http.StatusForbidden,
+				"testing a stored sensor with changes needs the %s role", model.RoleAdmin)
+			return
+		}
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid id")
@@ -1106,6 +1125,17 @@ func maskChannel(c model.Channel) model.Channel {
 	return out
 }
 
+// channelFor is what an account of this role may read of a channel. A webhook's
+// address often is the credential, because whoever knows it can post there, so
+// only an administrator, whose form edits it, gets to see it.
+func channelFor(role model.Role, c model.Channel) model.Channel {
+	out := maskChannel(c)
+	if role.Rank() < model.RoleAdmin.Rank() && c.Type == "webhook" && out.Config["url"] != "" {
+		out.Config["url"] = notify.StoredMarker
+	}
+	return out
+}
+
 // unmaskChannel swaps the marker back for the stored value.
 func unmaskChannel(incoming, existing model.Channel) model.Channel {
 	out := incoming
@@ -1126,6 +1156,7 @@ func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, http.StatusInternalServerError, "could not load channels")
 		return
 	}
+	p, _ := principalOf(r)
 	errorsByChannel := s.dispatcher.Errors()
 	out := make([]map[string]any, 0, len(channels))
 	for _, c := range channels {
@@ -1133,7 +1164,7 @@ func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			uses = 0
 		}
-		masked := maskChannel(c)
+		masked := channelFor(p.Role(), c)
 		out = append(out, map[string]any{
 			"id":           masked.ID,
 			"name":         masked.Name,

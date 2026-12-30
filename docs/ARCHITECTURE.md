@@ -481,7 +481,9 @@ root, and only root can change who owns a file. `internal/privdrop` hands the
 directory to `PUID:PGID`, becomes that user and verifies it, all before the
 database is opened; see "Privileges" below. Because there is no shell, the image's
 `HEALTHCHECK` runs the binary itself (`probeglass healthcheck`), which makes a
-`GET /healthz` and exits non-zero on failure.
+`GET /healthz` and exits non-zero on failure. It takes the address from the command
+line of the container's first process, because the flags given there beat the
+environment the two share.
 
 `docker buildx bake`-style multi-arch publishing and the release archives are
 driven from `.github/workflows/release.yml`, with the version, commit, and build

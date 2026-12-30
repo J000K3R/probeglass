@@ -88,6 +88,7 @@ func (s *Store) Certificates(ctx context.Context) ([]model.Certificate, error) {
 			&c.WarnDays, &observed); err != nil {
 			return nil, err
 		}
+		c.Target = model.RedactTarget(c.Target)
 		c.NotBefore = parseTime(notBefore)
 		c.NotAfter = parseTime(notAfter)
 		c.ObservedAt = parseTime(observed)

@@ -202,9 +202,13 @@ for round in first second; do
   name=pg-smoke-hardened-$round
   CONTAINERS="$CONTAINERS $name"
   # shellcheck disable=SC2086
-  docker run -d --name "$name" $HARDENED -v "$dir:/data" "$IMAGE" >/dev/null
+  docker run -d --name "$name" $HARDENED -e PROBEGLASS_LISTEN=:8085 -v "$dir:/data" "$IMAGE" >/dev/null
   wait_for "$name" "dashboard listening"
   logs_have "$name" "uid=500 gid=500" || fail "hardened ($round start): the daemon does not run as 500"
+  # The image starts the daemon with --listen :8080, which beats the variable. The health
+  # check runs as root in there, without a flag, and has to come to the same answer.
+  docker exec "$name" $BINARY healthcheck >/dev/null \
+    || fail "hardened ($round start): the health check asks a port the daemon does not listen on"
   docker exec -u 500:500 "$name" $BINARY seed --demo >/dev/null \
     || fail "hardened ($round start): uid 500 cannot write the database"
   case "$(docker exec -u 500:500 "$name" $BINARY doctor 2>&1 || true)" in
@@ -214,7 +218,7 @@ for round in first second; do
   docker rm -f "$name" >/dev/null
   sudo chmod 700 "$dir"
 done
-pass "hardened (cap-drop ALL, read-only, limits): starts, writes, pings, and starts again"
+pass "hardened (cap-drop ALL, read-only, limits): starts, writes, pings, is healthy, and starts again"
 
 # --- 8. a mounted Docker socket --------------------------------------------------------------
 # Mounting the socket has to be enough: its group is the host's business, and nobody should

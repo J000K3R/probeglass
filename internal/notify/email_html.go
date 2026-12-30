@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/j000k3r/probeglass/internal/lang"
+	"github.com/j000k3r/probeglass/internal/model"
 )
 
 // This file draws the HTML half of an e-mail. The plain-text half is the same
@@ -403,7 +404,7 @@ func (msg Message) facts() []mailFact {
 	if msg.Event == EventEscalation {
 		fact("error", firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed")))
 	}
-	fact("target", msg.Sensor.Target)
+	fact("target", model.RedactTarget(msg.Sensor.Target))
 	fact("type", string(msg.Sensor.Type))
 	fact("group", msg.Sensor.Group)
 	switch msg.Event { //nolint:exhaustive // the others returned above or are outages

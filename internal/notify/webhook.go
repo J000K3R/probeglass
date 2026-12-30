@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/j000k3r/probeglass/internal/model"
 )
 
 // webhookNotifier posts a structured JSON payload to an arbitrary endpoint.
@@ -97,7 +99,7 @@ func payloadOf(msg Message) webhookPayload {
 			ID:     msg.Sensor.ID,
 			Name:   msg.Sensor.Name,
 			Type:   string(msg.Sensor.Type),
-			Target: msg.Sensor.Target,
+			Target: model.RedactTarget(msg.Sensor.Target),
 			Group:  msg.Sensor.Group,
 			Tags:   msg.Sensor.Tags,
 		},
