@@ -16,6 +16,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"net"
@@ -23,6 +24,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -129,27 +131,31 @@ of them is set: an unprivileged process cannot change user.
 // serve
 // ---------------------------------------------------------------------------
 
-func serve(args []string) error {
+// serveFlags reads the flags of serve: the configuration file, and what overrides it.
+func serveFlags(args []string, output io.Writer) (string, config.Overrides, error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(output)
+	var over config.Overrides
 	configPath := fs.String("config", "", "path to the YAML configuration file")
-	listen := fs.String("listen", "", "address to listen on, for example :8080")
-	dataDir := fs.String("data", "", "directory holding the database")
-	logLevel := fs.String("log-level", "", "debug, info, warn or error")
-	logFormat := fs.String("log-format", "", "text, logfmt or json")
-	if err := fs.Parse(args); err != nil {
+	fs.StringVar(&over.Listen, "listen", "", "address to listen on, for example :8080")
+	fs.StringVar(&over.DataDir, "data", "", "directory holding the database")
+	fs.StringVar(&over.LogLevel, "log-level", "", "debug, info, warn or error")
+	fs.StringVar(&over.LogFormat, "log-format", "", "text, logfmt or json")
+	err := fs.Parse(args)
+	return *configPath, over, err
+}
+
+func serve(args []string) error {
+	configPath, over, err := serveFlags(args, os.Stderr)
+	if err != nil {
 		return err
 	}
 
-	cfg, err := config.Load(*configPath, config.Overrides{
-		Listen:    *listen,
-		DataDir:   *dataDir,
-		LogLevel:  *logLevel,
-		LogFormat: *logFormat,
-	})
+	cfg, err := config.Load(configPath, over)
 	if err != nil {
 		// There is no configuration to take the format from, only what was asked for
 		// outside the file.
-		format := *logFormat
+		format := over.LogFormat
 		if format == "" {
 			format = os.Getenv("PROBEGLASS_LOG_FORMAT")
 		}
@@ -565,7 +571,15 @@ func healthcheck(args []string) error {
 		return err
 	}
 
-	cfg, err := config.Load("", config.Overrides{Listen: *listen})
+	configPath, over := "", config.Overrides{Listen: *listen}
+	if *listen == "" {
+		// The daemon's own flags beat the environment this command shares with it, and
+		// the image starts it with one.
+		if cmdline, err := os.ReadFile("/proc/1/cmdline"); err == nil {
+			configPath, over = daemonFlags(cmdline)
+		}
+	}
+	cfg, err := config.Load(configPath, over)
 	if err != nil {
 		return err
 	}
@@ -591,6 +605,26 @@ func healthcheck(args []string) error {
 	}
 	fmt.Println("ok")
 	return nil
+}
+
+// daemonFlags finds what the daemon was started with in the command line of a
+// container's first process, which is the daemon itself or a small init in front of
+// it. Anything else there, such as the init of a whole machine, says nothing.
+func daemonFlags(cmdline []byte) (string, config.Overrides) {
+	args := strings.Split(strings.TrimSuffix(string(cmdline), "\x00"), "\x00")
+	at := slices.IndexFunc(args, func(arg string) bool { return filepath.Base(arg) == "probeglass" })
+	if at < 0 {
+		return "", config.Overrides{}
+	}
+	args = args[at+1:]
+	if len(args) > 0 && args[0] == "serve" {
+		args = args[1:]
+	}
+	configPath, over, err := serveFlags(args, io.Discard)
+	if err != nil {
+		return "", config.Overrides{}
+	}
+	return configPath, over
 }
 
 // sqliteTempInDataDir points SQLite's scratch files at <data>/tmp.

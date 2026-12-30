@@ -85,6 +85,10 @@ here and what the release says are the same document.
   them.
 - **A swipe on a trackpad zooms the map in small steps** instead of from a continent to a
   street.
+- **The container's health check asks the port ProbeGlass really listens on.** With
+  `PROBEGLASS_LISTEN` set to another port, Docker called a container unhealthy that ran
+  without a fault: the image starts ProbeGlass on 8080 whatever the variable says, and
+  only the check followed the variable.
 - **A new site can be saved in the simple view.** The site editor did not show the field
   for the name there.
 - **A long device title in the network scan** no longer ends in a broken character.
