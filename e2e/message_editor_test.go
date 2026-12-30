@@ -137,8 +137,8 @@ func TestChatTextSurvivesTheEditor(t *testing.T) {
 	}
 }
 
-// The ready-made texts are there for a chat and for a mail, and one of them can be used
-// for every message at once.
+// The ready-made texts are there for a chat and for a mail. Every message has its own, and
+// choosing one for a message leaves all others as they are.
 func TestMessageSamples(t *testing.T) {
 	browser := findBrowser(t)
 	bin := buildBinary(t)
@@ -181,15 +181,20 @@ func TestMessageSamples(t *testing.T) {
 		do("use one for this message", `document.querySelector('[data-sample=short]').click()`)
 		eventually(t, ctx, `document.querySelector('[data-sample=short]').getAttribute('aria-checked') === 'true'`,
 			"the sample is not marked as chosen", dir, "message-samples-"+tc.typ, 5*time.Second)
-		do("use one for all", `document.querySelector('#sample-all').click(); document.querySelector('[data-sample=technical]').click()`)
-		eventually(t, ctx, `[...document.querySelectorAll('#mail-event option')].slice(0, 6).every(o => o.textContent.includes('(')) && document.querySelector('[data-sample=technical]').getAttribute('aria-checked') === 'true'`,
-			"the sample did not reach every message", dir, "message-samples-"+tc.typ, 5*time.Second)
+		do("go to the recovery", `(() => {
+		  const select = document.querySelector('#mail-event');
+		  select.value = 'up';
+		  select.dispatchEvent(new Event('change', { bubbles: true }));
+		})()`)
+		do("use another one there", `document.querySelector('[data-sample=technical]').click()`)
+		eventually(t, ctx, `[...document.querySelectorAll('#mail-event option')].map(o => /\((.*)\)/.exec(o.textContent)?.[1] || '').join() === 'Short,Technical,,,,,'`,
+			"the messages do not have a template each", dir, "message-samples-"+tc.typ, 5*time.Second)
 		got := read[string](t, ctx, `(() => {
 		  document.querySelector('#mail-save').click();
 		  const v = n => (document.querySelector('#modal [name=cfg_' + n + ']') || {}).value || '';
-		  return [v('text_format'), v('title_template_down'), v('body_template_down').split('\n')[0], v('title_template_report')].join('|');
+		  return [v('text_format'), v('title_template_down'), v('title_template_up'), v('body_template_up').split('\n')[0], v('title_template_report')].join('#');
 		})()`, "the settings the editor handed back")
-		if want := "rich|DOWN | %NAME%|" + tc.body + "|REPORT | %UPTIME%"; got != want {
+		if want := "rich#🔴 %NAME% is down#UP | %NAME%#" + tc.body + "#"; got != want {
 			t.Errorf("%s: the form got %q, want %q", tc.typ, got, want)
 		}
 	}

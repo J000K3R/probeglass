@@ -150,8 +150,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       + group(variableButton, emojiButton, formats.includes('link') ? linkButton : '');
   };
 
-  const samplePanel = `<div class="mail-samples"><p class="muted small">${esc(t('channels.samples.hint'))}</p>
-      <label class="check"><input type="checkbox" id="sample-all"><span>${esc(t('channels.samples.all'))}</span></label></div>
+  const samplePanel = `<p class="muted small" id="sample-hint"></p>
     <div class="mail-gallery sample-gallery" role="radiogroup" aria-label="${esc(t('channels.samples'))}">${texts.samples.map(({ id }) => `
         <button type="button" role="radio" class="mail-card" data-sample="${esc(id)}" aria-checked="false">
           <span class="sample-text" aria-hidden="true" inert></span>
@@ -237,17 +236,17 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
   function mark() {
     const template = draft.mail_template || texts.mail.templates[0];
     for (const card of host.querySelectorAll('[data-template]')) card.setAttribute('aria-checked', String(card.dataset.template === template));
-    for (const card of host.querySelectorAll('[data-sample]')) {
-      const { title, body } = sampleOf(card.dataset.sample);
-      card.setAttribute('aria-checked', String(draft[key('title')] === title && draft[key('body')] === body));
-    }
+    const sample = sampleIn(event);
+    for (const card of host.querySelectorAll('[data-sample]')) card.setAttribute('aria-checked', String(card.dataset.sample === sample));
+    $('#sample-hint').textContent = t('channels.samples.hint', { message: t(`channels.message.${event}`) });
     const logo = draft.mail_logo === undefined ? '' : draft.mail_logo === 'none' ? 'none' : 'own';
     for (const el of host.querySelectorAll('[data-logo]')) el.classList.toggle('is-on', el.dataset.logo === logo);
     for (const input of host.querySelectorAll('[data-colour]')) input.value = draft[input.dataset.colour] || COLOURS[input.dataset.colour];
     for (const input of host.querySelectorAll('[data-show]')) input.checked = !draft[`mail_${input.dataset.show}_hide`];
     for (const option of $('#mail-event').options) {
       const own = PARTS.some((part) => draft[key(part, option.value)]);
-      option.textContent = t(`channels.message.${option.value}`) + (own ? ` (${t('channels.message.own')})` : '');
+      const from = sampleIn(option.value);
+      option.textContent = t(`channels.message.${option.value}`) + (own ? ` (${t(from ? `channels.sample.${from}` : 'channels.message.own')})` : '');
     }
     $('#mail-clear').hidden = !PARTS.some((part) => draft[key(part)]);
   }
@@ -261,10 +260,15 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     return { title, body: body.split('\n').filter((line) => !line.includes('%URL%')).join('\n').replace(/\[([^\]]+)\]\{code\}/g, '$1').trim() };
   }
 
-  /** applySample puts one in the place of this message's texts, or of every message's. */
+  /** sampleIn is the ready-made text a message has now, if it is one word for word. */
+  const sampleIn = (ev) => texts.samples.find(({ id }) => {
+    const { title, body } = sampleOf(id, ev);
+    return draft[key('title', ev)] === title && draft[key('body', ev)] === body;
+  })?.id;
+
+  /** applySample puts one in the place of this message's texts, and of no other's. */
   async function applySample(id) {
-    const events = $('#sample-all').checked ? texts.messages.map((m) => m.event) : [event];
-    if (event === 'any' && events.length > 1) events.push(event);
+    const ev = event;
     try {
       await upgrade();
     } catch (err) {
@@ -272,12 +276,10 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       return;
     }
     if (chat) draft.text_format = 'rich';
-    for (const ev of events) {
-      for (const part of PARTS) delete draft[key(part, ev)];
-      const { title, body } = sampleOf(id, ev);
-      draft[key('title', ev)] = title;
-      draft[key('body', ev)] = body;
-    }
+    for (const part of PARTS) delete draft[key(part, ev)];
+    const { title, body } = sampleOf(id, ev);
+    draft[key('title', ev)] = title;
+    draft[key('body', ev)] = body;
     caret = null;
     choose(null);
     mark();

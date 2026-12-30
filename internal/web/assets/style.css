@@ -2528,8 +2528,7 @@ label.field.check > span { color: var(--text); font-size: var(--text-3); }
 .mail-look [data-logo].is-on { border-color: var(--accent); color: var(--accent); }
 .mail-checks, .mail-colours { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--pad); }
 .mail-colours input { width: 56px; height: 34px; padding: 2px; }
-.mail-samples { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--pad); margin-bottom: var(--sp-2); }
-.mail-samples p { margin: 0; }
+#sample-hint { margin: 0 0 var(--sp-2); }
 .sample-gallery { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .sample-text { display: block; height: 124px; padding: var(--sp-2); overflow: hidden; background: var(--surface-3); font-size: var(--text-4); line-height: 1.4; overflow-wrap: anywhere; mask-image: linear-gradient(#000 75%, transparent); }
 .sample-text > b { display: block; }
