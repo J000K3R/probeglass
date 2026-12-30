@@ -173,8 +173,8 @@ vulnerability and what is checked: [SECURITY.md](SECURITY.md).
 <a name="status"></a>
 <p><img src="docs/images/headings/status.svg" alt="Status" width="100%"></p>
 
-Version 0.9.0 — the foundation works and is in daily use. Next is 1.0, which adds
-no features and is about being stable. What comes after it is decided with your
+Version 0.9.0 — the foundation works and is in daily use. Next is 1.0, which is
+about being stable and brings ready-made message templates. What comes after it is decided with your
 votes on the [live roadmap](https://probeglass.dev/roadmap.html#vote); what is done is in the
 [roadmap](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
 
