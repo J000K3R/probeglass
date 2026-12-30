@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/j000k3r/probeglass/internal/icon"
@@ -109,7 +110,26 @@ func (s *Server) handleMessageTexts(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, m)
 	}
+	// By sample, language and event.
+	type sample struct {
+		ID    string                                  `json:"id"`
+		Texts map[string]map[notify.Event]messageText `json:"texts"`
+	}
+	samples := make([]sample, 0, len(notify.Samples))
+	for _, id := range notify.Samples {
+		sm := sample{ID: id, Texts: map[string]map[notify.Event]messageText{}}
+		for _, code := range lang.Codes {
+			texts := map[notify.Event]messageText{}
+			for _, ev := range append(slices.Clone(notify.Events), notify.AnyEvent) {
+				title, body := notify.SampleText(id, ev, code)
+				texts[ev] = messageText{Title: title, Body: body}
+			}
+			sm.Texts[code] = texts
+		}
+		samples = append(samples, sm)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"samples":   samples,
 		"languages": lang.Codes,
 		"language":  s.dispatcher.DashboardLanguage(r.Context()),
 		"messages":  out,

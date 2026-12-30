@@ -629,6 +629,10 @@ The weekly report has `%REPORT%` (the report itself), `%PERIOD%`, `%UPTIME%`,
 `%SENSORS%`, `%OUTAGES%`, `%DOWNTIME%`, `%HEADLINE%`, `%SUMMARY%`, `%TIME%` and
 `%URL%`.
 
+The editor has five ready-made wordings of every message: short, detailed, friendly,
+loud and technical. Choosing one writes its text into the fields above, so nothing in the
+file refers to them.
+
 A line whose variables are all empty is left out. Go templates work too, for
 conditions and the like: `.Name`, `.Type`, `.Target`, `.Group`, `.Status`,
 `.Message`, `.LatencyMS`, `.StatusCode`, `.DownFor`, `.DownSince`, `.Time` and

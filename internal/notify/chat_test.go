@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/j000k3r/probeglass/internal/lang"
 )
 
 func chatMessage(channelType string, cfg map[string]string) Message {
@@ -177,5 +179,58 @@ func TestSlackAndDiscordSpeakTheMessagesLanguage(t *testing.T) {
 		if !strings.Contains(strings.ReplaceAll(string(text), `\u003e`, ">"), want) {
 			t.Errorf("%s: no %q in %s", service, want, text)
 		}
+	}
+}
+
+// Every ready-made text has to come out whole, in every service and language, also for
+// a sensor without a group and an installation without an address.
+func TestSamplesComeOutWhole(t *testing.T) {
+	for _, id := range Samples {
+		for _, ev := range append(slices.Clone(Events), AnyEvent) {
+			for _, code := range lang.Codes {
+				title, body := SampleText(id, ev, code)
+				if title == "" || body == "" {
+					t.Fatalf("%s/%s/%s is missing", id, ev, code)
+				}
+				real := ev
+				if ev == AnyEvent {
+					real = EventDown
+				}
+				for _, m := range variablePattern.FindAllString(title+body, -1) {
+					if !slices.Contains(Variables(real), strings.Trim(m, "%")) {
+						t.Errorf("%s/%s/%s uses %s, which this message does not have", id, ev, code, m)
+					}
+				}
+				for channelType := range formatting {
+					for _, base := range []string{"", "http://homelab:8080"} {
+						cfg := map[string]string{TextFormatKey: RichText, TemplateTitleKey + "_" + string(real): title, TemplateBodyKey + "_" + string(real): body}
+						out, err := Preview(Example{Type: channelType, Config: cfg, Event: real, Lang: code, BaseURL: base,
+							Report: &Report{Body: "All fine", Period: "P", Uptime: "100%", Headline: "H", Summary: "S", Downtime: "0s"}, Now: time.Now()})
+						if err != nil {
+							t.Fatal(err)
+						}
+						if variablePattern.MatchString(out.Title+out.Body) || strings.Contains(out.Body, "**") || strings.Contains(out.Body, "]{") || strings.Contains(out.Body, "](") {
+							t.Errorf("%s/%s/%s on %s: %q %q", id, ev, code, channelType, out.Title, out.Body)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestAddressesInsideFormatting(t *testing.T) {
+	cfg := rich("[%TARGET%]{code} **%TARGET%** [%TARGET%]{strike}")
+	const target = "https://nas.lan:5001/a_b"
+	msg := sampleMessage(EventDown)
+	msg.Sensor.Target = target
+	msg.compose("telegram", cfg)
+	want := "<code>" + target + "</code> <b>" + target + "</b> <s>" + target + "</s>"
+	if got := msg.chat.write("\n", chatHTML); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	mail := string(markdown("**"+protect(target)+"**", mailStyle{}, nil))
+	if strings.Contains(mail, "*") || !strings.Contains(mail, `href="`+target+`"`) {
+		t.Errorf("the mail has %s", mail)
 	}
 }

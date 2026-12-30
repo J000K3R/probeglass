@@ -26,6 +26,19 @@ const LanguageKey = "language"
 // form offers them.
 var Events = []Event{EventDown, EventUp, EventReminder, EventEscalation, EventTest, EventReport}
 
+// Samples lists the ready-made wordings the editor offers for every message. They
+// are written in the notation of RichText.
+var Samples = []string{"short", "details", "friendly", "loud", "technical"}
+
+// AnyEvent stands for the text of every alert that has none of its own.
+const AnyEvent Event = "any"
+
+// SampleText is one ready-made wording of a message.
+func SampleText(sample string, ev Event, code string) (title, body string) {
+	key := "sample." + sample + "." + string(ev) + "."
+	return lang.T(code, key+"title"), lang.T(code, key+"body")
+}
+
 // Variables lists what a text may contain between percent signs, by event. The
 // report is about all sensors, so nothing about a single one is in it.
 func Variables(ev Event) []string {

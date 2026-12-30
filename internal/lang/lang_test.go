@@ -3,6 +3,7 @@ package lang
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,7 +26,7 @@ func TestCataloguesMatch(t *testing.T) {
 				continue
 			}
 			want, got := holes.FindAllString(text, -1), holes.FindAllString(other, -1)
-			if len(key) > 4 && key[:4] == "msg." { // these may name them in any order
+			if strings.HasPrefix(key, "msg.") || strings.HasPrefix(key, "sample.") { // these may name them in any order
 				slices.Sort(want)
 				slices.Sort(got)
 			}

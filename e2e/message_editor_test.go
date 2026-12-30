@@ -136,3 +136,61 @@ func TestChatTextSurvivesTheEditor(t *testing.T) {
 		t.Errorf("texts changed on their way through the editor:\n%s", got)
 	}
 }
+
+// The ready-made texts are there for a chat and for a mail, and one of them can be used
+// for every message at once.
+func TestMessageSamples(t *testing.T) {
+	browser := findBrowser(t)
+	bin := buildBinary(t)
+	base := startServer(t, bin)
+
+	ctx, done := openBrowser(t, browser)
+	defer done()
+	dir := artifactsDir(t)
+
+	firstRun(t, ctx, base, dir)
+	do := func(what, script string) {
+		t.Helper()
+		if err := withTimeout(ctx, func(tctx context.Context) error {
+			return chromedp.Do(tctx, chromedp.Evaluate[chromedp.Void](script))
+		}); err != nil {
+			capture(t, ctx, dir, "message-samples")
+			t.Fatalf("could not %s: %v", what, err)
+		}
+	}
+	do("open the alerts", `location.hash = '#/channels'`)
+	eventually(t, ctx, `!!document.querySelector('#new-channel')?.offsetParent`, "there is no button for a new channel", dir, "message-samples", 10*time.Second)
+	do("open the form", `document.querySelector('#new-channel').click()`)
+	eventually(t, ctx, `!!document.querySelector('#channel-type')`, "the form did not open", dir, "message-samples", 10*time.Second)
+
+	for _, tc := range []struct{ typ, body string }{
+		{"telegram", "Type: [%TYPE%]{code}"},
+		{"email", "Type: %TYPE%"}, // which has no fixed width
+	} {
+		do("choose "+tc.typ, `(() => {
+		  const select = document.querySelector('#channel-type');
+		  select.value = '`+tc.typ+`';
+		  select.dispatchEvent(new Event('change'));
+		})()`)
+		eventually(t, ctx, `!!document.querySelector('#mail-open')`, "there is no button for the editor", dir, "message-samples", 10*time.Second)
+		do("open the editor", `document.querySelector('#mail-open').click()`)
+		eventually(t, ctx, `!!document.querySelector('[data-tab=samples]')`, "there is no tab for the samples", dir, "message-samples", 10*time.Second)
+		do("open the samples", `document.querySelector('[data-tab=samples]').click()`)
+		eventually(t, ctx, `[...document.querySelectorAll('.sample-text')].filter(e => e.textContent.includes('NAS')).length === 5`,
+			"the five samples do not show the message", dir, "message-samples-"+tc.typ, 10*time.Second)
+		do("use one for this message", `document.querySelector('[data-sample=short]').click()`)
+		eventually(t, ctx, `document.querySelector('[data-sample=short]').getAttribute('aria-checked') === 'true'`,
+			"the sample is not marked as chosen", dir, "message-samples-"+tc.typ, 5*time.Second)
+		do("use one for all", `document.querySelector('#sample-all').click(); document.querySelector('[data-sample=technical]').click()`)
+		eventually(t, ctx, `[...document.querySelectorAll('#mail-event option')].slice(0, 6).every(o => o.textContent.includes('(')) && document.querySelector('[data-sample=technical]').getAttribute('aria-checked') === 'true'`,
+			"the sample did not reach every message", dir, "message-samples-"+tc.typ, 5*time.Second)
+		got := read[string](t, ctx, `(() => {
+		  document.querySelector('#mail-save').click();
+		  const v = n => (document.querySelector('#modal [name=cfg_' + n + ']') || {}).value || '';
+		  return [v('text_format'), v('title_template_down'), v('body_template_down').split('\n')[0], v('title_template_report')].join('|');
+		})()`, "the settings the editor handed back")
+		if want := "rich|DOWN | %NAME%|" + tc.body + "|REPORT | %UPTIME%"; got != want {
+			t.Errorf("%s: the form got %q, want %q", tc.typ, got, want)
+		}
+	}
+}

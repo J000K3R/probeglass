@@ -52,12 +52,14 @@ func unprotect(s string) string {
 }
 
 var (
-	mdImage   = regexp.MustCompile(`!\[([^\]\n]*)\]\(([^\s()]+)\)`)
-	mdLink    = regexp.MustCompile(`\[([^\[\]\n]+)\]\(([^\s()]+)\)`)
-	mdSpan    = regexp.MustCompile(`\[([^\[\]\n]*)\]\{([^{}\n]*)\}`)
-	mdEscape  = regexp.MustCompile("\\\\([\\\\`*_\\[\\]()!#|.{}-])")
-	mdBoth    = regexp.MustCompile(`\*\*\*([^\n]+?)\*\*\*`)
-	mdBare    = regexp.MustCompile(`https?://[^\s<>"]+[^\s<>".,;:!?)]`)
+	mdImage  = regexp.MustCompile(`!\[([^\]\n]*)\]\(([^\s()]+)\)`)
+	mdLink   = regexp.MustCompile(`\[([^\[\]\n]+)\]\(([^\s()]+)\)`)
+	mdSpan   = regexp.MustCompile(`\[([^\[\]\n]*)\]\{([^{}\n]*)\}`)
+	mdEscape = regexp.MustCompile("\\\\([\\\\`*_\\[\\]()!#|.{}-])")
+	mdBoth   = regexp.MustCompile(`\*\*\*([^\n]+?)\*\*\*`)
+	// Stars and brackets after an address are formatting around it. Those that belong
+	// to an address are protected or escaped by then.
+	mdBare    = regexp.MustCompile(`https?://[^\s<>"*\[\]]*[^\s<>"*\[\].,;:!?)]`)
 	mdBold    = regexp.MustCompile(`\*\*([^\n]+?)\*\*`)
 	mdItalic  = regexp.MustCompile(`\*([^\s*][^*\n]*?)\*`)
 	mdHeading = regexp.MustCompile(`^(#{1,3})\s+(.+)$`)
