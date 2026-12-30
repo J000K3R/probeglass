@@ -33,6 +33,9 @@ here and what the release says are the same document.
 
 ### Fixed
 
+- **The settings keep what you are typing.** The page rebuilt itself once a minute and
+  emptied every field that was not saved yet, a half-typed passphrase for example. It
+  now waits while a field is being filled in or holds something unsaved.
 - **The form of an alert channel speaks German throughout.** The steps for setting a
   channel up, the names of its fields and the help behind the question marks were
   English for most channels.
