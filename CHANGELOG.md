@@ -12,7 +12,7 @@ here and what the release says are the same document.
 | Version | Released | In one line |
 | --- | --- | --- |
 | [Unreleased] | — | Nothing yet |
-| [0.9.0] | 2026-12-30 | An editor for the messages of every channel, Telegram alerts without looking for a chat ID, a map that shows what is wrong and where, sites placed on a map, Docker sensors that need only the socket, and a status page in the look of the dashboard |
+| [0.9.0] | 2026-12-31 | An editor for the messages of every channel, Telegram alerts without looking for a chat ID, a map that shows what is wrong and where, sites placed on a map, Docker sensors that need only the socket, and a status page in the look of the dashboard |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
@@ -27,7 +27,7 @@ here and what the release says are the same document.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-30
+## [0.9.0] - 2026-12-31
 
 ### Added
 
