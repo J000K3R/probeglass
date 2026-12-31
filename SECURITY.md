@@ -482,13 +482,13 @@ attestation (SLSA) and a software bill of materials. To check that an image was
 built by this repository's workflow, from which commit:
 
 ```sh
-gh attestation verify oci://ghcr.io/j000k3r/probeglass:0.9.0 -R J000K3R/probeglass
+gh attestation verify oci://ghcr.io/j000k3r/probeglass:1.0.0 -R J000K3R/probeglass
 ```
 
 The SBOM can be read without pulling the image:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/j000k3r/probeglass:0.9.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/j000k3r/probeglass:1.0.0 --format '{{ json .SBOM }}'
 ```
 
 ## Scope

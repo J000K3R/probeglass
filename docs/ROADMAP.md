@@ -292,12 +292,16 @@ which reads the issues of this repository. A 👍 on an issue is a vote.
 - [x] **Docker sensors that need only the socket**, without setting `PGID`.
 - [x] **A public status page in the look of the dashboard.**
 
-## Next — 1.0.0
+## Done — 1.0.0, stable
 
-1.0.0 is about being stable: fixes, a review of the security, and a
-written promise about what stays compatible from then on. The one new thing is a
-set of five ready-made templates in the message editor of every alert channel. What comes after it is
-decided with the votes on the
+- [x] **A written promise** about what stays the same within 1.x.
+- [x] **A review of the security**, with its fixes in 0.9.0.
+- [x] **Five ready-made texts in every message editor.**
+- [x] **The image tag `1`**, which follows every 1.x release.
+
+## Next
+
+What comes after 1.0 is decided with the votes on the
 [live roadmap](https://probeglass.dev/roadmap.html#vote).
 
 ## Later
