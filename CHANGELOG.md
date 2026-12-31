@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Nothing yet |
+| [Unreleased] | — | Five ready-made texts in every message editor |
 | [0.9.0] | 2026-12-31 | An editor for the messages of every channel, Telegram alerts without looking for a chat ID, a map that shows what is wrong and where, sites placed on a map, Docker sensors that need only the socket, and a status page in the look of the dashboard |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
@@ -26,6 +26,19 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+### Added
+
+- **Five ready-made texts in every message editor**: short, detailed, friendly, loud and
+  technical, in English and German. Each is shown with the message being written. It is
+  used for that message only, so an outage can be loud and the recovery short, and the
+  list of messages names the text each of them has. The mail editor has them too, beside
+  its six designs, which are now under **Design templates**.
+
+### Fixed
+
+- **An address in fixed-width or bold words** goes out without the signs of the
+  formatting around it.
 
 ## [0.9.0] - 2026-12-31
 
