@@ -233,7 +233,9 @@ func TestAnOutageThatHasNotEndedIsLeftOpen(t *testing.T) {
 		t.Fatalf("%d ongoing incident(s) for an outage that reaches the newest probe, want 1",
 			len(open))
 	}
-	if age := time.Since(open[0].StartedAt); age < 89*time.Minute || age > 91*time.Minute {
+	// The history ends at a whole minute, which can be 59 seconds old when it is written,
+	// and writing it takes a moment on a busy machine.
+	if age := time.Since(open[0].StartedAt); age < 89*time.Minute || age > 92*time.Minute {
 		t.Errorf("the incident starts %s ago, want the first failing probe, at 90 minutes",
 			age.Round(time.Minute))
 	}
