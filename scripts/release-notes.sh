@@ -96,7 +96,18 @@ if [ -z "$(printf '%s' "$summary" | tr -d '[:space:]')" ]; then
   summary=$section
 fi
 
-printf '%s\n' "$summary"
+# An emoji in front of each heading, here and in the folded part below, so that the
+# kinds of change can be told apart at a glance. CHANGELOG.md itself stays plain.
+decorate() {
+  sed -e 's/^### Added$/### ✨ Added/' \
+      -e 's/^### Changed$/### 🔧 Changed/' \
+      -e 's/^### Fixed$/### 🐛 Fixed/' \
+      -e 's/^### Security$/### 🔒 Security/' \
+      -e 's/^### Removed$/### 🧹 Removed/' \
+      -e 's/^### Notes$/### 📝 Notes/'
+}
+
+printf '%s\n' "$summary" | decorate
 
 # The whole section, folded. GitHub shows every line break of a release body, unlike
 # one in a file, so the wrapped lines of a paragraph or a bullet are joined first. A
@@ -111,5 +122,5 @@ printf '%s\n' "$section" | awk '
   /^[[:space:]]*([-*]|[0-9]+\.) /          { flush(); held = $0; next }
   { line = $0; if (held != "") { sub(/^[[:space:]]+/, "", line); held = held " " line } else held = line }
   END { flush() }
-'
+' | decorate
 printf '\n</details>\n'

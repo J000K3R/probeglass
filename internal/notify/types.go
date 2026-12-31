@@ -10,6 +10,9 @@ import "strings"
 // it, Help explains what belongs in it, and Example shows one. The dashboard
 // puts Help and Example behind the "?" beside the input, because a form that
 // explains itself in place is a form nobody reads twice.
+//
+// Label, Help and Setup are also in the dashboard's catalogues, in every language
+// it ships. A test in internal/web compares the English ones with these.
 
 // Shared field definitions, reused across channel types.
 var (
@@ -39,7 +42,7 @@ var typeInfos = map[string]TypeInfo{
 			"Enter the host in SMTP server. Leave Port empty to use the usual one for the encryption you pick: 587 for starttls, 465 for tls, 25 for none.",
 			"Most providers want a login. Many — Gmail, Outlook, iCloud, GMX — refuse the normal account password for this and ask for an app password, which you create in the account's security settings.",
 			"The sender address usually has to be the account you log in with, or an alias of it; providers reject mail from other addresses.",
-			"Enter one or more recipients, separated by commas, and press Send test. A test that never arrives is often in the spam folder the first time.",
+			"Enter one or more recipients, separated by commas, and press Test. A test that never arrives is often in the spam folder the first time.",
 		},
 		Fields: []FieldSpec{
 			{Key: "host", Label: "SMTP server", Required: true,
@@ -118,7 +121,7 @@ var typeInfos = map[string]TypeInfo{
 			{Key: "bot_token", Label: "Bot token", Required: true, Secret: true,
 				Placeholder: "123456:ABC-DEF...",
 				Help:        "Create a bot with @BotFather and paste the token it gives you.",
-				Example:     "123456789:<the token @BotFather gave you>"},
+				Example:     "123456789:AbCdEf…"},
 			{Key: "chat_id", Label: "Chat ID", Required: true,
 				Placeholder: "-1001234567890",
 				Help:        "Connect to Telegram fills this in. You only need to type it for a chat that is not found, or for a bot another program uses as well.",
@@ -279,7 +282,7 @@ var typeInfos = map[string]TypeInfo{
 				Example:     "PUT"},
 			{Key: "hmac_secret", Label: "HMAC secret", Secret: true, Generate: true,
 				Help:    "When set, the body is signed with HMAC-SHA256 and the signature is sent in X-ProbeGlass-Signature.",
-				Example: "a long random string, e.g. from `openssl rand -hex 32`"},
+				Example: "openssl rand -hex 32"},
 			fTitleTemplate,
 			fBodyTemplate,
 		},

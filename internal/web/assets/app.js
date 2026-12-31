@@ -1347,7 +1347,7 @@ function connectEvents() {
     // The switcher has just been marked; the sensors have to follow it, or a view
     // changed in another tab is named here and not drawn.
     if (ui.layout !== layout && state.route === 'dashboard') renderDashboard();
-    renderSettings();
+    renderSettings({ keepDraft: true });
   });
 
   stream.addEventListener('open', () => syncLiveChip());
@@ -1596,7 +1596,9 @@ async function refresh({ background = true, initial = false } = {}) {
     state.sites = data.sites || [];
     state.groups = data.groups || [];
     if (state.route === 'incidents') await loadIncidents();
-    renderAll();
+    // This runs by itself once a minute, so it must not take away what somebody is
+    // writing in the settings.
+    renderAll({ keepDraft: true });
     applyRoleGating();
     maybeStartTour();
     if (state.pendingDetail !== null) {
@@ -1952,12 +1954,12 @@ window.addEventListener('hashchange', () => {
  * on a control that is about to be replaced, which is how a language switch could lose
  * the focus somebody had in the settings form.
  */
-async function renderAll() {
+async function renderAll({ keepDraft = false } = {}) {
   if (state.route === 'dashboard') renderDashboard();
   if (state.route === 'incidents') renderIncidents();
   if (state.route === 'certificates') renderCertificates();
   if (state.route === 'channels') renderChannels();
-  if (state.route === 'settings') await renderSettings();
+  if (state.route === 'settings') await renderSettings({ keepDraft });
 }
 
 // ---------------------------------------------------------------------------
@@ -7091,11 +7093,15 @@ async function openChannelEditor(existing) {
 
 /** One field of a channel type, built from the API's spec. */
 function channelField(spec, def, config) {
-  const override = t(`channels.opt.${def.type}.${spec.key}`);
-  const label = override === `channels.opt.${def.type}.${spec.key}` ? spec.label : override;
-  // The field's Help and Example are written in Go (internal/notify) and arrive
-  // with the type definition, so they need no catalogue entry here.
-  const help = helpButtonText(spec.help, spec.example);
+  // The words are written in Go (internal/notify) and arrive with the type
+  // definition; the catalogues carry them in every language of the interface.
+  const words = (kind, fallback) => {
+    const key = `channels.${kind}.${def.type}.${spec.key}`;
+    const text = t(key);
+    return text === key ? fallback : text;
+  };
+  const label = words('opt', spec.label);
+  const help = helpButtonText(words('help', spec.help), spec.example);
   const value = config?.[spec.key];
   const required = spec.required ? ' required' : '';
   const type = spec.secret ? 'password' : 'text';
@@ -9931,9 +9937,32 @@ function foldHints(root) {
   }
 }
 
-async function renderSettings() {
+/**
+ * settingsBusy says whether a redraw would take something away from the person at
+ * the settings page: a field changed and not yet saved, or the cursor in one.
+ *
+ * The page is rebuilt as a whole, so a passphrase typed slowly used to vanish with
+ * the next poll. A preference is stored the moment it is chosen and is no draft.
+ */
+let settingsDraft = false;
+
+function settingsBusy() {
+  const at = document.activeElement;
+  return settingsDraft
+    || !!at?.closest('#settings-body') && at.matches('input:not([type="radio"], [type="checkbox"]), textarea');
+}
+
+/**
+ * renderSettings rebuilds the settings page. A redraw nobody asked for passes
+ * keepDraft and leaves the page alone while it is in use; the next one after that
+ * catches up. One that follows a save or a click always runs.
+ */
+async function renderSettings({ keepDraft = false } = {}) {
   const settings = await loadSettings(true).catch(() => null);
   if (!settings) return;
+  // Asked after the request, because typing can begin while it is on its way.
+  if (keepDraft && settingsBusy()) return;
+  settingsDraft = false;
   const runtime = settings.runtime || {};
   const stats = settings.stats || {};
 
@@ -10196,6 +10225,11 @@ function doctorMarkup(out) {
 $('#settings-body').addEventListener('change', onSettingsChange);
 const settingsBody = $('#settings-body');
 settingsBody.addEventListener('click', onSettingsClick);
+for (const kind of ['input', 'change']) {
+  settingsBody.addEventListener(kind, (event) => {
+    if (!event.target.closest('[data-setting]')) settingsDraft = true;
+  });
+}
 // The status page is a form, not a preference: its fields edit the page config
 // that the Save button sends, so they do not go through persistUI either.
 settingsBody.addEventListener('input', (event) => {
