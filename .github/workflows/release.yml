@@ -131,7 +131,7 @@ jobs:
           } > release-notes.md
           wc -l release-notes.md
 
-      # No assets. Seven zip files used to be attached here — linux, darwin,
+      # No programs to download. Seven zip files used to be attached here — linux, darwin,
       # windows, freebsd — and they promised a way to run this that nothing
       # documented and that two things would not have survived: the docker sensor
       # speaks to the Engine over a unix socket, and `doctor` tells you to run it
@@ -139,7 +139,8 @@ jobs:
       # published by the `docker` job below.
       #
       # The image carries the proof of where it came from instead: see the
-      # attestation step in the `docker` job.
+      # attestation step in the `docker` job. The `provenance` job attaches a copy
+      # of that proof, which is the one file a release has.
       # A tag with a hyphen in it — `v0.3.0-rc.1`, `v0.3.0-beta.2` — is a candidate, and
       # GitHub is told so rather than left to guess. The image tags already know the
       # difference: `latest` is only moved by a tag without one, which is what stops a
@@ -245,13 +246,51 @@ jobs:
       # which commit, by which workflow:
       #   gh attestation verify oci://IMAGE:TAG -R J000K3R/probeglass
       - name: Attest the build provenance
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/${{ env.IMAGE_NAMESPACE }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+      - name: Name the provenance after the release
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: cp "$BUNDLE" "$RUNNER_TEMP/probeglass-${VERSION}.intoto.jsonl"
+
+      - name: Keep the provenance for the release page
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          path: ${{ runner.temp }}/*.intoto.jsonl
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Summarise the published tags
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: echo "$TAGS" >> "$GITHUB_STEP_SUMMARY"
+
+  # A copy of the signed provenance on the release page, so that an image can be
+  # checked without asking GitHub's attestation store:
+  #   gh attestation verify oci://IMAGE:TAG -R J000K3R/probeglass --bundle FILE
+  # A job of its own, so that the job building the image cannot write to the
+  # repository.
+  provenance:
+    name: Attach the provenance
+    needs: [release, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to add the file to the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
+
+      - name: Upload it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # --clobber: a tag that was re-pointed runs this again.
+        run: gh release upload "${GITHUB_REF_NAME}" ./*.intoto.jsonl --clobber
