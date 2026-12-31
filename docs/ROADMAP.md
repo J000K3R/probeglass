@@ -282,11 +282,22 @@ which reads the issues of this repository. A 👍 on an issue is a vote.
 - [x] **Long-term uptime that counts every probe**, and backups that keep the
   maintenance windows, the excused probes and the status page's sensors.
 
-## Next
+## Done — 0.9.0, alerts in your words, a map that shows what is wrong
 
-What 0.9.0 will hold is not decided yet. The
-[live roadmap](https://probeglass.dev/roadmap.html#vote) shows the requests and
-their votes.
+- [x] **An editor for the messages of every channel**, which writes right in the
+  example message.
+- [x] **Telegram without looking for a chat ID.** Paste the token, tap Start, confirm.
+- [x] **A map that says what is wrong and where**, and sites placed on it by searching
+  or with a click.
+- [x] **Docker sensors that need only the socket**, without setting `PGID`.
+- [x] **A public status page in the look of the dashboard.**
+
+## Next — 1.0.0
+
+No new features. 1.0.0 is about being stable: fixes, a review of the security, and a
+written promise about what stays compatible from then on. What comes after it is
+decided with the votes on the
+[live roadmap](https://probeglass.dev/roadmap.html#vote).
 
 ## Later
 

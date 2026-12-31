@@ -59,6 +59,45 @@ func maskSensors(sensors []model.Sensor) []model.Sensor {
 	return out
 }
 
+// sensorFor is what an account of this role may read of a sensor.
+//
+// An administrator gets the sensor with its secret options masked, and with the
+// request headers and the address as they are, because the form edits those.
+// Headers and an address may carry a credential too, and nobody below
+// administrator can edit either, so for them the header values are masked and
+// a password in the address is left out.
+func sensorFor(role model.Role, c model.Sensor) model.Sensor {
+	c = maskSensor(c)
+	if role.Rank() >= model.RoleAdmin.Rank() {
+		return c
+	}
+	c.Target = model.RedactTarget(c.Target)
+	headers := c.Options.StrMap("headers")
+	if len(headers) == 0 {
+		return c
+	}
+	options := make(model.Options, len(c.Options))
+	for k, v := range c.Options {
+		options[k] = v
+	}
+	masked := make(map[string]any, len(headers))
+	for name := range headers {
+		masked[name] = notify.StoredMarker
+	}
+	options["headers"] = masked
+	c.Options = options
+	return c
+}
+
+// sensorsFor maps sensorFor over a slice.
+func sensorsFor(role model.Role, sensors []model.Sensor) []model.Sensor {
+	out := make([]model.Sensor, len(sensors))
+	for i, c := range sensors {
+		out[i] = sensorFor(role, c)
+	}
+	return out
+}
+
 // unmaskSensor swaps the marker back for the value already stored. An empty
 // value is honoured as a deliberate clear.
 func unmaskSensor(incoming, existing model.Sensor) model.Sensor {

@@ -11,7 +11,8 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | An editor for the messages of every channel, a map that shows what is wrong and where, sites placed by searching instead of typing coordinates, Telegram alerts without looking for a chat ID, and a status page in the look of the dashboard |
+| [Unreleased] | — | Nothing yet |
+| [0.9.0] | 2026-12-31 | An editor for the messages of every channel, Telegram alerts without looking for a chat ID, a map that shows what is wrong and where, sites placed on a map, Docker sensors that need only the socket, and a status page in the look of the dashboard |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
 | [0.6.0] | 2026-12-08 | Sensors say what they measured: values with units and curves, APC UPS like NUT, container updates with versions, application versions in messages, a smarter network scan, and a fresh install that starts empty |
@@ -25,6 +26,8 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+## [0.9.0] - 2026-12-31
 
 ### Added
 
@@ -70,19 +73,48 @@ here and what the release says are the same document.
 - **What a device answers no longer turns into formatting.** Signs such as `_` and `*`
   in a name or an error came out as italics in Discord and Slack, and `<` could be read
   as a mention in Slack.
-- **A very long Telegram message** could be cut inside a sign and was then refused.
+- **A very long Telegram message arrives.** It could be cut inside a sign and was then
+  refused.
 - **Hop sensors no longer mix up their answers.** Hop sensors that ran at the same
   moment could each take the answer meant for another one, name the wrong address and
   report a hop as reachable that had not answered. Every probe now recognises its own
   answer.
-- The list on a pin with many sensors ran off the window, and the rest of it could not
-  be reached.
-- On a phone the legend could lie over a pin and catch the press meant for it.
-- A swipe on a trackpad zoomed the map from a continent to a street.
-- In the simple view the site editor did not show the field for the name, so a new site
-  could not be saved from there.
+- **The list on a pin with many sensors fits the window.** It ran off the edge, and the
+  rest of it could not be reached.
+- **On a phone the map's legend no longer covers pins** and catches the press meant for
+  them.
+- **A swipe on a trackpad zooms the map in small steps** instead of from a continent to a
+  street.
+- **The container's health check asks the port ProbeGlass really listens on.** With
+  `PROBEGLASS_LISTEN` set to another port, Docker called a container unhealthy that ran
+  without a fault: the image starts ProbeGlass on 8080 whatever the variable says, and
+  only the check followed the variable.
+- **A new site can be saved in the simple view.** The site editor did not show the field
+  for the name there.
+- **A long device title in the network scan** no longer ends in a broken character.
 
-- A long device title in the network scan could end in a broken character.
+### Security
+
+- **Pausing a sensor no longer hands out its password.** The answer to an operator who
+  paused or resumed a sensor held its stored credentials in clear text: tokens,
+  passwords, SNMP communities.
+- **An operator can no longer send a stored credential elsewhere.** Testing a stored
+  sensor with a changed address used its stored credentials. That now needs an
+  administrator.
+- **Viewers and operators see less that can be a key**: the values of a sensor's own
+  request headers, a password inside an address, and the address of a webhook are
+  hidden from them. A password inside an address is also left out of messages, search
+  results and the list of certificates.
+- **An API key stays with its host.** An HTTP sensor passed the key on when it was
+  redirected to a different host.
+- **A code from the authenticator app opens one session**, also when two sign-ins send
+  it at the same moment.
+- **The password limit is the real one.** Passwords over 72 bytes were refused with a
+  message that named 256 characters.
+
+If you have accounts with the operator or viewer role, or read-only keys, change the
+credentials those people should not know. An installation that has neither is not
+affected by the first three points.
 
 ## [0.8.0] - 2026-12-29
 
@@ -2177,7 +2209,8 @@ it lands with, and every change made on the way to the tag.
 - The session cookie is `HttpOnly` and `SameSite=Strict` and deliberately omits
   `Secure`, because homelab installs commonly serve plain HTTP on the LAN.
 
-[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/j000k3r/probeglass/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/j000k3r/probeglass/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/j000k3r/probeglass/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/j000k3r/probeglass/compare/v0.5.0...v0.6.0

@@ -305,7 +305,7 @@ func (msg Message) data(now time.Time) templateData {
 		Incident:   msg.Incident,
 		Name:       msg.Sensor.Name,
 		Type:       string(msg.Sensor.Type),
-		Target:     msg.Sensor.Target,
+		Target:     model.RedactTarget(msg.Sensor.Target),
 		Group:      msg.Sensor.Group,
 		Tags:       msg.Sensor.Tags,
 		Message:    firstNonEmpty(msg.Result.Message, lang.T(msg.Lang, "fallback.failed")),
@@ -314,6 +314,7 @@ func (msg Message) data(now time.Time) templateData {
 		Time:       lang.Time(msg.Lang, now),
 		URL:        msg.URL,
 	}
+	data.Sensor.Target = data.Target
 	switch msg.Event {
 	case EventUp:
 		data.Status = "up"

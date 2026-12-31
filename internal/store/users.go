@@ -354,10 +354,18 @@ func (s *Store) SetUserTOTP(ctx context.Context, id int64, secret string, enable
 // RecordTOTPStep records that a code belonging to that time step was accepted.
 // The step only ever moves forward, so a request that arrives out of order cannot
 // reopen a step whose code has already been spent.
-func (s *Store) RecordTOTPStep(ctx context.Context, id, step int64) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE users SET totp_step = MAX(totp_step, ?) WHERE id = ?`, step, id)
-	return err
+//
+// It reports false when that step, or a later one, was spent already. Checking
+// and recording are one statement, so of two requests with the same code that
+// arrive at the same moment only one is told true.
+func (s *Store) RecordTOTPStep(ctx context.Context, id, step int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?`, step, id, step)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // RecordUserLogin stamps the last successful sign-in.

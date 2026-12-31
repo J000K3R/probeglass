@@ -47,6 +47,9 @@ table, and that table is the whole authorization policy.
   happened — acknowledge and un-acknowledge an incident, pause or resume a
   sensor, run a probe by hand, run the diagnostics. Nothing here changes what is
   monitored or how.
+  Neither role is told a stored credential, the values of a sensor's request
+  headers, a password inside an address or a webhook's address, and testing a
+  stored sensor with changes is an administrator's.
 - **admin** may create, change and delete sensors, sites and channels, reorder the
   dashboard, point the map at a tile server, rotate the API key, and manage the
   accounts and the example data.
@@ -479,13 +482,13 @@ attestation (SLSA) and a software bill of materials. To check that an image was
 built by this repository's workflow, from which commit:
 
 ```sh
-gh attestation verify oci://ghcr.io/j000k3r/probeglass:0.8.0 -R J000K3R/probeglass
+gh attestation verify oci://ghcr.io/j000k3r/probeglass:0.9.0 -R J000K3R/probeglass
 ```
 
 The SBOM can be read without pulling the image:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/j000k3r/probeglass:0.8.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/j000k3r/probeglass:0.9.0 --format '{{ json .SBOM }}'
 ```
 
 ## Scope
