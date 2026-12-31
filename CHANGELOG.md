@@ -11,7 +11,7 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Five ready-made texts in every message editor |
+| [Unreleased] | — | Five ready-made texts in every message editor, an image tag for all of 1.x, and alert channel forms that are German throughout |
 | [0.9.0] | 2026-12-31 | An editor for the messages of every channel, Telegram alerts without looking for a chat ID, a map that shows what is wrong and where, sites placed on a map, Docker sensors that need only the socket, and a status page in the look of the dashboard |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
@@ -34,9 +34,18 @@ here and what the release says are the same document.
   used for that message only, so an outage can be loud and the recovery short, and the
   list of messages names the text each of them has. The mail editor has them too, beside
   its six designs, which are now under **Design templates**.
+- **The image tag `1`** follows every 1.x release and never moves on to a 2.0.
 
 ### Fixed
 
+- **The settings keep what you are typing.** The page rebuilt itself once a minute and
+  emptied every field that was not saved yet, a half-typed passphrase for example. It
+  now waits while a field is being filled in or holds something unsaved.
+- **The form of an alert channel speaks German throughout.** The steps for setting a
+  channel up, the names of its fields and the help behind the question marks were
+  English for most channels.
+- **When Telegram cannot be reached, the dialog says so once** and then names the reason,
+  instead of saying it twice.
 - **An address in fixed-width or bold words** goes out without the signs of the
   formatting around it.
 

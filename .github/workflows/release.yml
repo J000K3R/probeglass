@@ -120,6 +120,8 @@ jobs:
         run: |
           set -euo pipefail
           {
+            echo "🚀 **ProbeGlass ${VERSION} is out.**"
+            echo ""
             echo "**Container image:** \`ghcr.io/${IMAGE_NAMESPACE}/${IMAGE_NAME}:${VERSION}\`"
             echo ""
             echo "What changed in this release. Earlier releases and the full history are in"
@@ -158,9 +160,10 @@ jobs:
           # it would pass an empty argument that gh reads as a title.
           # shellcheck disable=SC2086
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            # A tag that was re-pointed at a newer commit runs this job again. The
-            # release already exists, so its notes are replaced instead of the whole
-            # step failing on "already exists".
+            # The release already exists: it was published on GitHub's own page, or the
+            # tag was re-pointed at a newer commit. Its text is replaced, not added to,
+            # so the headlines that scripts/release-link.sh put there do not appear
+            # twice.
             gh release edit "${GITHUB_REF_NAME}" \
               --title "${GITHUB_REF_NAME}" \
               --notes-file release-notes.md $flags
@@ -203,9 +206,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # v0.1.0 produces 0.1.0, 0.1 and latest. The moving major tag — a bare
-      # "0" — is left out on purpose: before 1.0 it would promise every 0.x,
-      # and a reader who pinned "0" would be pinned to nothing at all.
+      # v1.2.3 produces 1.2.3, 1.2, 1 and latest. A bare "0" is never published:
+      # it would promise every 0.x, and a reader who pinned it would be pinned to
+      # nothing at all.
       # Pre-release tags such as v0.2.0-rc.1 produce only themselves, so
       # "latest" never points at one.
       - name: Derive tags and labels
@@ -217,6 +220,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref_name, 'v0.') }}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
       - name: Build and push

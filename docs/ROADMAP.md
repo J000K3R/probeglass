@@ -294,8 +294,9 @@ which reads the issues of this repository. A 👍 on an issue is a vote.
 
 ## Next — 1.0.0
 
-No new features. 1.0.0 is about being stable: fixes, a review of the security, and a
-written promise about what stays compatible from then on. What comes after it is
+1.0.0 is about being stable: fixes, a review of the security, and a
+written promise about what stays compatible from then on. The one new thing is a
+set of five ready-made templates in the message editor of every alert channel. What comes after it is
 decided with the votes on the
 [live roadmap](https://probeglass.dev/roadmap.html#vote).
 
