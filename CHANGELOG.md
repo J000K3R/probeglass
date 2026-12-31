@@ -11,7 +11,8 @@ here and what the release says are the same document.
 
 | Version | Released | In one line |
 | --- | --- | --- |
-| [Unreleased] | — | Five ready-made texts in every message editor, an image tag for all of 1.x, and alert channel forms that are German throughout |
+| [Unreleased] | — | Nothing yet |
+| [1.0.0] | 2027-01-01 | The stable release: a promise about what stays the same within 1.x. Five ready-made texts in every message editor, an image tag for all of 1.x, and alert channel forms that are German throughout |
 | [0.9.0] | 2026-12-31 | An editor for the messages of every channel, Telegram alerts without looking for a chat ID, a map that shows what is wrong and where, sites placed on a map, Docker sensors that need only the socket, and a status page in the look of the dashboard |
 | [0.8.0] | 2026-12-29 | A sensor for MOS NASes, speed tests over time, e-mails in the ProbeGlass look with an editor for them, alerts in German, a container log that can be read, and long-term uptime that counts every probe |
 | [0.7.0] | 2026-12-11 | A network scan that says what each device is and what is worth watching, encrypted backups, an audit log and a security check under Settings, and a hardened container |
@@ -26,6 +27,13 @@ here and what the release says are the same document.
 | [0.1.0] | 2026-10-12 | The first release: sensors, history, incidents, alerts, accounts, and the dashboard |
 
 ## [Unreleased]
+
+## [1.0.0] - 2027-01-01
+
+ProbeGlass is stable. Within 1.x an update needs nothing but the new image: the
+database, the configuration file, the environment variables, the API and the backups
+keep working. What exactly is promised, and what is not, is in the documentation under
+[What stays the same within 1.x](https://docs.probeglass.dev/operations/upgrading#what-stays-the-same).
 
 ### Added
 
@@ -46,7 +54,7 @@ here and what the release says are the same document.
   English for most channels.
 - **When Telegram cannot be reached, the dialog says so once** and then names the reason,
   instead of saying it twice.
-- **An address in fixed-width or bold words** goes out without the signs of the
+- **An address in fixed-width or bold words goes out clean**, without the signs of the
   formatting around it.
 
 ## [0.9.0] - 2026-12-31
@@ -2231,7 +2239,8 @@ it lands with, and every change made on the way to the tag.
 - The session cookie is `HttpOnly` and `SameSite=Strict` and deliberately omits
   `Secure`, because homelab installs commonly serve plain HTTP on the LAN.
 
-[Unreleased]: https://github.com/j000k3r/probeglass/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/j000k3r/probeglass/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/j000k3r/probeglass/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/j000k3r/probeglass/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/j000k3r/probeglass/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/j000k3r/probeglass/compare/v0.6.0...v0.7.0

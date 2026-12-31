@@ -107,6 +107,17 @@ decorate() {
       -e 's/^### Notes$/### 📝 Notes/'
 }
 
+# What a section says before its first heading is about the release as a whole. It opens
+# the page, and is left out of the folded part so that it is not read twice.
+lead=$(printf '%s\n' "$section" | awk '/^### /{exit} {print}')
+if [ -n "$(printf '%s' "$lead" | tr -d '[:space:]')" ] && [ "$summary" != "$section" ]; then
+  printf '%s\n\n' "$lead" | sed '/./,$!d' | awk '
+    /^[[:space:]]*$/ { if (held != "") print held "\n"; held = ""; next }
+    { held = held == "" ? $0 : held " " $0 }
+    END { if (held != "") print held }'
+  section=$(printf '%s\n' "$section" | awk '/^### /{on=1} on')
+fi
+
 printf '%s\n' "$summary" | decorate
 
 # The whole section, folded. GitHub shows every line break of a release body, unlike

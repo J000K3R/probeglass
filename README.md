@@ -35,10 +35,9 @@ outage: *what is down, since when, and how often has it happened?*
 **New here?** Watch [What is ProbeGlass?](https://youtu.be/onl3qld-LlU) on YouTube,
 in under two minutes, or click through the [live demo](https://demo.probeglass.dev).
 
-> **0.9.0: alerts in your words, a map that shows what is wrong.** An editor for the
-> messages of every channel; Telegram without looking for a chat ID; a map whose pins
-> say what is down, and sites placed on it with a click; and Docker sensors that need
-> nothing but the socket.
+> **1.0: stable.** Updates within 1.x need nothing but the new image, and what stays
+> the same is [written down](https://docs.probeglass.dev/operations/upgrading#what-stays-the-same).
+> New in it: five ready-made texts in every message editor.
 
 <a name="what-it-looks-like"></a>
 <p><img src="docs/images/headings/looks.svg" alt="What it looks like" width="100%"></p>
@@ -133,11 +132,11 @@ docker run -d --name probeglass --restart unless-stopped \
   --cap-add SETUID --cap-add SETGID --cap-add NET_RAW \
   --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m \
   --security-opt no-new-privileges:true \
-  ghcr.io/j000k3r/probeglass:0.9.0
+  ghcr.io/j000k3r/probeglass:1.0.0
 ```
 
-Then open <http://localhost:8080> and create the first account. Tags: `0.9.0`
-is exact, `0.9` follows patch releases, `latest` the newest release. More in
+Then open <http://localhost:8080> and create the first account. Tags: `1.0.0`
+is exact, `1.0` follows patch releases, `1` every 1.x, `latest` the newest release. More in
 [Installation](https://docs.probeglass.dev/getting-started/install).
 
 <a name="why-another-monitor"></a>
@@ -173,8 +172,7 @@ vulnerability and what is checked: [SECURITY.md](SECURITY.md).
 <a name="status"></a>
 <p><img src="docs/images/headings/status.svg" alt="Status" width="100%"></p>
 
-Version 0.9.0 — the foundation works and is in daily use. Next is 1.0, which is
-about being stable and brings ready-made message templates. What comes after it is decided with your
+Version 1.0.0 — stable and in daily use. What comes next is decided with your
 votes on the [live roadmap](https://probeglass.dev/roadmap.html#vote); what is done is in the
 [roadmap](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
 
