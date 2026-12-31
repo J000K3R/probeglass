@@ -150,7 +150,14 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       + group(variableButton, emojiButton, formats.includes('link') ? linkButton : '');
   };
 
-  const tabs = chat ? { start: chatTools() } : {
+  const samplePanel = `<p class="muted small" id="sample-hint"></p>
+    <div class="mail-gallery sample-gallery" role="radiogroup" aria-label="${esc(t('channels.samples'))}">${texts.samples.map(({ id }) => `
+        <button type="button" role="radio" class="mail-card" data-sample="${esc(id)}" aria-checked="false">
+          <span class="sample-text" aria-hidden="true" inert></span>
+          <strong>${esc(t(`channels.sample.${id}`))}</strong><small>${esc(t(`channels.sample.${id}.hint`))}</small>
+        </button>`).join('')}</div>`;
+
+  const tabs = chat ? { start: chatTools(), samples: samplePanel } : {
     start: group(tool('undo', t('mail.undo'), icon('undo')), tool('redo', t('mail.redo'), icon('redo')))
       + group(`<select data-block aria-label="${esc(t('mail.style'))}">${['p', 'h1', 'h2', 'h3'].map((tag) => `<option value="${tag}">${esc(t(`mail.style.${tag}`))}</option>`).join('')}</select>`,
         `<select data-size aria-label="${esc(t('mail.size'))}"><option value="">${esc(t('mail.size'))}</option>${[12, 15, 18, 22, 28, 36].map((n) => `<option value="${n}">${n}</option>`).join('')}</select>`)
@@ -166,6 +173,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       + group(variableButton),
     insert: group(variableButton) + group(fileButton, linkButton, emojiButton)
       + group(wide('data-tool="rule"', 'rule', t('mail.rule')), wide('data-tool="table"', 'table', t('mail.table'))),
+    samples: samplePanel,
     template: `<div class="mail-gallery" role="radiogroup" aria-label="${esc(t('mail.template'))}">${texts.mail.templates.map((id) => `
         <button type="button" role="radio" class="mail-card" data-template="${esc(id)}">
           <span class="mail-thumb" aria-hidden="true"><iframe sandbox="" tabindex="-1" loading="lazy" title=""></iframe></span>
@@ -199,8 +207,8 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       ${segment('scheme', [['', t('mail.view.auto')], ['light', t('mail.view.light')], ['dark', t('mail.view.dark')]])}
     </div>
     <div class="mail-ribbon">
-      <div class="mail-tabs" role="tablist"${chat ? ' hidden' : ''}>${Object.keys(tabs).map((name, i) =>
-        `<button type="button" role="tab" data-tab="${name}" aria-selected="${i === 0}" id="mail-tab-${name}" aria-controls="mail-panel-${name}">${esc(t(`mail.tab.${name}`))}</button>`).join('')}</div>
+      <div class="mail-tabs" role="tablist">${Object.keys(tabs).map((name, i) =>
+        `<button type="button" role="tab" data-tab="${name}" aria-selected="${i === 0}" id="mail-tab-${name}" aria-controls="mail-panel-${name}">${esc(chat && name === 'samples' ? t('channels.samples') : t(`mail.tab.${name}`))}</button>`).join('')}</div>
       ${Object.entries(tabs).map(([name, tools], i) =>
         `<div class="mail-panel" role="tabpanel" id="mail-panel-${name}" aria-labelledby="mail-tab-${name}" data-panel="${name}"${i ? ' hidden' : ''}>${tools}</div>`).join('')}
       <div class="mail-note" id="mail-note"></div>
@@ -228,15 +236,73 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
   function mark() {
     const template = draft.mail_template || texts.mail.templates[0];
     for (const card of host.querySelectorAll('[data-template]')) card.setAttribute('aria-checked', String(card.dataset.template === template));
+    const sample = sampleIn(event);
+    for (const card of host.querySelectorAll('[data-sample]')) card.setAttribute('aria-checked', String(card.dataset.sample === sample));
+    $('#sample-hint').textContent = t('channels.samples.hint', { message: t(`channels.message.${event}`) });
     const logo = draft.mail_logo === undefined ? '' : draft.mail_logo === 'none' ? 'none' : 'own';
     for (const el of host.querySelectorAll('[data-logo]')) el.classList.toggle('is-on', el.dataset.logo === logo);
     for (const input of host.querySelectorAll('[data-colour]')) input.value = draft[input.dataset.colour] || COLOURS[input.dataset.colour];
     for (const input of host.querySelectorAll('[data-show]')) input.checked = !draft[`mail_${input.dataset.show}_hide`];
     for (const option of $('#mail-event').options) {
       const own = PARTS.some((part) => draft[key(part, option.value)]);
-      option.textContent = t(`channels.message.${option.value}`) + (own ? ` (${t('channels.message.own')})` : '');
+      const from = sampleIn(option.value);
+      option.textContent = t(`channels.message.${option.value}`) + (own ? ` (${t(from ? `channels.sample.${from}` : 'channels.message.own')})` : '');
     }
     $('#mail-clear').hidden = !PARTS.some((part) => draft[key(part)]);
+  }
+
+  /** sampleOf is a ready-made text for a message, in the language the channel writes. */
+  function sampleOf(id, ev = event) {
+    const { type, config: { language: own } = {} } = channel();
+    const { title, body } = texts.samples.find((s) => s.id === id).texts[own || (type === 'webhook' ? 'en' : texts.language)][ev];
+    if (chat) return { title, body };
+    // A mail has a button for the link, and no fixed width.
+    return { title, body: body.split('\n').filter((line) => !line.includes('%URL%')).join('\n').replace(/\[([^\]]+)\]\{code\}/g, '$1').trim() };
+  }
+
+  /** sampleIn is the ready-made text a message has now, if it is one word for word. */
+  const sampleIn = (ev) => texts.samples.find(({ id }) => {
+    const { title, body } = sampleOf(id, ev);
+    return draft[key('title', ev)] === title && draft[key('body', ev)] === body;
+  })?.id;
+
+  /** applySample puts one in the place of this message's texts, and of no other's. */
+  async function applySample(id) {
+    const ev = event;
+    try {
+      await upgrade();
+    } catch (err) {
+      $('#mail-problem').textContent = err.message;
+      return;
+    }
+    if (chat) draft.text_format = 'rich';
+    for (const part of PARTS) delete draft[key(part, ev)];
+    const { title, body } = sampleOf(id, ev);
+    draft[key('title', ev)] = title;
+    draft[key('body', ev)] = body;
+    caret = null;
+    choose(null);
+    mark();
+    redraw(0);
+  }
+
+  let samplesOf = ''; // the message they were drawn for
+  /** drawSamples shows on every card what it makes of the message being written. */
+  async function drawSamples() {
+    if ($('[data-panel="samples"]').hidden || samplesOf === event) return;
+    const mine = samplesOf = event;
+    const body = channel();
+    await Promise.all(texts.samples.map(async ({ id }) => {
+      const { title, body: text } = sampleOf(id);
+      const { event: ev } = builtIn();
+      try {
+        // The card of a mail shows its words, which a chat's preview has without the design.
+        const out = await api('/api/channels/preview', { method: 'POST', body: { ...body, type: chat ? body.type : 'telegram', event: ev,
+          config: { language: body.config.language || '', text_format: 'rich', [key('title', ev)]: title, [key('body', ev)]: text } } });
+        const box = $(`[data-sample="${id}"] .sample-text`);
+        if (box && mine === samplesOf) box.innerHTML = `<b>${esc(out.title)}</b>${out.html}`;
+      } catch { /* the name and the sentence under it are enough to choose by */ }
+    }));
   }
 
   /**
@@ -795,7 +861,11 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
   }
 
   function openDrop(name, button = [...host.querySelectorAll(`[data-drop="${name}"]`)].find((b) => b.offsetParent)) {
-    if (!button && name === 'link') { openTab('insert'); button = $('[data-panel="insert"] [data-drop="link"]'); }
+    if (!button && name === 'link') {
+      const tab = chat ? 'start' : 'insert';
+      openTab(tab);
+      button = $(`[data-panel="${tab}"] [data-drop="link"]`);
+    }
     closeDrop();
     drop.innerHTML = menus[name]();
     drop.dataset.menu = name;
@@ -821,6 +891,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     closeDrop();
     for (const tab of host.querySelectorAll('[data-tab]')) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
     for (const panel of host.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
+    void drawSamples();
     if (name === 'template' && !galleryDrawn) { galleryDrawn = true; void gallery(); }
   }
 
@@ -923,6 +994,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
       closeDrop();
       mark();
       side();
+      void drawSamples();
       redraw(0);
     } else if (data.mail) set(data.mail, el.value);
     else if (data.show) set(`mail_${data.show}_hide`, el.checked ? '' : 'true');
@@ -982,6 +1054,7 @@ export function mountMailEditor(host, { api, toast, docsURL, linked, texts, chan
     else if (data.ink !== undefined) { closeDrop(); ink('foreColor', data.ink); } else if (data.marker !== undefined) { closeDrop(); ink('hiliteColor', data.marker); } else if (data.tool === 'rule') run('insertHorizontalRule');
     else if (data.tool === 'table') insertVariable(event === 'report' ? 'REPORT' : 'FACTS');
     else if (data.tool === 'code') code(); else if (data.tool === 'clear') clear(); else if (data.tool === 'undo' || data.tool === 'redo') step(data.tool === 'undo'); else if (data.tool) run(data.tool);
+    else if (data.sample) void applySample(data.sample);
     else if (data.template) set('mail_template', data.template === texts.mail.templates[0] ? '' : data.template);
     else if (data.logo === '' || data.logo === 'none') set('mail_logo', data.logo);
     else if (data.view) {

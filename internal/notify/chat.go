@@ -125,7 +125,11 @@ func parseChat(text string, edit *editing) chatText {
 					n, err := strconv.Atoi(text[m[2]:m[3]])
 					at, end, inner, next = m[0], m[1], "", look
 					if err == nil && n < len(links) {
-						inner, next.Link = links[n][0], links[n][1]
+						inner = links[n][0]
+						// An address in fixed width is there to be read, or copied.
+						if !look.Code || unprotect(inner) != links[n][1] {
+							next.Link = links[n][1]
+						}
 					}
 				}
 				if at > 0 {
