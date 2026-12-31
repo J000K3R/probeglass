@@ -24,11 +24,9 @@ on:
   push:
     branches: [main]
 
+# Nothing but reading by default; the job asks for what it needs.
 permissions:
   contents: read
-  packages: write       # to push the image
-  id-token: write       # for the Sigstore certificate behind the attestation
-  attestations: write   # to record the build provenance
 
 # One image at a time. Two pushes in quick succession would otherwise race to write
 # the same `dev` tag, and the loser's image would be the one left standing.
@@ -48,6 +46,11 @@ jobs:
   image:
     name: Build and push :dev
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write       # to push the image
+      id-token: write       # for the Sigstore certificate behind the attestation
+      attestations: write   # to record the build provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
