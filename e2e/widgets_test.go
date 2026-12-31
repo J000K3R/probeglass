@@ -207,6 +207,21 @@ func TestWidgetListIsArrangedAndKept(t *testing.T) {
 		}
 	}
 
+	// After a reload the page is still settling: the first results arrive, the headline
+	// grows to say what is down, and everything below it moves. A press aimed a moment
+	// earlier then lands beside the button. So these presses are repeated, a few times
+	// at most, until they have done something.
+	clickUntil := func(selector, what, ready string) {
+		t.Helper()
+		for range 3 {
+			click(selector, what)
+			if _, err := chromedp.Run(ctx, chromedp.Poll[chromedp.Void](ready,
+				chromedp.WithPollingTimeout(3*time.Second))); err == nil {
+				return
+			}
+		}
+	}
+
 	click(`#widgets-tools [data-widget-edit]`, "the button that starts arranging the header")
 
 	// The layout switcher stands down while the header is being arranged, and the
@@ -269,11 +284,13 @@ func TestWidgetListIsArrangedAndKept(t *testing.T) {
 
 	// --- taking one away is the same road in reverse -------------------------
 	arranging := `#widgets-tools [data-widget-edit]`
-	click(arranging, "the button that starts arranging the header")
+	clickUntil(arranging, "the button that starts arranging the header",
+		`!!document.querySelector('[data-widget="clock"] [data-widget-remove]')`)
 	eventually(t, ctx, `!!document.querySelector('[data-widget="clock"] [data-widget-remove]')`,
 		"arranging the header did not put a remove button on the clock",
 		dir, "widget-no-remove", 10*time.Second)
-	click(`[data-widget="clock"] [data-widget-remove]`, "the clock's remove button")
+	clickUntil(`[data-widget="clock"] [data-widget-remove]`, "the clock's remove button",
+		headerIs(model.DefaultWidgets))
 
 	eventually(t, ctx, headerIs(model.DefaultWidgets),
 		"removing the clock did not leave the header it started as",

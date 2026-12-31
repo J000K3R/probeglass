@@ -846,12 +846,14 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 	}
 
 	// Escape closes the catalogue and leaves the sensor dialog — and the
-	// half-filled form — where it was.
+	// half-filled form — where it was. A closed dialog leaves the document a moment
+	// later (assets/dialogs.js), so these ask for an open one: asking the dialog
+	// itself fails as soon as it is gone.
 	if err := withTimeout(ctx, func(tctx context.Context) error {
 		return chromedp.Do(tctx,
 			chromedp.KeyEvent("\x1b"),
 			chromedp.Poll[chromedp.Void](
-				`!document.querySelector('#modal-catalog').open`,
+				`!document.querySelector('#modal-catalog[open]')`,
 				chromedp.WithPollingTimeout(5*time.Second)),
 		)
 	}); err != nil {
@@ -860,7 +862,7 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 	}
 	escaped := read[map[string]bool](t, ctx, `(() => ({
 		dialog: document.querySelector('#modal').open,
-		catalogue: document.querySelector('#modal-catalog').open,
+		catalogue: !!document.querySelector('#modal-catalog[open]'),
 		focused: document.activeElement === document.querySelector('#modal [data-type-open]'),
 	}))()`, "the state after Escape")
 	if !escaped["dialog"] || escaped["catalogue"] || !escaped["focused"] {
@@ -920,7 +922,7 @@ func TestTheSensorFormPicksTypesAndOptionsWithoutSelects(t *testing.T) {
 		Help          bool   `json:"help"`
 	}
 	picked := read[afterPick](t, ctx, `(() => ({
-		catalogueOpen: document.querySelector('#modal-catalog').open,
+		catalogueOpen: !!document.querySelector('#modal-catalog[open]'),
 		value: document.querySelector('#sensor-type').value,
 		label: document.querySelector('#modal [data-type-label]').textContent.trim(),
 		placeholder: document.querySelector('#modal [name="target"]').placeholder,
